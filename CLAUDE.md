@@ -44,8 +44,8 @@ which runs outside confinement. Outside a snap every command runs directly.
 make hooks      # configure git to use .githooks/ (run once after cloning)
 make check      # shfmt + shellcheck, cargo fmt --check + clippy (before every commit)
 make fmt        # rewrite files to match shfmt / rustfmt style
-make install    # install to $PREFIX (default: ~/.local); builds idiot-store and
-                #   idiot-helper (needs cargo)
+make install    # install to $PREFIX (default: ~/.local); builds idiot-store,
+                #   idiot-helper and idiot-fetch (needs cargo)
 make install-sh # the shell tree only (the snap builds each helper in its own part)
 make uninstall
 make purge      # uninstall + delete user data dirs
@@ -115,6 +115,12 @@ share/           # sourced helper modules (never executed directly)
                  #   state.json), image_offset
   lp.sh          # IDIOT_LP_USER_FILE, lp_user_value, require_lp_user
   models.sh      # IDIOT_MODELS_DIR, require_models_repo
+  pkg.sh         # idiot pkg: IDIOT_PKG_DIR/IDIOT_PKG_CACHE, pkg_lock,
+                 #   pkg_refresh (gpgv-checked pockets, merged index),
+                 #   pkg_resolve, pkg_apply (fetch, stage, patch, move),
+                 #   pkg_launchers (env, alternatives, interpreters)
+  pkg-env        # <package> <VAR> <value>: variables pkg launchers set
+  pkg/           # (snap build) release.idx.xz, source: noble's index
   profiles.sh    # IDIOT_PROFILES_DIR, read_profile (PF_* vars, never
                  #   sourced), profile_problem/_summary/_drift
   stores.sh      # IDIOT_STORES_DIR, require_store/no_store,
@@ -134,13 +140,19 @@ tools/idiot-store/ # Rust helper: Snap Store login and whoami (no snapcraft
 tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   python3 on the host): snapd-state (inspect image/diff),
                  #   assertion (assertion show), uefi-vars (vm vars),
-                 #   qmp, port-free, swtpm-shutdown (vm's sockets);
+                 #   qmp, port-free, swtpm-shutdown (vm's sockets),
+                 #   pkg-* (idiot pkg's index, versions, resolver);
                  #   installed to lib/idiot/libexec/. Never handles
                  #   credentials, no network code. src/py.rs reproduces the
                  #   Python behaviour the ported output depends on.
+tools/idiot-fetch/ # Rust leaf: one URL to a file, SHA256-checked, for idiot
+                 #   pkg (Ubuntu Core has no curl). No credentials.
+                 #   Exit 0/1 usage/2 not found/3 network/4 mismatch.
 skills/using-idiot/ # agent skill for using idiot on Classic and Core
                  #   (keep it in step with command and behaviour changes)
-snap/local/      # build-time scripts for the snap: patchelf-host, pull-tracked,
+snap/local/      # build-time scripts for the snap: patchelf-host, relink
+                 #   (both also shipped in lib/idiot/libexec for idiot pkg),
+                 #   pull-tracked,
                  #   component-build (finish a tool component's part),
                  #   wrap/<tool> (setup a bundled tool needs, see component-build),
                  #   check-components <snap> (promised tools are in the indexes)
@@ -247,12 +259,13 @@ help_env     "VAR" "desc"         # bold, 22-char name column
 ```
 IDIOT_DATA_HOME          IDIOT_AUTH_DIR, IDIOT_STORES_DIR, IDIOT_MODELS_DIR,
                          IDIOT_EXAMPLES_DIR, IDIOT_LP_USER_FILE,
-                         IDIOT_PROFILES_DIR live here; IDIOT_AUTH_DIR also
+                         IDIOT_PROFILES_DIR and pkg/ (idiot pkg's prefix)
+                         live here; IDIOT_AUTH_DIR also
                          holds .store.<cred> (the store a credential is for)
                          and .expires.<cred> (its expiry, Unix time)
                          source: ~/.local/share/idiot  snap: ~/snap/idiot/common
 IDIOT_CACHE_DIR          whoami cache, expiry-warned/<cred> stamps,
-                         example mirrors
+                         example mirrors, pkg/ (idiot pkg's indexes, debs)
                          source: ~/.cache/idiot        snap: ~/snap/idiot/common/cache
 ~/.local/lib/idiot/      installed cmd/ and share/ (IDIOT_ROOT when installed)
 ```

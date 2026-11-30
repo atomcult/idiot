@@ -106,6 +106,7 @@ command reference.
 | What snapd did (changes, kept revisions) | `idiot inspect state --name a` (or a state.json, an image, `--local`; secrets always redacted; `--json` for scripts) |
 | Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (`--set`/`--snap`/`--no-edit` without a terminal) |
 | A bundled tool | `idiot run <tool>`, `idiot run --sudo <tool>`, `idiot run --list` |
+| Any other Ubuntu tool (rg, tmux, vim; Core has no apt) | `idiot pkg search <term>`, `idiot pkg install <pkg>`, then `idiot run <command>` |
 
 Booting a VM in the foreground (`idiot vm boot <image>`) keeps the
 terminal on the serial console until the guest powers off: boot it with

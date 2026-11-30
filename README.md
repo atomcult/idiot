@@ -74,6 +74,35 @@ absolute); install the host's swtpm-tools for that.
 Every component is built for each of the snap's architectures with the
 same tools, except ltrace, which Ubuntu doesn't build for riscv64.
 
+### Ubuntu packages on the fly (`idiot pkg`)
+
+For everything else (rg, nnn, bat, tmux, your editor), the snap installs
+packages from Ubuntu's noble archive into `~/snap/idiot/common/pkg`, to
+run host-side. There's no apt on Ubuntu Core, and this needs none:
+
+```sh
+idiot pkg search ripgrep
+idiot pkg install ripgrep bat tmux vim   # lists what it fetches first
+idiot run rg TODO src/                   # or idiot run --shell
+idiot pkg upgrade                        # security fixes, any time
+idiot pkg remove bat
+idiot clean pkg                          # drop the download cache
+```
+
+Dependencies core24 already has aren't downloaded. The snap carries the
+release pocket's index (5.5 MB); `-updates` and `-security` are fetched
+live (about 6 MB, only when the archive changed) and checked with `gpgv`
+against the Ubuntu archive key, and every `.deb` against its SHA256, so
+packages stay current between idiot releases. Packages unpack without
+maintainer scripts, so services, setuid tools and anything needing a
+postinst won't work; commands keep Ubuntu's names (`batcat`, `fdfind`),
+and links a postinst would make with update-alternatives (`vim` for
+`vim.basic`) are made for you. A package needing a newer core24 library
+than yours (emacs-nox, today) is refused before anything is downloaded.
+
+idiot never adds the launchers to your `PATH`; to use them directly, add
+`~/snap/idiot/common/pkg/bin` to the end of it yourself.
+
 Upgrading: tpm2-tools moved from `core` to `tpm`; if you used them, run
 `snap install idiot+tpm`.
 
@@ -564,7 +593,7 @@ that change your environment write `export`/`unset` lines there, and the
 wrapper reads, deletes and evaluates the file afterwards, so the changes land
 in your current shell, not a subprocess. Nothing a command prints is ever
 eval'd: stdout and stderr reach your terminal or pipe as-is
-(`idiot auth export work | …`, `idiot run …`).
+(`idiot auth export work | …`, `idiot run …`, `idiot pkg list`).
 
 Under the snap, commands that only manage idiot's own state (`auth use`,
 `store use`, `arch`, …) run confined. Commands that need host tools, the

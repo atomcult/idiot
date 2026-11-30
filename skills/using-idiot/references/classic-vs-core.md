@@ -85,10 +85,14 @@ components, and a host's own copy of a tool always wins:
   `idiot model update` clone git repositories and fail on Core. Run them on
   a Classic host and copy the results over, or point idiot at copies.
 - **bash only.** Use `idiot init bash`.
-- **Components are the tool source.** There is no apt. Core 24 itself ships
-  ip, ethtool, iptables, unsquashfs, cryptsetup, nc, openssl, ssh, scp and
-  sudo, so those are already on PATH; everything else comes from a
-  component.
+- **Components and `idiot pkg` are the tool source.** There is no apt.
+  Core 24 itself ships ip, ethtool, iptables, unsquashfs, cryptsetup, nc,
+  openssl, ssh, scp and sudo, so those are already on PATH; idiot's own
+  tools come from a component, and any other noble package (rg, tmux, an
+  editor) from `idiot pkg install <pkg>`, run with `idiot run <command>`.
+  Ubuntu's names stay (`batcat`, `fdfind`); no maintainer scripts run, so
+  no services. Ask the user before installing: it downloads from the
+  Ubuntu archive.
 - **`idiot clean containers`** needs `lxc`, which Core has only with the
   lxd snap installed.
 - **VMs are usually emulated.** Without `/dev/kvm` (most Core devices, and
