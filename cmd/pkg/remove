@@ -1,0 +1,35 @@
+#!/usr/bin/env sh
+# cmd/pkg/remove - remove packages installed with idiot pkg
+# idiot: host
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg remove <package>..."
+		echo >&2
+		say "Remove the packages, their commands, and the dependencies nothing"
+		say "else installed needs."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -gt 0 ] || die "usage: idiot pkg remove <package>..."
+	pkg_lock
+	pkg_base_note
+	plan="$(mktemp)"
+	pkg_resolve --remove "$@" >"${plan}" || {
+		rm -f "${plan}"
+		exit 1
+	}
+	pkg_apply "${plan}"
+	rc=$?
+	rm -f "${plan}"
+	case "${rc}" in
+	0) say "${GREEN}Done.${RESET}" ;;
+	*) exit "${rc}" ;;
+	esac
+}
+main "$@"

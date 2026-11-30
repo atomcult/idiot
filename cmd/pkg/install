@@ -1,0 +1,48 @@
+#!/usr/bin/env sh
+# cmd/pkg/install - install Ubuntu packages into idiot's prefix
+# idiot: host
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg install <package>..."
+		echo >&2
+		say "Install each package at the newest version known (the archive's"
+		say "-updates and -security are checked first), with the dependencies"
+		say "core24 doesn't already provide. Installing an installed package"
+		say "upgrades it."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -gt 0 ] || die "usage: idiot pkg install <package>..."
+	pkg_lock
+	pkg_base_note
+	pkg_refresh quiet
+	plan="$(mktemp)"
+	pkg_resolve --install "$@" >"${plan}" || {
+		rm -f "${plan}"
+		exit 1
+	}
+	asked=''
+	for name in "$@"; do
+		if awk -F'\t' -v n="${name}" '$1 == "want" && $2 == n { f = 1 } END { exit !f }' \
+			"${plan}"; then
+			asked="${asked:+${asked} }${name}"
+		else
+			say "${name} comes with core24 — nothing to install"
+		fi
+	done
+	pkg_apply "${plan}"
+	rc=$?
+	rm -f "${plan}"
+	case "${rc}" in
+	0) say "${GREEN}Done.${RESET} Run them with: idiot run <command>" ;;
+	3) [ -z "${asked}" ] || say "Already installed and up to date: ${asked}" ;;
+	*) exit "${rc}" ;;
+	esac
+}
+main "$@"

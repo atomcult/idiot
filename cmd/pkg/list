@@ -1,0 +1,27 @@
+#!/usr/bin/env sh
+# cmd/pkg/list - list packages installed with idiot pkg
+# Outputs: name, version and asked|dependency, tab-separated, on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg list"
+		echo >&2
+		say "One line per installed package: name, version, and whether you asked"
+		say "for it or it came in as a dependency."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 0 ] || die "usage: idiot pkg list"
+	if [ ! -s "${IDIOT_PKG_DIR}/state/installed" ]; then
+		say "No packages installed — install some with: idiot pkg install <package>"
+		exit 0
+	fi
+	awk -F'\t' -v OFS='\t' '{ print $1, $2, ($NF == "asked" ? "asked" : "dependency") }' \
+		"${IDIOT_PKG_DIR}/state/installed" | sort
+}
+main "$@"

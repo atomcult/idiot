@@ -28,15 +28,15 @@
 
 ## 4. idiot pkg
 
-- [ ] 4.1 `share/pkg.sh`: paths (`pkg/root`, `bin`, `stage`, `state/{installed,files,base}`, `lock`, cache `lists`, `debs`, `merged.idx`), the `mkdir` lock, `pkg_require_snap` ("comes with the snap"), the base-revision note suggesting `idiot pkg upgrade`
-- [ ] 4.2 `refresh` (host): fetch each pocket's `InRelease` to a temp file, `gpgv --output -` with core24's keyring, take hashes only from the signed text, fetch a `Packages.xz` only when its hash changed, check it, replace the verified copy, rebuild `merged.idx`; on failure keep the verified copies and say so
-- [ ] 4.3 `install` (host): refresh, resolve, print the plan and total size, fetch each deb (archive or ports first; snapshot on exit 2), unpack into `stage/`, `relink`, read alternatives from `dpkg-deb -e` postinst, `patchelf-host` with the bundled patchelf, move into `root/` file by file, write state and `state/files/<package>`, regenerate launchers, clear debs; `require gpgv` and `require dpkg-deb`
-- [ ] 4.4 Launchers in `bin/`: one sh script per executable in `bin`, `sbin`, `usr/bin`, `usr/sbin` and per alternatives link (highest priority); `PYTHONPATH`/`PERL5LIB` when the prefix has those dirs; rows of `share/pkg-env` for the package and its direct dependants (`VIMRUNTIME`, `GIT_EXEC_PATH`, `MAGIC`)
-- [ ] 4.5 `remove` (confined): resolve the removal, delete files no remaining package owns, update state, regenerate launchers; fail naming a package that isn't installed before changing anything
-- [ ] 4.6 `upgrade` (host): refresh, `pkg-resolve --upgrade`, install the plan and remove what's no longer needed; say when everything is current
-- [ ] 4.7 `list`, `search` (confined) and `show` (host), data on stdout
-- [ ] 4.8 `cmd/pkg/help` and each subcommand's `--help`; `# idiot: host` on install, upgrade, refresh, show
-- [ ] 4.9 `make check`; commit `feat(pkg): install Ubuntu packages host-side`
+- [x] 4.1 `share/pkg.sh`: paths (`pkg/root`, `bin`, `stage`, `state/{installed,files,base}`, `lock`, cache `lists`, `debs`, `merged.idx`), the `mkdir` lock, `pkg_require_snap` ("comes with the snap"), the base-revision note suggesting `idiot pkg upgrade`
+- [x] 4.2 `refresh` (host): fetch each pocket's `InRelease` to a temp file, `gpgv --output -` with core24's keyring, take hashes only from the signed text, fetch a `Packages.xz` only when its hash changed, check it, replace the verified copy, rebuild `merged.idx`; on failure keep the verified copies and say so
+- [x] 4.3 `install` (host): refresh, resolve, print the plan and total size, fetch each deb (archive or ports first; snapshot on exit 2), unpack into `stage/`, `relink`, read alternatives from `dpkg-deb -e` postinst, `patchelf-host` with the bundled patchelf, move into `root/` file by file, write state and `state/files/<package>`, regenerate launchers, clear debs; `require gpgv` and `require dpkg-deb`
+- [x] 4.4 Launchers in `bin/`: one sh script per executable in `bin`, `sbin`, `usr/bin`, `usr/sbin` and per alternatives link (highest priority); `PYTHONPATH`/`PERL5LIB` when the prefix has those dirs; rows of `share/pkg-env` for the package and its direct dependants (`VIMRUNTIME`, `GIT_EXEC_PATH`, `MAGIC`); a script whose `#!` interpreter is in the prefix runs with it (perl, for cloc); rewritten on every apply
+- [x] 4.5 `remove` (host: it runs idiot-helper): resolve the removal, delete files no remaining package owns, update state, regenerate launchers; fail naming a package that isn't installed before changing anything
+- [x] 4.6 `upgrade` (host): refresh, `pkg-resolve --upgrade`, install the plan and remove what's no longer needed; say when everything is current
+- [x] 4.7 `list` (confined), `search` and `show` (host), data on stdout
+- [x] 4.8 `cmd/pkg/help` and each subcommand's `--help`; `# idiot: host` on install, remove, upgrade, refresh, search, show
+- [x] 4.9 `make check`; commit `feat(pkg): install Ubuntu packages host-side`
 
 ## 5. Finding pkg commands
 

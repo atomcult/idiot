@@ -1,0 +1,533 @@
+# shellcheck shell=sh
+# share/pkg.sh - idiot pkg: Ubuntu archive packages in a per-user prefix
+# Source this file; do not execute directly.
+#
+# The snap ships noble's release pocket as idiot's index
+# (share/pkg/release.idx.xz, share/pkg/source); -updates and -security are
+# fetched live, checked with gpgv against core24's Ubuntu archive keyring,
+# and merged with it. Packages resolve against what core24 ships, unpack
+# with dpkg-deb (no maintainer scripts), are patched like the components
+# (libexec/patchelf-host) and get a launcher each in pkg/bin.
+#
+#   ${IDIOT_PKG_DIR}     root/ (unpacked files), bin/ (launchers),
+#                        state/installed (index line + asked|dep),
+#                        state/files/<pkg>, state/alt/<pkg>, state/base,
+#                        lock/ (held while packages change)
+#   ${IDIOT_PKG_CACHE}   lists/noble-<pocket>/ (verified InRelease text,
+#                        <comp>.xz, <comp>.sha256, when), merged.idx(.key),
+#                        debs/, stage/
+
+IDIOT_PKG_DIR="${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}"
+IDIOT_PKG_CACHE="${IDIOT_PKG_CACHE:-${IDIOT_CACHE_DIR}/pkg}"
+PKG_SHARE="${IDIOT_ROOT}/share/pkg"
+PKG_BASE=/snap/core24/current
+PKG_POCKETS='updates security'
+PKG_COMPONENTS='main universe'
+
+# Die unless idiot pkg can work here: the snap, with its index.
+pkg_require_snap() {
+    [ -n "$(snap_root)" ] && [ -f "${PKG_SHARE}/release.idx.xz" ] ||
+        die "idiot pkg comes with the snap (snap install idiot)"
+}
+
+# Value of key $1 in share/pkg/source (archive, snapshot, timestamp, arch).
+pkg_source() {
+    awk -F= -v k="${1}" '$1 == k { print substr($0, length(k) + 2); exit }' \
+        "${PKG_SHARE}/source"
+}
+
+# The arch triplet for the snap arch in share/pkg/source.
+pkg_triplet() {
+    case "$(pkg_source arch)" in
+    amd64) printf 'x86_64-linux-gnu' ;;
+    arm64) printf 'aarch64-linux-gnu' ;;
+    armhf) printf 'arm-linux-gnueabihf' ;;
+    riscv64) printf 'riscv64-linux-gnu' ;;
+    *) return 1 ;;
+    esac
+}
+
+# Path of one of idiot's scripts in libexec (patchelf-host, relink); in a
+# source tree, snap/local.
+pkg_script() {
+    for _ps in "${IDIOT_ROOT}/libexec/${1}" "${IDIOT_ROOT}/snap/local/${1}"; do
+        if [ -x "${_ps}" ]; then
+            printf '%s' "${_ps}"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Take the lock for changing packages, or die. A lock left by a process
+# that's gone is taken over. Released on exit.
+pkg_lock() {
+    mkdir -p "${IDIOT_PKG_DIR}"
+    if ! mkdir "${IDIOT_PKG_DIR}/lock" 2>/dev/null; then
+        _pl_pid="$(cat "${IDIOT_PKG_DIR}/lock/pid" 2>/dev/null)" || _pl_pid=''
+        if [ -n "${_pl_pid}" ] && kill -0 "${_pl_pid}" 2>/dev/null; then
+            die "another idiot pkg command is running (pid ${_pl_pid})"
+        fi
+        say "${DIM}Taking over a lock left by an interrupted idiot pkg command${RESET}"
+        rm -rf "${IDIOT_PKG_DIR:?}/lock"
+        mkdir "${IDIOT_PKG_DIR}/lock" || die "can't lock ${IDIOT_PKG_DIR}"
+    fi
+    printf '%s\n' "$$" >"${IDIOT_PKG_DIR}/lock/pid"
+    trap 'pkg_unlock' EXIT
+    trap 'pkg_unlock; exit 130' INT TERM
+}
+
+pkg_unlock() {
+    rm -rf "${IDIOT_PKG_CACHE:?}/stage"
+    rm -rf "${IDIOT_PKG_DIR:?}/lock"
+}
+
+# Succeed if an idiot pkg command holds the lock (for idiot clean).
+pkg_locked() {
+    _pk_pid="$(cat "${IDIOT_PKG_DIR}/lock/pid" 2>/dev/null)" || return 1
+    kill -0 "${_pk_pid}" 2>/dev/null
+}
+
+# Say once when core24 has changed since the packages were resolved.
+pkg_base_note() {
+    [ -f "${IDIOT_PKG_DIR}/state/base" ] || return 0
+    _pbn_now="$(readlink -f "${PKG_BASE}" 2>/dev/null)" || return 0
+    _pbn_was="$(cat "${IDIOT_PKG_DIR}/state/base")"
+    [ "${_pbn_now}" = "${_pbn_was}" ] && return 0
+    say "${YELLOW}core24 has changed since your packages were installed" \
+        "(${_pbn_was##*/} → ${_pbn_now##*/}) — run: idiot pkg upgrade${RESET}"
+}
+
+# The index to resolve against: the merged one if it's current, else the
+# release index alone.
+pkg_index() {
+    if [ -f "${IDIOT_PKG_CACHE}/merged.idx" ] &&
+        [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" = "$(_pkg_merge_key)" ]; then
+        printf '%s' "${IDIOT_PKG_CACHE}/merged.idx"
+    else
+        printf '%s' "${PKG_SHARE}/release.idx.xz"
+    fi
+}
+
+# What the merged index is built from: the release index and each verified
+# pocket list.
+_pkg_merge_key() {
+    {
+        sha256sum "${PKG_SHARE}/release.idx.xz" | cut -d' ' -f1
+        cat "${IDIOT_PKG_CACHE}"/lists/*/*.sha256 2>/dev/null
+    } | sha256sum | cut -d' ' -f1
+}
+
+# Human size of $1 bytes.
+pkg_size() {
+    awk -v b="${1}" 'BEGIN {
+        if (b >= 1048576) printf "%.1f MB", b / 1048576
+        else if (b >= 1024) printf "%d KB", b / 1024
+        else printf "%d B", b }'
+}
+
+# Fetch and verify the live pockets; keep the last verified copy of any
+# that fails, saying so; rebuild the merged index when anything changed.
+# $1: "quiet" to say only what's unusual.
+pkg_refresh() {
+    _pr_quiet="${1:-}"
+    _pr_fetch="$(helper idiot-fetch)" || exit 1
+    _pr_helper="$(helper idiot-helper)" || exit 1
+    _pr_gpgv="$(tool_path gpgv)" || missing_tool gpgv "install the gpgv package"
+    _pr_keyring="${PKG_BASE}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+    [ -f "${_pr_keyring}" ] || die "no Ubuntu archive keyring at ${_pr_keyring}"
+    _pr_archive="$(pkg_source archive)"
+    _pr_arch="$(pkg_source arch)"
+    mkdir -p "${IDIOT_PKG_CACHE}/lists"
+    for _pr_pocket in ${PKG_POCKETS}; do
+        _pr_suite="noble-${_pr_pocket}"
+        _pr_dir="${IDIOT_PKG_CACHE}/lists/${_pr_suite}"
+        _pr_new="${IDIOT_PKG_CACHE}/lists/.${_pr_suite}.new"
+        rm -rf "${_pr_new:?}"
+        mkdir -p "${_pr_new}"
+        [ -n "${_pr_quiet}" ] || say "Checking ${BOLD}${_pr_suite}${RESET}..."
+        if ! "${_pr_fetch}" "${_pr_archive}/dists/${_pr_suite}/InRelease" \
+            "${_pr_new}/InRelease.signed" --max-size 10000000; then
+            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" "could not fetch it"
+            continue
+        fi
+        if ! "${_pr_gpgv}" --keyring "${_pr_keyring}" --output "${_pr_new}/Release" \
+            "${_pr_new}/InRelease.signed" 2>/dev/null; then
+            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" \
+                "its InRelease doesn't verify against the Ubuntu archive keyring"
+            continue
+        fi
+        # never go back to an older (replayed) signed index
+        if [ -f "${_pr_dir}/Release" ] && [ "$(_pkg_release_date "${_pr_new}/Release")" -lt \
+            "$(_pkg_release_date "${_pr_dir}/Release")" ]; then
+            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" \
+                "the archive served an InRelease older than the one already verified"
+            continue
+        fi
+        _pr_ok=1
+        _pr_changed=0
+        for _pr_comp in ${PKG_COMPONENTS}; do
+            _pr_path="${_pr_comp}/binary-${_pr_arch}/Packages.xz"
+            _pr_want="$(awk -v p="${_pr_path}" '
+                /^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 }
+                s && $3 == p { print $1; exit }' "${_pr_new}/Release")"
+            if [ -z "${_pr_want}" ]; then
+                _pr_ok=0
+                break
+            fi
+            if [ "$(cat "${_pr_dir}/${_pr_comp}.sha256" 2>/dev/null)" = "${_pr_want}" ] &&
+                [ -f "${_pr_dir}/${_pr_comp}.xz" ]; then
+                cp -p "${_pr_dir}/${_pr_comp}.xz" "${_pr_new}/${_pr_comp}.xz" || _pr_ok=0
+            else
+                _pr_changed=1
+                "${_pr_fetch}" "${_pr_archive}/dists/${_pr_suite}/${_pr_path}" \
+                    "${_pr_new}/${_pr_comp}.xz" --sha256 "${_pr_want}" || _pr_ok=0
+            fi
+            printf '%s\n' "${_pr_want}" >"${_pr_new}/${_pr_comp}.sha256"
+            [ "${_pr_ok}" -eq 1 ] || break
+        done
+        if [ "${_pr_ok}" -ne 1 ]; then
+            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" "its package lists didn't check out"
+            continue
+        fi
+        rm -f "${_pr_new}/InRelease.signed"
+        date -u +%Y%m%dT%H%M%SZ >"${_pr_new}/when"
+        rm -rf "${_pr_dir:?}"
+        mv "${_pr_new}" "${_pr_dir}"
+        if [ -z "${_pr_quiet}" ]; then
+            if [ "${_pr_changed}" -eq 1 ]; then
+                say "  updated"
+            else
+                say "  ${DIM}unchanged${RESET}"
+            fi
+        fi
+    done
+    _pr_key="$(_pkg_merge_key)"
+    if [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" != "${_pr_key}" ] ||
+        [ ! -f "${IDIOT_PKG_CACHE}/merged.idx" ]; then
+        set --
+        for _pr_pocket in ${PKG_POCKETS}; do
+            for _pr_comp in ${PKG_COMPONENTS}; do
+                _pr_f="${IDIOT_PKG_CACHE}/lists/noble-${_pr_pocket}/${_pr_comp}.xz"
+                [ -f "${_pr_f}" ] && set -- "$@" "${_pr_pocket}=${_pr_comp}=${_pr_f}"
+            done
+        done
+        "${_pr_helper}" pkg-merge "${PKG_SHARE}/release.idx.xz" "$@" \
+            >"${IDIOT_PKG_CACHE}/merged.idx.new" ||
+            die "couldn't merge the package indexes"
+        mv "${IDIOT_PKG_CACHE}/merged.idx.new" "${IDIOT_PKG_CACHE}/merged.idx"
+        printf '%s\n' "${_pr_key}" >"${IDIOT_PKG_CACHE}/merged.key"
+    fi
+}
+
+# Say that pocket $1 couldn't be refreshed ($3) and what's used instead.
+_pkg_refresh_failed() {
+    rm -rf "${IDIOT_PKG_CACHE:?}/lists/.${1}.new"
+    if [ -f "${2}/when" ]; then
+        say "${YELLOW}${1}: ${3} — using the copy verified $(cat "${2}/when")${RESET}"
+    else
+        say "${YELLOW}${1}: ${3} — resolving without it${RESET}"
+    fi
+}
+
+# The Date: of a verified Release file, as seconds (0 if unreadable).
+_pkg_release_date() {
+    _prd="$(awk '/^Date:/ { sub(/^Date: */, ""); print; exit }' "${1}")"
+    date -u -d "${_prd}" +%s 2>/dev/null || printf '0'
+}
+
+# Run pkg-resolve with the current state; the plan on stdout. Errors from
+# the resolver are shown as idiot errors; fails if there were any.
+pkg_resolve() {
+    _prs_helper="$(helper idiot-helper)" || return 1
+    _prs_err="$(mktemp)"
+    mkdir -p "${IDIOT_PKG_DIR}/state"
+    : >>"${IDIOT_PKG_DIR}/state/installed"
+    if "${_prs_helper}" pkg-resolve --index "$(pkg_index)" \
+        --base "${PKG_BASE}/usr/share/snappy/dpkg.list" \
+        --installed "${IDIOT_PKG_DIR}/state/installed" "$@" 2>"${_prs_err}"; then
+        rm -f "${_prs_err}"
+        return 0
+    fi
+    while IFS= read -r _prs_line; do
+        printf '%s\n' "${RED}idiot: error:${RESET} ${_prs_line}" >&2
+    done <"${_prs_err}"
+    rm -f "${_prs_err}"
+    return 1
+}
+
+# Carry out plan file $1 (pkg-resolve output): download what it fetches,
+# unpack and patch it in the stage, then move it into root/, delete the
+# files nothing owns any more, and write the state and launchers last. Up
+# to the move, nothing installed changes.
+pkg_apply() {
+    _pa_plan="${1}"
+    _pa_fetch="$(helper idiot-fetch)" || exit 1
+    _pa_helper="$(helper idiot-helper)" || exit 1
+    _pa_root="${IDIOT_PKG_DIR}/root"
+    _pa_state="${IDIOT_PKG_DIR}/state"
+    _pa_debs="${IDIOT_PKG_CACHE}/debs"
+    _pa_stage="${IDIOT_PKG_CACHE}/stage"
+    mkdir -p "${_pa_root}" "${_pa_state}/files" "${_pa_state}/alt" "${_pa_debs}"
+
+    # name version filename sha256 size pocket (none has spaces; IFS=tab
+    # would merge the plan's empty fields)
+    _pa_get="$(awk -F'\t' '$1 == "want" && $15 == "fetch" {
+        print $2, $3, $8, $9, $10, $13 }' "${_pa_plan}")"
+    _pa_drop="$(awk -F'\t' '$1 == "drop" { print $2 }' "${_pa_plan}")"
+    if [ -z "${_pa_get}" ] && [ -z "${_pa_drop}" ]; then
+        # nothing to change; launchers still follow this idiot's rules
+        pkg_launchers
+        return 3
+    fi
+    if [ -n "${_pa_get}" ]; then
+        _pa_total="$(printf '%s\n' "${_pa_get}" | awk '{ s += $5 } END { print s + 0 }')"
+        _pa_n="$(printf '%s\n' "${_pa_get}" | wc -l)"
+        say "Installing ${_pa_n} package(s), $(pkg_size "${_pa_total}") to download:"
+        printf '%s\n' "${_pa_get}" | awk '{ printf "  %s %s\n", $1, $2 }' >&2
+    fi
+    if [ -n "${_pa_drop}" ]; then
+        say "Removing:"
+        printf '%s\n' "${_pa_drop}" | sed 's/^/  /' >&2
+    fi
+
+    _pa_archive="$(pkg_source archive)"
+    _pa_snapshot="$(pkg_source snapshot)"
+    _pa_ts="$(pkg_source timestamp)"
+    _pa_dpkg="$(tool_path dpkg-deb)" || missing_tool dpkg-deb "install the dpkg package"
+    _pa_patchelf="$(snap_root)/host/bin/patchelf"
+    [ -x "${_pa_patchelf}" ] || _pa_patchelf="$(tool_path patchelf)" ||
+        missing_tool patchelf
+    _pa_relink="$(pkg_script relink)" || die "relink not found in ${IDIOT_ROOT}"
+    _pa_pe="$(pkg_script patchelf-host)" || die "patchelf-host not found in ${IDIOT_ROOT}"
+    _pa_triplet="$(pkg_triplet)" || die "unknown architecture $(pkg_source arch)"
+
+    # 1. download, checked against the index
+    printf '%s\n' "${_pa_get}" | while read -r _pg_name _ _pg_file _pg_sha _pg_size _pg_pocket; do
+        [ -n "${_pg_name}" ] || continue
+        _pg_deb="${_pa_debs}/${_pg_file##*/}"
+        if [ -f "${_pg_deb}" ] &&
+            [ "$(sha256sum "${_pg_deb}" | cut -d' ' -f1)" = "${_pg_sha}" ]; then
+            continue
+        fi
+        say "${DIM}Fetching ${_pg_file##*/} ($(pkg_size "${_pg_size}"))${RESET}"
+        "${_pa_fetch}" "${_pa_archive}/${_pg_file}" "${_pg_deb}" --sha256 "${_pg_sha}"
+        _pg_rc=$?
+        if [ "${_pg_rc}" -eq 2 ]; then
+            # gone from the archive: the snapshot from when it was indexed
+            if [ "${_pg_pocket}" = release ]; then
+                _pg_when="${_pa_ts}"
+            else
+                _pg_when="$(cat "${IDIOT_PKG_CACHE}/lists/noble-${_pg_pocket}/when" 2>/dev/null)" ||
+                    _pg_when="${_pa_ts}"
+            fi
+            say "${DIM}Not on the archive any more; trying snapshot.ubuntu.com" \
+                "(${_pg_when})${RESET}"
+            "${_pa_fetch}" "${_pa_snapshot}/${_pg_when}/${_pg_file}" "${_pg_deb}" \
+                --sha256 "${_pg_sha}"
+            _pg_rc=$?
+        fi
+        case "${_pg_rc}" in
+        0) ;;
+        4) die "${_pg_file##*/} doesn't match the SHA256 in its index — nothing was installed" ;;
+        3) die "could not reach the archive for ${_pg_file##*/} — nothing was installed" ;;
+        *) die "could not download ${_pg_file##*/} — nothing was installed" ;;
+        esac
+    done || exit 1
+
+    # 2. unpack, relink and patch each package in the stage
+    rm -rf "${_pa_stage:?}"
+    mkdir -p "${_pa_stage}"
+    printf '%s\n' "${_pa_get}" | while read -r _pu_name _ _pu_file _; do
+        [ -n "${_pu_name}" ] || continue
+        _pu_deb="${_pa_debs}/${_pu_file##*/}"
+        _pu_dir="${_pa_stage}/${_pu_name}"
+        mkdir -p "${_pu_dir}/files" "${_pu_dir}/control"
+        "${_pa_dpkg}" -x "${_pu_deb}" "${_pu_dir}/files" ||
+            die "couldn't unpack ${_pu_file##*/} — nothing was installed"
+        "${_pa_dpkg}" -e "${_pu_deb}" "${_pu_dir}/control" ||
+            die "couldn't read ${_pu_file##*/}'s control files — nothing was installed"
+        for _pu_d in doc doc-base man info lintian bug; do
+            rm -rf "${_pu_dir:?}/files/usr/share/${_pu_d}"
+        done
+        "${_pa_relink}" "${_pu_dir}/files"
+        PATCHELF="${_pa_patchelf}" "${_pa_pe}" "${_pu_dir}/files" "${_pa_triplet}" >&2 ||
+            die "couldn't patch ${_pu_name} to run here — nothing was installed"
+        if [ -f "${_pu_dir}/control/postinst" ]; then
+            "${_pa_helper}" pkg-alternatives "${_pu_dir}/control/postinst" >"${_pu_dir}/alt"
+        else
+            : >"${_pu_dir}/alt"
+        fi
+        (cd "${_pu_dir}/files" && find . ! -type d | sed 's#^\./##' | sort) >"${_pu_dir}/list"
+    done || exit 1
+
+    # 3. move into root/, file by file (each rename is atomic)
+    printf '%s\n' "${_pa_get}" | while read -r _pm_name _; do
+        [ -n "${_pm_name}" ] || continue
+        _pm_dir="${_pa_stage}/${_pm_name}"
+        while IFS= read -r _pm_f; do
+            mkdir -p "${_pa_root}/$(dirname "${_pm_f}")"
+            mv -f "${_pm_dir}/files/${_pm_f}" "${_pa_root}/${_pm_f}" ||
+                die "couldn't move ${_pm_f} into ${_pa_root}"
+        done <"${_pm_dir}/list"
+    done || exit 1
+
+    # 4. state: what is installed now, what each package owns
+    awk -F'\t' -v OFS='\t' '$1 == "want" {
+        line = $2; for (i = 3; i <= 14; i++) line = line OFS $i; print line }' \
+        "${_pa_plan}" >"${_pa_state}/installed.new"
+    _pa_old="$(mktemp)"
+    for _pa_n in $(printf '%s\n' "${_pa_drop}") \
+        $(printf '%s\n' "${_pa_get}" | awk '{ print $1 }'); do
+        [ -f "${_pa_state}/files/${_pa_n}" ] && cat "${_pa_state}/files/${_pa_n}"
+    done | sort -u >"${_pa_old}"
+    for _pa_n in $(printf '%s\n' "${_pa_drop}"); do
+        rm -f "${_pa_state}/files/${_pa_n}" "${_pa_state}/alt/${_pa_n}"
+    done
+    for _pa_n in $(printf '%s\n' "${_pa_get}" | awk '{ print $1 }'); do
+        cp "${_pa_stage}/${_pa_n}/list" "${_pa_state}/files/${_pa_n}"
+        cp "${_pa_stage}/${_pa_n}/alt" "${_pa_state}/alt/${_pa_n}"
+    done
+    mv "${_pa_state}/installed.new" "${_pa_state}/installed"
+    readlink -f "${PKG_BASE}" >"${_pa_state}/base" 2>/dev/null || :
+
+    # 5. delete files no installed package owns any more
+    _pa_keep="$(mktemp)"
+    cat "${_pa_state}"/files/* 2>/dev/null | sort -u >"${_pa_keep}"
+    comm -23 "${_pa_old}" "${_pa_keep}" | while IFS= read -r _pa_f; do
+        rm -f "${_pa_root:?}/${_pa_f}"
+        _pa_d="$(dirname "${_pa_f}")"
+        while [ "${_pa_d}" != . ] && rmdir "${_pa_root}/${_pa_d}" 2>/dev/null; do
+            _pa_d="$(dirname "${_pa_d}")"
+        done
+    done
+    rm -f "${_pa_old}" "${_pa_keep}"
+
+    pkg_launchers
+    printf '%s\n' "${_pa_get}" | while read -r _ _ _pc_file _; do
+        [ -n "${_pc_file}" ] && rm -f "${_pa_debs}/${_pc_file##*/}"
+    done
+    rm -rf "${_pa_stage:?}"
+    return 0
+}
+
+# Rebuild bin/: a launcher per executable an installed package ships in a
+# bin directory, and per update-alternatives link (highest priority wins),
+# each setting the environment its package needs for its own process.
+pkg_launchers() {
+    _pl_root="${IDIOT_PKG_DIR}/root"
+    _pl_state="${IDIOT_PKG_DIR}/state"
+    _pl_new="${IDIOT_PKG_DIR}/bin.new"
+    _pl_triplet="$(pkg_triplet)" || _pl_triplet=''
+    rm -rf "${_pl_new:?}"
+    mkdir -p "${_pl_new}"
+    _pl_env="${IDIOT_ROOT}/share/pkg-env"
+
+    # command, package, path under root/ (alternatives after real files,
+    # by priority, so the first of each name wins)
+    _pl_cmds="$(
+        for _pl_files in "${_pl_state}"/files/*; do
+            [ -f "${_pl_files}" ] || continue
+            grep -E '^(usr/)?s?bin/[^/]+$' "${_pl_files}" |
+                awk -v p="${_pl_files##*/}" '{
+                    n = $0; sub(/.*\//, "", n); print 0 "\t" n "\t" p "\t" $0 }'
+        done
+        for _pl_alt in "${_pl_state}"/alt/*; do
+            [ -s "${_pl_alt}" ] || continue
+            awk -F'\t' -v p="${_pl_alt##*/}" '$1 ~ /^\/(usr\/)?s?bin\/[^\/]+$/ {
+                n = $1; sub(/.*\//, "", n); t = $2; sub(/^\//, "", t)
+                print (1000000 - $3) "\t" n "\t" p "\t" t }' "${_pl_alt}"
+        done | sort -t "$(printf '\t')" -k1,1n
+    )"
+    printf '%s\n' "${_pl_cmds}" | while IFS="$(printf '\t')" read -r _ _pl_name _pl_pkg _pl_path; do
+        [ -n "${_pl_name}" ] || continue
+        [ ! -e "${_pl_new}/${_pl_name}" ] || continue
+        _pl_target="${_pl_root}/${_pl_path}"
+        [ -x "${_pl_target}" ] && [ ! -d "${_pl_target}" ] || continue
+        {
+            printf '#!/bin/sh\n'
+            printf '# %s from %s, installed with idiot pkg (rewritten on every install)\n' \
+                "${_pl_name}" "${_pl_pkg}"
+            _pkg_launcher_env "${_pl_pkg}" "${_pl_root}" "${_pl_triplet}" "${_pl_env}"
+            # a script whose interpreter came with the packages (perl isn't
+            # in core24): run that copy, which the kernel wouldn't find
+            _pl_interp="$(_pkg_interpreter "${_pl_target}" "${_pl_root}")"
+            if [ -n "${_pl_interp}" ]; then
+                printf 'exec %s %s "$@"\n' "${_pl_interp}" "$(shell_quote "${_pl_target}")"
+            else
+                printf 'exec %s "$@"\n' "$(shell_quote "${_pl_target}")"
+            fi
+        } >"${_pl_new}/${_pl_name}"
+        chmod 755 "${_pl_new}/${_pl_name}"
+    done
+    rm -rf "${IDIOT_PKG_DIR:?}/bin"
+    mv "${_pl_new}" "${IDIOT_PKG_DIR}/bin"
+}
+
+# For a script $1 whose #! interpreter (or `#!/usr/bin/env <name>`) is
+# installed under root $2, print that interpreter and its argument,
+# quoted; nothing otherwise.
+_pkg_interpreter() {
+    _pi_root="${2}"
+    _pi_line="$(head -c 256 "${1}" 2>/dev/null | head -n 1)"
+    case "${_pi_line}" in
+    '#!'*) ;;
+    *) return 0 ;;
+    esac
+    # shellcheck disable=SC2086 # split the #! line into words
+    set -- ${_pi_line#'#!'}
+    [ $# -gt 0 ] || return 0
+    _pi_path="${1}"
+    shift
+    if [ "${_pi_path}" = /usr/bin/env ]; then
+        [ $# -gt 0 ] || return 0
+        _pi_path="/usr/bin/${1}"
+        shift
+    fi
+    # merged /usr: /bin/sh is /usr/bin/sh
+    case "${_pi_path}" in
+    /bin/* | /sbin/*) _pi_path="/usr${_pi_path}" ;;
+    esac
+    [ -x "${_pi_root}${_pi_path}" ] && [ ! -d "${_pi_root}${_pi_path}" ] || return 0
+    printf '%s' "$(shell_quote "${_pi_root}${_pi_path}")"
+    [ $# -eq 0 ] || printf ' %s' "$(shell_quote "$*")"
+}
+
+# The export lines a launcher for package $1 needs: module paths into
+# root $2 (triplet $3) when it has any, and the rows of table $4
+# (<package> <VAR> <value>, ${root} expanded) for the package itself or a
+# package it depends on directly.
+_pkg_launcher_env() {
+    _ple_root="${2}"
+    if [ -d "${_ple_root}/usr/lib/python3/dist-packages" ]; then
+        # shellcheck disable=SC2016 # expanded by the launcher, not here
+        printf 'export PYTHONPATH=%s"${PYTHONPATH:+:${PYTHONPATH}}"\n' \
+            "$(shell_quote "${_ple_root}/usr/lib/python3/dist-packages")"
+    fi
+    _ple_perl=''
+    for _ple_d in "${_ple_root}/usr/share/perl5" "${_ple_root}/usr/lib/${3}/perl5"/* \
+        "${_ple_root}/usr/share/perl"/* "${_ple_root}/usr/lib/${3}/perl"/* \
+        "${_ple_root}/usr/lib/${3}/perl-base"; do
+        [ -d "${_ple_d}" ] && _ple_perl="${_ple_perl:+${_ple_perl}:}${_ple_d}"
+    done
+    if [ -n "${_ple_perl}" ]; then
+        # shellcheck disable=SC2016 # expanded by the launcher, not here
+        printf 'export PERL5LIB=%s"${PERL5LIB:+:${PERL5LIB}}"\n' "$(shell_quote "${_ple_perl}")"
+    fi
+    [ -f "${4}" ] || return 0
+    # the package and its direct dependencies, from its index line
+    _ple_deps="$(awk -F'\t' -v p="${1}" '$1 == p { print $4 ", " $5 }' \
+        "${IDIOT_PKG_DIR}/state/installed" | tr '|' ',' | tr ',' '\n' |
+        sed 's/^ *//; s/[ (:].*//' | grep -v '^$')"
+    _ple_want=" ${1} $(printf '%s\n' "${_ple_deps}" | tr '\n' ' ') "
+    grep -v '^#' "${4}" | while read -r _ple_pkg _ple_var _ple_val; do
+        [ -n "${_ple_val}" ] || continue
+        case "${_ple_want}" in
+        *" ${_ple_pkg} "*) ;;
+        *) continue ;;
+        esac
+        _ple_val="$(printf '%s' "${_ple_val}" | sed "s#\${root}#${_ple_root}#g")"
+        [ -e "${_ple_val}" ] || continue
+        printf 'export %s=%s\n' "${_ple_var}" "$(shell_quote "${_ple_val}")"
+    done
+}

@@ -1,0 +1,40 @@
+#!/usr/bin/env sh
+# cmd/pkg/show - show a package and what installing it would fetch
+# idiot: host
+# Outputs: the package's details on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg show <package>"
+		echo >&2
+		say "The package's version, the pocket it comes from, its description,"
+		say "and the packages an install would download, from the last verified"
+		say "indexes (run idiot pkg refresh first for the newest)."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] || die "usage: idiot pkg show <package>"
+	h="$(helper idiot-helper)" || exit 1
+	pkg_base_note
+	line="$("${h}" pkg-show "$(pkg_index)" "${1}" 2>&1)" || die "${line}"
+	printf '%s\n' "${line}" | awk -F'\t' '{
+		printf "Package:     %s\nVersion:     %s (%s)\nDescription: %s\n", $1, $2, $12, $11 }'
+	installed="$(awk -F'\t' -v n="${1}" '$1 == n { print $2 }' \
+		"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null)"
+	[ -z "${installed}" ] || printf 'Installed:   %s\n' "${installed}"
+	plan="$(mktemp)"
+	if pkg_resolve --install "${1}" >"${plan}"; then
+		awk -F'\t' '$1 == "want" && $15 == "fetch" {
+			n++; s += $10; l = l sprintf("  %s %s (%d KB)\n", $2, $3, $10 / 1024) }
+			END {
+				if (!n) { print "Would fetch: nothing"; exit }
+				printf "Would fetch: %d package(s), %.1f MB\n%s", n, s / 1048576, l }' "${plan}"
+	fi
+	rm -f "${plan}"
+}
+main "$@"

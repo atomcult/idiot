@@ -1,0 +1,7 @@
+# share/pkg-env - variables idiot pkg sets for commands that need them
+# <package> <VAR> <value>: set in the launchers of <package>'s commands and
+# of packages that depend on it directly; ${root} is the pkg prefix's
+# root/. A row whose value doesn't exist is skipped.
+vim-runtime VIMRUNTIME ${root}/usr/share/vim/vim91
+git GIT_EXEC_PATH ${root}/usr/lib/git-core
+libmagic-mgc MAGIC ${root}/usr/lib/file/magic.mgc

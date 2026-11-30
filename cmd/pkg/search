@@ -1,0 +1,24 @@
+#!/usr/bin/env sh
+# cmd/pkg/search - search the package index
+# idiot: host
+# Outputs: name, version and short description, tab-separated, on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg search <term>"
+		echo >&2
+		say "Packages whose name or short description contains <term> (any case),"
+		say "best matches first. Works offline, from the last verified indexes."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] || die "usage: idiot pkg search <term>"
+	h="$(helper idiot-helper)" || exit 1
+	"${h}" pkg-search "$(pkg_index)" "${1}"
+}
+main "$@"

@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# cmd/pkg/help - usage for the pkg subcommand group
+
+. "$(dirname "${0}")/../../share/common.sh"
+
+main() {
+	help_heading "Usage:" "idiot pkg <subcommand>"
+	echo >&2
+	say "Install Ubuntu (noble) packages for running host-side, on Ubuntu Core"
+	say "as on Classic: dependencies come from core24 where it has them, the rest"
+	say "is downloaded, checked against the archive's signed indexes, and"
+	say "unpacked without maintainer scripts. Commands keep Ubuntu's names"
+	say "(batcat, fdfind) and run with ${BOLD}idiot run <command>${RESET} or from the"
+	say "launcher directory ${DIM}~/snap/idiot/common/pkg/bin${RESET}, which you may add"
+	say "to the end of your PATH yourself."
+	echo >&2
+	help_heading "Subcommands:"
+	help_command "install" "Install packages and what they need"
+	help_command "remove" "Remove packages and what only they needed"
+	help_command "upgrade" "Bring every installed package up to date"
+	help_command "refresh" "Fetch the archive's update and security indexes"
+	help_command "list" "List installed packages"
+	help_command "search" "Search package names and descriptions"
+	help_command "show" "Show a package and what installing it would fetch"
+}
+main "$@"

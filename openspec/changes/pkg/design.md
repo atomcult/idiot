@@ -178,6 +178,11 @@ unchanged, and the next install puts the same files back.
   A row applies only to commands of that package and of packages that
   depend on it directly. GIT_EXEC_PATH must not reach a host git started
   by some other tool.
+- A script whose `#!` interpreter, or `#!/usr/bin/env` name, exists under
+  `root/` runs as `exec <root interpreter> <script>`. perl isn't in core24,
+  so without this every perl script (cloc, …) fails with "not found".
+- Every install, remove or upgrade rewrites `bin/`, even one that changes
+  nothing, so launchers follow the running idiot's rules.
 - Alternatives:
   - A symlink can't set environment.
   - One shared wrapper keyed on `$0` would make every command depend on
@@ -212,8 +217,10 @@ pkg commands the same way.
 - `install`, `upgrade`, `refresh` and `show` carry `# idiot: host`: they
   need the network, gpgv, dpkg-deb and patchelf, and `show` reads core24's
   `dpkg.list`.
-- `list`, `search` and `remove` read and write only `IDIOT_DATA_HOME` and
-  `IDIOT_CACHE_DIR`, through idiot-helper and sh, so they run confined.
+- `search` and `remove` touch only idiot's state but run idiot-helper,
+  which (patched for core24 like every libexec binary) only runs host-side,
+  so by CLAUDE.md's rule they are host commands too. `list` is plain sh
+  over `state/installed` and runs confined.
 - From a source install there's no shipped index or patched patchelf, so
   every subcommand fails early with "comes with the snap".
 

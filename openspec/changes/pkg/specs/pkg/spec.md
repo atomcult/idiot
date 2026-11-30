@@ -81,7 +81,9 @@ installed target (e.g. `vim` for `vim.basic`). Installed ELF files SHALL
 load their libraries only from the prefix and core24. A command SHALL run
 with `PYTHONPATH` and `PERL5LIB` including the prefix's module directories
 when it has any, and with the variables idiot knows a package needs (for
-example `VIMRUNTIME` for vim), set for that command's process only.
+example `VIMRUNTIME` for vim), set for that command's process only. A
+script whose `#!` interpreter (or `#!/usr/bin/env` name) is installed in
+the prefix SHALL run with that copy of the interpreter.
 
 #### Scenario: Ubuntu's names
 - **WHEN** the user installs fd-find
@@ -90,6 +92,10 @@ example `VIMRUNTIME` for vim), set for that command's process only.
 #### Scenario: Alternatives link
 - **WHEN** the user installs vim and runs `idiot run vim -es -c 'syntax on' -c q`
 - **THEN** vim.basic runs and finds its runtime files without the user setting anything
+
+#### Scenario: Perl script on Ubuntu Core
+- **WHEN** the user installs cloc (a perl script; core24 has no perl) and runs `idiot run cloc --version`
+- **THEN** cloc runs with the perl installed alongside it and finds its modules
 
 #### Scenario: Core 24 libraries only
 - **WHEN** an installed command runs on Ubuntu Core 24
@@ -150,7 +156,8 @@ work offline.
 every `pkg` subcommand SHALL fail saying it comes with the snap. Commands
 that download or patch (`install`, `upgrade`, `refresh`, `show`) SHALL be
 host commands; `list`, `search` and `remove` SHALL change or read only
-idiot's own state. When `gpgv` or `dpkg-deb` can't be found, the command
+idiot's own state (`search` and `remove` still run host-side, where idiot's
+index helper runs). When `gpgv` or `dpkg-deb` can't be found, the command
 SHALL fail naming the missing tool.
 
 #### Scenario: Source install
