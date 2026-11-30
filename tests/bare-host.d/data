@@ -73,7 +73,8 @@ if installed boot; then
 fi
 
 if installed debug; then
-	expect "debug: file (wrapper: magic database)" 'ELF' idiot run file /bin/ls
+	# -L: on 26.04 /bin/ls is a link into uutils' multicall binary
+	expect "debug: file (wrapper: magic database)" 'ELF' idiot run file -L /bin/ls
 	expect "debug: gdb runs python" '^3\.[0-9]+' \
 		idiot run gdb -batch -ex 'python import sys; print(sys.version.split()[0])'
 	expect "debug: eu-stack" '^PID [0-9]+' idiot run eu-stack -p $$
