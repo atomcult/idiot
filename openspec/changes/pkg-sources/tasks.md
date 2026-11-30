@@ -2,7 +2,7 @@
 
 ## 0. Before applying
 
-- [ ] 0.1 Archive the core26 change (this change's pkg deltas are written against its spec text)
+- [x] 0.1 Archive the core26 change (this change's pkg deltas are written against its spec text)
 
 ## 1. idiot-helper
 
