@@ -6,12 +6,12 @@
 
 ## 1. idiot-helper
 
-- [ ] 1.1 `pkg-dearmor <in> <out>`: ASCII armour to binary packets, CRC24 checked; binary input copied; unit tests with deadsnakes' key and a corrupted one
-- [ ] 1.2 `pkg-ppa <json>`: `fingerprint\tprivate\tstatus` from Launchpad's archive JSON; exit 1 on a missing field
-- [ ] 1.3 The index's pocket `src:<name>`; `pkg-resolve --from <source>=<pkg>`: named packages only from their source, dependencies Ubuntu first then that source (passed down the chain), plain names and everything else never from a source; installed packages keep their pocket's source on upgrade and keep; an unknown name from a source names the source
-- [ ] 1.4 `pkg-search` and `pkg-show` cover sources (`<source>/<pkg>`) and show the component
-- [ ] 1.5 Unit tests: named from a PPA with Ubuntu and PPA deps; a plain name ignores a newer source package; upgrade keeps the source; a missing name; a dependency only the source has
-- [ ] 1.6 `make check`; commit `feat(helper): package sources in the resolver, dearmor, Launchpad lookups`
+- [x] 1.1 `pkg-dearmor <in> <out>`: ASCII armour to binary packets, CRC24 checked; binary input copied; unit tests with deadsnakes' key and a corrupted one
+- [x] 1.2 `pkg-ppa <json>`: `fingerprint\tprivate\tstatus` from Launchpad's archive JSON; exit 1 on a missing field
+- [x] 1.3 The index's pocket `src:<name>`; `pkg-resolve --from <source>=<pkg>`: named packages only from their source, dependencies Ubuntu first then that source (passed down the chain), plain names and everything else never from a source; installed packages keep their pocket's source on upgrade and keep; an unknown name from a source names the source
+- [x] 1.4 `pkg-search` and `pkg-show` cover sources (`<source>/<pkg>`) and show the component
+- [x] 1.5 Unit tests: named from a PPA with Ubuntu and PPA deps; a plain name ignores a newer source package; upgrade keeps the source; a missing name; a dependency only the source has
+- [x] 1.6 `make check`; commit `feat(helper): package sources in the resolver, dearmor, Launchpad lookups`
 
 ## 2. restricted and multiverse
 

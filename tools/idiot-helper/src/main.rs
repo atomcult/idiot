@@ -35,7 +35,9 @@ commands:
   pkg-search      search the package index by name and description
   pkg-show        print one package's index entry
   pkg-alternatives  the update-alternatives links a postinst would make
-  pkg-vcmp        compare two Debian versions";
+  pkg-vcmp        compare two Debian versions
+  pkg-dearmor     an OpenPGP key (armoured or binary) as a gpgv keyring
+  pkg-ppa         a PPA's key fingerprint, privacy and status from Launchpad";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -66,6 +68,8 @@ fn main() -> ExitCode {
         "pkg-show" => pkg::show(rest),
         "pkg-alternatives" => pkg::alternatives(rest),
         "pkg-vcmp" => pkg::vcmp_cmd(rest),
+        "pkg-dearmor" => pkg::dearmor(rest),
+        "pkg-ppa" => pkg::ppa(rest),
         _ => {
             eprintln!("idiot-helper: unknown command: {cmd}\n{USAGE}");
             2

@@ -391,8 +391,16 @@ impl Universe {
         for v in all.values_mut() {
             v.sort_by(|a, b| vcmp(&b.version, &a.version));
         }
-        let pkgs: BTreeMap<String, Pkg> =
-            all.iter().map(|(n, v)| (n.clone(), v[0].clone())).collect();
+        // the newest of Ubuntu's own: plain names, providers and
+        // suggestions never look at a source's packages
+        let pkgs: BTreeMap<String, Pkg> = all
+            .iter()
+            .filter_map(|(n, v)| {
+                v.iter()
+                    .find(|p| src_of(p).is_none())
+                    .map(|p| (n.clone(), p.clone()))
+            })
+            .collect();
         let mut provides: HashMap<String, Vec<(String, String)>> = HashMap::new();
         for p in pkgs.values() {
             for alts in parse_rels(&p.provides) {
@@ -427,20 +435,47 @@ impl Universe {
             })
     }
 
-    /// The version of `name` to install for relation r: the newest that
-    /// satisfies r and that the base doesn't rule out, else the newest that
-    /// satisfies r (whose base-too-old error then follows).
-    fn pick(&self, r: &Rel) -> Option<&Pkg> {
+    /// The version of `name` to install for relation r, from where ctx
+    /// allows: only ctx.only's records when set; else Ubuntu's, and
+    /// ctx.fallback's only when no Ubuntu version fits. Within those, the
+    /// newest that satisfies r and that the base doesn't rule out, else the
+    /// newest that satisfies r (whose base-too-old error then follows).
+    fn pick(&self, r: &Rel, ctx: &Ctx) -> Option<&Pkg> {
         let fits: Vec<&Pkg> = self
             .all
             .get(&r.name)?
             .iter()
             .filter(|p| r.op.is_empty() || satisfies(&p.version, &r.op, &r.version))
             .collect();
-        fits.iter()
-            .find(|p| !self.base_rules_out(p))
-            .or(fits.first())
-            .copied()
+        let from = |src: Option<&str>| -> Vec<&Pkg> {
+            fits.iter().copied().filter(|p| src_of(p) == src).collect()
+        };
+        if let Some(only) = ctx.only.as_deref() {
+            let v = from(Some(only));
+            return self.good(&v).or(v.first().copied());
+        }
+        let ubuntu = from(None);
+        let theirs = ctx
+            .fallback
+            .as_deref()
+            .map(|s| from(Some(s)))
+            .unwrap_or_default();
+        self.good(&ubuntu)
+            .or_else(|| self.good(&theirs))
+            .or(ubuntu.first().copied())
+            .or(theirs.first().copied())
+    }
+
+    /// The first of v the base doesn't rule out.
+    fn good<'a>(&self, v: &[&'a Pkg]) -> Option<&'a Pkg> {
+        v.iter().copied().find(|p| !self.base_rules_out(p))
+    }
+
+    /// Whether the source has a package of this name.
+    fn source_has(&self, src: &str, name: &str) -> bool {
+        self.all
+            .get(name)
+            .is_some_and(|v| v.iter().any(|p| src_of(p) == Some(src)))
     }
 
     /// Close names: same prefix or within two edits, up to five.
@@ -487,6 +522,29 @@ fn edit_distance(a: &str, b: &str) -> usize {
     prev[b.len()]
 }
 
+/// The source a record comes from: its pocket `src:<name>`, else Ubuntu.
+pub fn src_of(p: &Pkg) -> Option<&str> {
+    p.pocket.strip_prefix("src:")
+}
+
+/// Where a relation may be satisfied from (see Universe::pick).
+#[derive(Clone, Debug, Default)]
+struct Ctx {
+    only: Option<String>,
+    fallback: Option<String>,
+}
+
+impl Ctx {
+    /// Whether an installed record may stand in for this relation.
+    fn allows(&self, p: &Pkg) -> bool {
+        match (&self.only, src_of(p)) {
+            (Some(o), s) => s == Some(o.as_str()),
+            (None, None) => true,
+            (None, Some(s)) => self.fallback.as_deref() == Some(s),
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Mode {
     Install,
@@ -505,16 +563,35 @@ pub struct Plan {
 /// newest, their dependencies newest unless an installed version already
 /// satisfies them, everything else as it is. Upgrade: everything newest.
 /// Remove: the rest as it is. Dependencies the base satisfies are skipped.
+/// `from` lists (source, package) pairs to install from a source; their
+/// names also count as named. Installed packages keep the source they came
+/// from.
 pub fn resolve(
     u: &Universe,
     installed: &[Installed],
     mode: Mode,
     names: &[String],
+    from: &[(String, String)],
 ) -> Result<Plan, Vec<String>> {
     let mut errors = Vec::new();
     let inst: HashMap<&str, &Installed> =
         installed.iter().map(|i| (i.pkg.name.as_str(), i)).collect();
-    let named: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    let mut named: BTreeSet<&str> = names.iter().map(String::as_str).collect();
+    named.extend(from.iter().map(|(_, n)| n.as_str()));
+    // the source each root comes from (named, or as installed)
+    let mut root_src: HashMap<String, Option<String>> = installed
+        .iter()
+        .map(|i| (i.pkg.name.clone(), src_of(&i.pkg).map(str::to_string)))
+        .collect();
+    for n in names {
+        root_src.insert(n.clone(), None);
+    }
+    for (s, n) in from {
+        if !u.source_has(s, n) {
+            errors.push(format!("{s} has no package '{n}'"));
+        }
+        root_src.insert(n.clone(), Some(s.clone()));
+    }
 
     let mut roots: Vec<String> = Vec::new();
     match mode {
@@ -539,6 +616,7 @@ pub fn resolve(
                     .map(|i| i.pkg.name.clone()),
             );
             roots.extend(names.iter().cloned());
+            roots.extend(from.iter().map(|(_, n)| n.clone()));
         }
         Mode::Upgrade => roots.extend(
             installed
@@ -578,18 +656,25 @@ pub fn resolve(
         chosen.get(name).map(|(p, _)| p.version.clone())
     };
 
-    let mut todo: Vec<Vec<Rel>> = roots
+    let mut todo: Vec<(Vec<Rel>, Ctx)> = roots
         .iter()
         .map(|r| {
-            vec![Rel {
-                name: r.clone(),
-                op: String::new(),
-                version: String::new(),
-            }]
+            let only = root_src.get(r).cloned().flatten();
+            (
+                vec![Rel {
+                    name: r.clone(),
+                    op: String::new(),
+                    version: String::new(),
+                }],
+                Ctx {
+                    only,
+                    fallback: None,
+                },
+            )
         })
         .collect();
     todo.reverse();
-    while let Some(alts) = todo.pop() {
+    while let Some((alts, ctx)) = todo.pop() {
         // already satisfied by the base or by something chosen?
         let sat = alts.iter().any(|r| {
             let have = u
@@ -621,14 +706,14 @@ pub fn resolve(
                 continue;
             }
             if keep_ok(&r.name) {
-                if let Some(i) = inst.get(r.name.as_str()) {
+                if let Some(i) = inst.get(r.name.as_str()).filter(|i| ctx.allows(&i.pkg)) {
                     if r.op.is_empty() || satisfies(&i.pkg.version, &r.op, &r.version) {
                         pick = Some((i.pkg.clone(), false));
                         break;
                     }
                 }
             }
-            if let Some(p) = u.pick(r) {
+            if let Some(p) = u.pick(r, &ctx) {
                 let fetch = inst
                     .get(p.name.as_str())
                     .is_none_or(|i| i.pkg.version != p.version);
@@ -639,11 +724,14 @@ pub fn resolve(
                 .providers(r)
                 .filter(|p| !u.base.contains_key(*p))
                 .find_map(|p| {
-                    u.pick(&Rel {
-                        name: p.to_string(),
-                        op: String::new(),
-                        version: String::new(),
-                    })
+                    u.pick(
+                        &Rel {
+                            name: p.to_string(),
+                            op: String::new(),
+                            version: String::new(),
+                        },
+                        &ctx,
+                    )
                 });
             if let Some(p) = prov {
                 let fetch = inst
@@ -671,8 +759,13 @@ pub fn resolve(
             ));
             continue;
         }
+        // a source's package may fall back on its own source
+        let dep_ctx = Ctx {
+            only: None,
+            fallback: src_of(&p).map(str::to_string),
+        };
         for rels in [parse_rels(&p.depends), parse_rels(&p.pre_depends)] {
-            todo.extend(rels.into_iter().rev());
+            todo.extend(rels.into_iter().rev().map(|a| (a, dep_ctx.clone())));
         }
         chosen.insert(p.name.clone(), (p, fetch));
     }
@@ -687,6 +780,7 @@ pub fn resolve(
             .filter(|i| i.asked)
             .map(|i| i.pkg.name.clone())
             .chain(names.iter().cloned())
+            .chain(from.iter().map(|(_, n)| n.clone()))
             .collect(),
         Mode::Upgrade => installed
             .iter()
@@ -801,9 +895,10 @@ pub fn merge(args: &[String]) -> u8 {
 /// stdout: "want\t<index fields...>\t<asked|dep>\t<fetch|keep>" per package
 /// in the new set, then "drop\t<name>" per installed package that goes.
 pub fn resolve_cmd(args: &[String]) -> u8 {
-    let u = "pkg-resolve --index <f> --base <dpkg.list|dpkg.yaml> [--base-name <name>] --installed <f> (--install <pkg>... | --upgrade | --remove <pkg>...)";
+    let u = "pkg-resolve --index <f> --base <dpkg.list|dpkg.yaml> [--base-name <name>] --installed <f> (--install <pkg>... [--from <source>=<pkg>]... | --upgrade | --remove <pkg>...)";
     let (mut index, mut base, mut inst) = (None, None, None);
     let mut base_name = "the base".to_string();
+    let mut from: Vec<(String, String)> = Vec::new();
     let mut mode = None;
     let mut names = Vec::new();
     let mut it = args.iter();
@@ -816,6 +911,14 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
                 Some(n) => base_name = n.clone(),
                 None => return usage(u),
             },
+            // a package from a source: <source>=<package>
+            "--from" => match it.next().and_then(|v| v.rsplit_once('=')) {
+                Some((src, n)) if !src.is_empty() && !n.is_empty() => {
+                    from.push((src.to_string(), n.to_string()));
+                    mode.get_or_insert(Mode::Install);
+                }
+                _ => return usage(u),
+            },
             "--install" => mode = Some(Mode::Install),
             "--upgrade" => mode = Some(Mode::Upgrade),
             "--remove" => mode = Some(Mode::Remove),
@@ -826,7 +929,7 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
     let (Some(index), Some(base), Some(inst), Some(mode)) = (index, base, inst, mode) else {
         return usage(u);
     };
-    if mode != Mode::Upgrade && names.is_empty() {
+    if mode != Mode::Upgrade && names.is_empty() && from.is_empty() {
         return usage(u);
     }
     let loaded = read_index(index).and_then(|p| Ok((p, read_base(base)?, read_installed(inst)?)));
@@ -838,7 +941,7 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
         }
     };
     let uni = Universe::new(pkgs, base, &base_name);
-    match resolve(&uni, &installed, mode, &names) {
+    match resolve(&uni, &installed, mode, &names, &from) {
         Ok(plan) => {
             let mut out = std::io::stdout().lock();
             for (p, asked, fetch) in &plan.want {
@@ -868,77 +971,248 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
     }
 }
 
-/// pkg-search <index> <term>: "name\tversion\tdescription", best first.
+/// The newest record per (source, name): Ubuntu's under no source.
+fn newest_by_source(pkgs: Vec<Pkg>) -> BTreeMap<(Option<String>, String), Pkg> {
+    let mut by: BTreeMap<(Option<String>, String), Pkg> = BTreeMap::new();
+    for p in pkgs {
+        let key = (src_of(&p).map(str::to_string), p.name.clone());
+        match by.get(&key) {
+            Some(cur) if vcmp(&cur.version, &p.version) != std::cmp::Ordering::Less => {}
+            _ => {
+                by.insert(key, p);
+            }
+        }
+    }
+    by
+}
+
+/// How a record is named to the user: `<source>/<name>` for a source's.
+fn shown_name(p: &Pkg) -> String {
+    match src_of(p) {
+        Some(s) => format!("{s}/{}", p.name),
+        None => p.name.clone(),
+    }
+}
+
+/// pkg-search <index> <term>: "name\tversion\tcomponent\tdescription",
+/// best first, Ubuntu's before a source's; a source's named
+/// `<source>/<name>`.
 pub fn search(args: &[String]) -> u8 {
     let [index, term] = args else {
         return usage("pkg-search <index> <term>");
     };
     let pkgs = match read_index(index) {
-        Ok(p) => newest(p),
+        Ok(p) => newest_by_source(p),
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
     let t = term.to_lowercase();
-    let mut hits: Vec<(u8, &Pkg)> = pkgs
+    let mut hits: Vec<(u8, bool, &Pkg)> = pkgs
         .values()
         .filter_map(|p| {
             let n = p.name.to_lowercase();
-            if n == t {
-                Some((0, p))
+            let rank = if n == t {
+                0
             } else if n.starts_with(&t) {
-                Some((1, p))
+                1
             } else if n.contains(&t) {
-                Some((2, p))
+                2
             } else if p.description.to_lowercase().contains(&t) {
-                Some((3, p))
+                3
             } else {
-                None
-            }
+                return None;
+            };
+            Some((rank, src_of(p).is_some(), p))
         })
         .collect();
-    hits.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.name.cmp(&b.1.name)));
+    hits.sort_by(|a, b| {
+        (a.0, a.1)
+            .cmp(&(b.0, b.1))
+            .then_with(|| shown_name(a.2).cmp(&shown_name(b.2)))
+    });
     let mut out = std::io::stdout().lock();
-    for (_, p) in hits {
-        if writeln!(out, "{}\t{}\t{}", p.name, p.version, p.description).is_err() {
+    for (_, _, p) in hits {
+        let line = format!(
+            "{}\t{}\t{}\t{}",
+            shown_name(p),
+            p.version,
+            p.component,
+            p.description
+        );
+        if writeln!(out, "{line}").is_err() {
             return 2;
         }
     }
     0
 }
 
-/// pkg-show <index> <package>: its index line (TSV), or exit 1 with close names.
+/// pkg-show <index> <package | source/package>: its newest index line
+/// (TSV), or exit 1 (with close names for an Ubuntu name).
 pub fn show(args: &[String]) -> u8 {
     let [index, name] = args else {
-        return usage("pkg-show <index> <package>");
+        return usage("pkg-show <index> <package | source/package>");
     };
     let pkgs = match read_index(index) {
-        Ok(p) => newest(p),
+        Ok(p) => newest_by_source(p),
         Err(e) => {
             eprintln!("{e}");
             return 2;
         }
     };
-    match pkgs.get(name.as_str()) {
-        Some(p) => {
-            println!("{}", p.tsv());
+    let (src, pkg) = match name.rsplit_once('/') {
+        Some((s, n)) => (Some(s.to_string()), n.to_string()),
+        None => (None, name.clone()),
+    };
+    if let Some(p) = pkgs.get(&(src.clone(), pkg.clone())) {
+        println!("{}", p.tsv());
+        return 0;
+    }
+    if let Some(s) = src {
+        eprintln!("{s} has no package '{pkg}'");
+        return 1;
+    }
+    let ubuntu: Vec<Pkg> = pkgs
+        .into_iter()
+        .filter(|((s, _), _)| s.is_none())
+        .map(|(_, p)| p)
+        .collect();
+    let s = Universe::new(ubuntu, HashMap::new(), "").suggest(&pkg);
+    if s.is_empty() {
+        eprintln!("there is no package '{pkg}'");
+    } else {
+        eprintln!(
+            "there is no package '{pkg}' (did you mean: {}?)",
+            s.join(", ")
+        );
+    }
+    1
+}
+
+/// pkg-dearmor <in> <out>: an OpenPGP key, ASCII-armoured or binary, as
+/// the binary packets gpgv reads; the armour's CRC24 must match.
+pub fn dearmor(args: &[String]) -> u8 {
+    let [inp, out] = args else {
+        return usage("pkg-dearmor <key> <keyring.gpg>");
+    };
+    let data = match std::fs::read(inp) {
+        Ok(d) => d,
+        Err(e) => {
+            eprintln!("{inp}: {}", crate::py::strerror(&e));
+            return 2;
+        }
+    };
+    let bin = match dearmor_bytes(&data) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("{inp}: {e}");
+            return 1;
+        }
+    };
+    if let Err(e) = std::fs::write(out, bin) {
+        eprintln!("{out}: {}", crate::py::strerror(&e));
+        return 2;
+    }
+    0
+}
+
+fn crc24(data: &[u8]) -> u32 {
+    let mut crc: u32 = 0xB704CE;
+    for &b in data {
+        crc ^= (b as u32) << 16;
+        for _ in 0..8 {
+            crc <<= 1;
+            if crc & 0x1000000 != 0 {
+                crc ^= 0x1864CFB;
+            }
+        }
+    }
+    crc & 0xFFFFFF
+}
+
+pub fn dearmor_bytes(data: &[u8]) -> Result<Vec<u8>, String> {
+    use base64::Engine;
+    let b64 = base64::engine::general_purpose::STANDARD;
+    let Ok(text) = std::str::from_utf8(data) else {
+        return Ok(data.to_vec()); // binary already
+    };
+    let Some(start) = text.find("-----BEGIN PGP PUBLIC KEY BLOCK-----") else {
+        if data.first().is_some_and(|b| b & 0x80 != 0) {
+            return Ok(data.to_vec());
+        }
+        return Err("not an OpenPGP public key".into());
+    };
+    let body = &text[start..];
+    let end = body
+        .find("-----END PGP PUBLIC KEY BLOCK-----")
+        .ok_or("armour has no END line")?;
+    let mut lines = body[..end].lines().skip(1);
+    // armour headers, up to the blank line
+    for l in lines.by_ref() {
+        if l.trim().is_empty() {
+            break;
+        }
+    }
+    let (mut payload, mut sum) = (String::new(), None);
+    for l in lines {
+        let l = l.trim();
+        if let Some(c) = l.strip_prefix('=') {
+            sum = Some(c.to_string());
+        } else {
+            payload.push_str(l);
+        }
+    }
+    let bin = b64
+        .decode(payload)
+        .map_err(|e| format!("bad base64: {e}"))?;
+    if let Some(c) = sum {
+        let want = b64.decode(c).map_err(|e| format!("bad checksum: {e}"))?;
+        let got = crc24(&bin);
+        if want.len() != 3 || want != [(got >> 16) as u8, (got >> 8) as u8, got as u8] {
+            return Err("armour checksum doesn't match".into());
+        }
+    }
+    if bin.is_empty() {
+        return Err("empty key".into());
+    }
+    Ok(bin)
+}
+
+/// pkg-ppa <launchpad json>: "fingerprint\tprivate\tstatus" of a PPA from
+/// Launchpad's archive resource; exit 1 when a field is missing.
+pub fn ppa(args: &[String]) -> u8 {
+    let [path] = args else {
+        return usage("pkg-ppa <archive.json>");
+    };
+    let text = match std::fs::read_to_string(path) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{path}: {}", crate::py::strerror(&e));
+            return 2;
+        }
+    };
+    match ppa_fields(&text) {
+        Ok((f, p, s)) => {
+            println!("{f}\t{p}\t{s}");
             0
         }
-        None => {
-            let u = Universe::new(pkgs.into_values().collect(), HashMap::new(), "");
-            let s = u.suggest(name);
-            if s.is_empty() {
-                eprintln!("there is no package '{name}'");
-            } else {
-                eprintln!(
-                    "there is no package '{name}' (did you mean: {}?)",
-                    s.join(", ")
-                );
-            }
+        Err(e) => {
+            eprintln!("{path}: {e}");
             1
         }
     }
+}
+
+pub fn ppa_fields(text: &str) -> Result<(String, bool, String), String> {
+    let v: serde_json::Value = serde_json::from_str(text).map_err(|e| format!("not JSON: {e}"))?;
+    let fp = v["signing_key_fingerprint"]
+        .as_str()
+        .filter(|f| !f.is_empty())
+        .ok_or("no signing key fingerprint")?;
+    let private = v["private"].as_bool().ok_or("no 'private' field")?;
+    let status = v["status"].as_str().ok_or("no 'status' field")?;
+    Ok((fp.to_uppercase(), private, status.to_string()))
 }
 
 /// pkg-alternatives <postinst>: "link\tpath\tpriority" for each literal
@@ -1085,7 +1359,7 @@ mod tests {
                 ("libpcre2-8-0", "10.42"),
             ],
         );
-        let plan = resolve(&u, &[], Mode::Install, &["bat".into()]).unwrap();
+        let plan = resolve(&u, &[], Mode::Install, &["bat".into()], &[]).unwrap();
         assert_eq!(
             names(&plan),
             ["bat", "libgit2-1.7", "libhttp-parser2.9", "libssh2-1t64"]
@@ -1094,7 +1368,7 @@ mod tests {
             .want
             .iter()
             .all(|(p, asked, fetch)| *fetch && (*asked == (p.name == "bat"))));
-        let plan = resolve(&u, &[], Mode::Install, &["ripgrep".into()]).unwrap();
+        let plan = resolve(&u, &[], Mode::Install, &["ripgrep".into()], &[]).unwrap();
         assert_eq!(names(&plan), ["ripgrep"]);
     }
 
@@ -1111,7 +1385,7 @@ mod tests {
             ],
             &[("libc6", "2.39-0ubuntu8.9")],
         );
-        let err = resolve(&u, &[], Mode::Install, &["emacs".into()]).unwrap_err();
+        let err = resolve(&u, &[], Mode::Install, &["emacs".into()], &[]).unwrap_err();
         assert_eq!(
             err,
             ["libc6 (= 2.39-0ubuntu8.12) is needed, core26 has libc6 2.39-0ubuntu8.9"]
@@ -1121,7 +1395,7 @@ mod tests {
     #[test]
     fn unknown_name() {
         let u = uni(vec![p("ripgrep", "14", "")], &[]);
-        let err = resolve(&u, &[], Mode::Install, &["ripgrp".into()]).unwrap_err();
+        let err = resolve(&u, &[], Mode::Install, &["ripgrp".into()], &[]).unwrap_err();
         assert_eq!(
             err,
             ["there is no package 'ripgrp' (did you mean: ripgrep?)"]
@@ -1154,12 +1428,12 @@ mod tests {
             ("libx", "1", "", false),
             ("liba", "1", "", false),
         ]);
-        let plan = resolve(&u, &inst, Mode::Remove, &["a".into()]).unwrap();
+        let plan = resolve(&u, &inst, Mode::Remove, &["a".into()], &[]).unwrap();
         assert_eq!(names(&plan), ["b", "libx"]);
         assert_eq!(plan.drop, ["a", "liba"]);
         assert!(plan.want.iter().all(|(_, _, fetch)| !fetch));
         assert_eq!(
-            resolve(&u, &inst, Mode::Remove, &["zz".into()]).unwrap_err(),
+            resolve(&u, &inst, Mode::Remove, &["zz".into()], &[]).unwrap_err(),
             ["zz is not installed"]
         );
     }
@@ -1178,7 +1452,7 @@ mod tests {
             ("tmux", "3.4-1ubuntu0.2", "libevent", true),
             ("libevent", "2.1.12-1", "", false),
         ]);
-        let plan = resolve(&u, &inst, Mode::Install, &["nnn".into()]).unwrap();
+        let plan = resolve(&u, &inst, Mode::Install, &["nnn".into()], &[]).unwrap();
         let fetched: Vec<&str> = plan
             .want
             .iter()
@@ -1187,7 +1461,7 @@ mod tests {
             .collect();
         assert_eq!(fetched, ["nnn"]);
         assert!(plan.drop.is_empty());
-        let plan = resolve(&u, &inst, Mode::Upgrade, &[]).unwrap();
+        let plan = resolve(&u, &inst, Mode::Upgrade, &[], &[]).unwrap();
         let fetched: Vec<&str> = plan
             .want
             .iter()
@@ -1195,7 +1469,7 @@ mod tests {
             .map(|w| w.0.name.as_str())
             .collect();
         assert_eq!(fetched, ["libevent", "tmux"]);
-        let plan = resolve(&u, &inst, Mode::Install, &["tmux".into()]).unwrap();
+        let plan = resolve(&u, &inst, Mode::Install, &["tmux".into()], &[]).unwrap();
         let fetched: Vec<&str> = plan
             .want
             .iter()
@@ -1213,7 +1487,7 @@ mod tests {
             vec![p("mutt", "2", "default-mta | mail-transport-agent"), mail],
             &[],
         );
-        let plan = resolve(&u, &[], Mode::Install, &["mutt".into()]).unwrap();
+        let plan = resolve(&u, &[], Mode::Install, &["mutt".into()], &[]).unwrap();
         assert_eq!(names(&plan), ["mutt", "postfix"]);
     }
 
@@ -1233,7 +1507,7 @@ mod tests {
             ],
             &[("libgnutls30t64", "3.8.3-1.1ubuntu3")],
         );
-        let err = resolve(&u, &[], Mode::Install, &["git".into()]).unwrap_err();
+        let err = resolve(&u, &[], Mode::Install, &["git".into()], &[]).unwrap_err();
         assert_eq!(err, ["nothing provides libfoo (>= 2)"]);
     }
 
@@ -1265,7 +1539,7 @@ mod tests {
             ],
             &[("vim-common", "2:9.1-4.9"), ("libc6", "2.43")],
         );
-        let plan = resolve(&u, &[], Mode::Install, &["vim".into()]).unwrap();
+        let plan = resolve(&u, &[], Mode::Install, &["vim".into()], &[]).unwrap();
         assert_eq!(plan.want[0].0.version, "2:9.1-4.9");
         // a dependency's chain: libgccjit0 -> libc6-dev pinned to libc6
         let u = uni(
@@ -1277,7 +1551,7 @@ mod tests {
             ],
             &[("libc6", "2.43-2ubuntu2.4")],
         );
-        let plan = resolve(&u, &[], Mode::Install, &["emacs".into()]).unwrap();
+        let plan = resolve(&u, &[], Mode::Install, &["emacs".into()], &[]).unwrap();
         let dev = plan.want.iter().find(|w| w.0.name == "libc6-dev").unwrap();
         assert_eq!(dev.0.version, "2.43-2ubuntu2.4");
         // none fits: the error names the base
@@ -1289,11 +1563,135 @@ mod tests {
             )],
             &[("libc6", "2.43-2ubuntu2.4")],
         );
-        let err = resolve(&u, &[], Mode::Install, &["libc6-dev".into()]).unwrap_err();
+        let err = resolve(&u, &[], Mode::Install, &["libc6-dev".into()], &[]).unwrap_err();
         assert_eq!(
             err,
             ["libc6 (= 2.43-2ubuntu2.5) is needed, core26 has libc6 2.43-2ubuntu2.4"]
         );
+    }
+
+    fn sp(src: &str, name: &str, version: &str, depends: &str) -> Pkg {
+        let mut x = p(name, version, depends);
+        x.pocket = format!("src:{src}");
+        x
+    }
+
+    #[test]
+    fn source_only_what_is_named() {
+        let ppa = "ppa:x/y";
+        let u = uni(
+            vec![
+                p("tmux", "3.6", ""),
+                sp(ppa, "tmux", "9.9", ""),
+                sp(
+                    ppa,
+                    "python3.13",
+                    "3.13.1",
+                    "libffi8, libpython3.13 (= 3.13.1), libssl3t64",
+                ),
+                sp(ppa, "libpython3.13", "3.13.1", "libffi8"),
+                p("libffi8", "3.5", ""),
+                sp(ppa, "libffi8", "9.0", ""),
+            ],
+            &[("libssl3t64", "3.5")],
+        );
+        // a plain name is Ubuntu's, even with a newer one in the source
+        let plan = resolve(&u, &[], Mode::Install, &["tmux".into()], &[]).unwrap();
+        assert_eq!(plan.want[0].0.version, "3.6");
+        // named from the source: it from there; Ubuntu's libffi8 though
+        // the source has a newer one; libpython3.13 only the source has
+        let from = [(ppa.to_string(), "python3.13".to_string())];
+        let plan = resolve(&u, &[], Mode::Install, &[], &from).unwrap();
+        let got: Vec<(String, String)> = plan
+            .want
+            .iter()
+            .map(|w| (w.0.name.clone(), w.0.pocket.clone()))
+            .collect();
+        assert_eq!(
+            got,
+            [
+                ("libffi8".to_string(), "release".to_string()),
+                ("libpython3.13".to_string(), format!("src:{ppa}")),
+                ("python3.13".to_string(), format!("src:{ppa}")),
+            ]
+        );
+        assert!(
+            plan.want
+                .iter()
+                .find(|w| w.0.name == "python3.13")
+                .unwrap()
+                .1
+        );
+        // not in that source
+        let from = [(ppa.to_string(), "ripgrep".to_string())];
+        let err = resolve(&u, &[], Mode::Install, &[], &from).unwrap_err();
+        assert_eq!(err, ["ppa:x/y has no package 'ripgrep'"]);
+    }
+
+    #[test]
+    fn upgrade_keeps_the_source() {
+        let ppa = "ppa:x/y";
+        let u = uni(
+            vec![
+                sp(ppa, "python3.13", "3.13.2", ""),
+                p("python3.13", "3.13.9", ""),
+                p("tmux", "3.6b", ""),
+            ],
+            &[],
+        );
+        let inst = vec![
+            Installed {
+                pkg: sp(ppa, "python3.13", "3.13.1", ""),
+                asked: true,
+            },
+            Installed {
+                pkg: p("tmux", "3.6a", ""),
+                asked: true,
+            },
+        ];
+        let plan = resolve(&u, &inst, Mode::Upgrade, &[], &[]).unwrap();
+        let py = plan.want.iter().find(|w| w.0.name == "python3.13").unwrap();
+        assert_eq!(
+            (py.0.version.as_str(), py.0.pocket.as_str()),
+            ("3.13.2", "src:ppa:x/y")
+        );
+        let tm = plan.want.iter().find(|w| w.0.name == "tmux").unwrap();
+        assert_eq!(tm.0.version, "3.6b");
+    }
+
+    #[test]
+    fn dearmor_and_crc() {
+        assert_eq!(crc24(b""), 0xB704CE);
+        let key = b"-----BEGIN PGP PUBLIC KEY BLOCK-----\nComment: x\n\nmQENBGUq\n=fFTy\n-----END PGP PUBLIC KEY BLOCK-----\n";
+        let bin = dearmor_bytes(key);
+        // the checksum above isn't the real one: refused
+        assert!(bin.is_err());
+        let payload = [0x99u8, 0x01, 0x0d, 0x04, 0x65, 0x2a];
+        let c = crc24(&payload);
+        use base64::Engine;
+        let b = base64::engine::general_purpose::STANDARD;
+        let good = format!(
+            "-----BEGIN PGP PUBLIC KEY BLOCK-----\n\n{}\n={}\n-----END PGP PUBLIC KEY BLOCK-----\n",
+            b.encode(payload),
+            b.encode([(c >> 16) as u8, (c >> 8) as u8, c as u8])
+        );
+        assert_eq!(dearmor_bytes(good.as_bytes()).unwrap(), payload);
+        assert_eq!(dearmor_bytes(&payload).unwrap(), payload);
+        assert!(dearmor_bytes(b"hello").is_err());
+    }
+
+    #[test]
+    fn ppa_json() {
+        let j = r#"{"signing_key_fingerprint": "f23c5a6cf475977595c89f51ba6932366a755776", "private": false, "status": "Active"}"#;
+        assert_eq!(
+            ppa_fields(j).unwrap(),
+            (
+                "F23C5A6CF475977595C89F51BA6932366A755776".into(),
+                false,
+                "Active".into()
+            )
+        );
+        assert!(ppa_fields(r#"{"private": true}"#).is_err());
     }
 
     #[test]
