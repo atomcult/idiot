@@ -69,3 +69,23 @@ ${1}
 EOF
     return "${_crs_failed}"
 }
+
+# Print idiot pkg's download cache with its size ("<dir> (<size>)") when it
+# has anything in it. Callers include pkg.sh.
+clean_list_pkg() {
+    [ -d "${IDIOT_PKG_CACHE}" ] || return 0
+    [ -n "$(ls -A "${IDIOT_PKG_CACHE}" 2>/dev/null)" ] || return 0
+    printf '%s (%s)\n' "${IDIOT_PKG_CACHE}" "$(du -sh "${IDIOT_PKG_CACHE}" | cut -f1)"
+}
+
+# Delete idiot pkg's download cache (never the installed packages, which
+# live in the data directory). Returns 1 if that failed.
+clean_remove_pkg() {
+    [ -n "${1}" ] || return 0
+    if pkg_locked; then
+        say "${YELLOW}An idiot pkg command is running — leaving its cache alone${RESET}"
+        return 0
+    fi
+    say "Removing ${BOLD}${IDIOT_PKG_CACHE}${RESET}..."
+    rm -rf "${IDIOT_PKG_CACHE:?}"
+}

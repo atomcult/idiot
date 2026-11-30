@@ -1,17 +1,20 @@
 #!/usr/bin/env sh
-# cmd/clean - remove snapcraft's LXD containers and sideloaded snaps
+# cmd/clean - remove snapcraft's LXD containers, sideloaded snaps and the
+# idiot pkg download cache
 # idiot: host
 
 . "$(dirname "${0}")/../share/common.sh"
 include clean.sh
+include pkg.sh
 
 usage() {
-	help_heading "Usage:" "idiot clean [containers|snaps] [-n] [-y]"
+	help_heading "Usage:" "idiot clean [containers|snaps|pkg] [-n] [-y]"
 	echo >&2
 	help_heading "What:"
 	help_command "containers" "LXD containers in snapcraft's project (build leftovers)"
 	help_command "snaps" "Snaps installed from local files (x<N> revisions)"
-	say "  (neither)     Both"
+	help_command "pkg" "idiot pkg's download cache (installed packages stay)"
+	say "  (none)        All three"
 	echo >&2
 	help_heading "Options:"
 	help_option "-n, --dry-run" "Print what would be removed without removing it"
@@ -30,19 +33,19 @@ main() {
 			;;
 		-n | --dry-run) dry_run=1 ;;
 		-y | --yes) yes=1 ;;
-		containers | snaps)
-			[ -z "${what}" ] || die "usage: idiot clean [containers|snaps] [-n] [-y]"
+		containers | snaps | pkg)
+			[ -z "${what}" ] || die "usage: idiot clean [containers|snaps|pkg] [-n] [-y]"
 			what="${1}"
 			;;
 		-*) die "unknown option: ${1}" ;;
-		*) die "unknown: ${1} — clean containers, snaps, or (with neither) both" ;;
+		*) die "unknown: ${1} — clean containers, snaps, pkg, or (with none) all three" ;;
 		esac
 		shift
 	done
 
 	# asked for one, its tool is needed; for both, a missing one is skipped
 	containers=''
-	if [ "${what}" != snaps ]; then
+	if [ -z "${what}" ] || [ "${what}" = containers ]; then
 		if [ "${what}" = containers ]; then
 			require lxc
 		elif ! command -v lxc >/dev/null 2>&1; then
@@ -51,7 +54,7 @@ main() {
 		! command -v lxc >/dev/null 2>&1 || containers="$(clean_list_containers)"
 	fi
 	snaps=''
-	if [ "${what}" != containers ]; then
+	if [ -z "${what}" ] || [ "${what}" = snaps ]; then
 		if [ "${what}" = snaps ]; then
 			require snap
 		elif ! command -v snap >/dev/null 2>&1; then
@@ -59,11 +62,20 @@ main() {
 		fi
 		! command -v snap >/dev/null 2>&1 || snaps="$(clean_list_snaps)"
 	fi
+	pkg=''
+	if [ -z "${what}" ] || [ "${what}" = pkg ]; then
+		if pkg_locked; then
+			say "${YELLOW}An idiot pkg command is running — leaving its cache alone${RESET}"
+		else
+			pkg="$(clean_list_pkg)"
+		fi
+	fi
 
-	[ -n "${containers}${snaps}" ] || {
+	[ -n "${containers}${snaps}${pkg}" ] || {
 		case "${what}" in
 		containers) say "No containers in snapcraft project." ;;
 		snaps) say "No unasserted snaps found." ;;
+		pkg) pkg_locked || say "The idiot pkg cache is empty." ;;
 		*) say "Nothing to clean." ;;
 		esac
 		exit 0
@@ -72,11 +84,13 @@ main() {
 	if [ "${dry_run}" -eq 1 ]; then
 		clean_show "Would delete these containers in the snapcraft project:" "${containers}"
 		clean_show "Would remove these sideloaded snaps:" "${snaps}"
+		clean_show "Would remove the idiot pkg download cache:" "${pkg}"
 		exit 0
 	fi
 
 	clean_show "These containers in the snapcraft project will be deleted:" "${containers}"
 	clean_show "These sideloaded snaps will be removed:" "${snaps}"
+	clean_show "The idiot pkg download cache will be removed (installed packages stay):" "${pkg}"
 	[ "${yes}" -eq 1 ] || clean_confirm "Remove them?" || {
 		say "Nothing removed."
 		exit 0
@@ -85,6 +99,7 @@ main() {
 	failed=0
 	clean_remove_containers "${containers}" || failed=1
 	clean_remove_snaps "${snaps}" || failed=1
+	clean_remove_pkg "${pkg}" || failed=1
 	[ "${failed}" -eq 0 ] || die "some items could not be removed"
 }
 main "$@"

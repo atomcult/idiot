@@ -46,9 +46,9 @@
 
 ## 6. idiot clean pkg
 
-- [ ] 6.1 `share/clean.sh`: `clean_list_pkg` (the cache dir with its `du -sh` size, nothing when absent) and `clean_remove_pkg` (skip and say why while the pkg lock is held; `rm -rf "${dir:?}"`)
-- [ ] 6.2 `cmd/clean`: the `pkg` word, included with no word; help and usage line
-- [ ] 6.3 `make check`; commit `feat(clean): offer to remove the idiot pkg cache`
+- [x] 6.1 `share/clean.sh`: `clean_list_pkg` (the cache dir with its `du -sh` size, nothing when absent) and `clean_remove_pkg` (skip and say why while the pkg lock is held; `rm -rf "${dir:?}"`)
+- [x] 6.2 `cmd/clean`: the `pkg` word, included with no word; help and usage line
+- [x] 6.3 `make check`; commit `feat(clean): offer to remove the idiot pkg cache`
 
 ## 7. Docs and tests
 
