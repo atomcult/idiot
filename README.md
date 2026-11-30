@@ -48,7 +48,7 @@ one.
 | `core` | disk images | debugfs, mke2fs, mtools, sfdisk, sgdisk, parted, erofs, zstd, lz4, cpio, simg2img | 3 MB |
 | `vm` | `idiot vm` | qemu for amd64, arm64, armhf, riscv64; qemu-img; OVMF/AAVMF/RISC-V UEFI firmware | 37 MB |
 | `tpm` | TPMs | tpm2-tools, swtpm, swtpm_setup | 2.5 MB |
-| `network` | networks | tcpdump, nmap, iw, dig, traceroute, mtr, iperf3, socat, curl, nft, conntrack, arping | 22 MB |
+| `network` | networks | tcpdump, nmap, iw, dig, traceroute, mtr, iperf3, socat, curl, nft, conntrack, arping, ethtool | 22 MB |
 | `hardware` | devices | lspci, lsusb, i2c-tools, dmidecode, lshw, smartctl, nvme, gpiod, can-utils, picocom, mmc, flashrom | 3.5 MB |
 | `boot` | boot chain | efibootmgr, mokutil, efitools, keyctl, mkimage, fw_printenv, dtc, sbsign/sbverify | 1 MB |
 | `debug` | processes and binaries | strace, ltrace, gdb, lsof, file, binutils, elfutils, jq, sysstat, htop, patchelf | 15 MB |
@@ -65,19 +65,21 @@ the host's), as root with `idiot run --sudo <tool>` (plain `sudo` resets
 component's tools first on `PATH` with `idiot run --shell`.
 `idiot run --list` prints each component, whether it's installed, and its
 tools, tab-separated. A command that needs a tool you don't have says
-which component to install. Tools core24 itself ships
-(ip, ethtool, iptables, unsquashfs, cryptsetup, nc, openssl) are on `PATH`
+which component to install. Tools Ubuntu Core 26's base (core26) itself
+ships (ip, iptables, unsquashfs, cryptsetup, nc, openssl) are on `PATH`
 on Ubuntu Core and aren't repeated. `swtpm_setup` can't create EK or
 platform certificates from the bundle (its certificate tool's path is
 absolute); install the host's swtpm-tools for that.
 
 Every component is built for each of the snap's architectures with the
-same tools, except ltrace, which Ubuntu doesn't build for riscv64.
+same tools. The snap is built on core26 (Ubuntu 26.04), and so are its
+components; the armhf UEFI firmware comes from Ubuntu 24.04, as 26.04 no
+longer builds one.
 
 ### Ubuntu packages on the fly (`idiot pkg`)
 
 For everything else (rg, nnn, bat, tmux, your editor), the snap installs
-packages from Ubuntu's noble archive into `~/snap/idiot/common/pkg`, to
+packages from Ubuntu's 26.04 (resolute) archive into `~/snap/idiot/common/pkg`, to
 run host-side. There's no apt on Ubuntu Core, and this needs none:
 
 ```sh
@@ -89,7 +91,7 @@ idiot pkg remove bat
 idiot clean pkg                          # drop the download cache
 ```
 
-Dependencies core24 already has aren't downloaded. The snap carries the
+Dependencies core26 already has aren't downloaded. The snap carries the
 release pocket's index (5.5 MB); `-updates` and `-security` are fetched
 live (about 6 MB, only when the archive changed) and checked with `gpgv`
 against the Ubuntu archive key, and every `.deb` against its SHA256, so
@@ -97,8 +99,14 @@ packages stay current between idiot releases. Packages unpack without
 maintainer scripts, so services, setuid tools and anything needing a
 postinst won't work; commands keep Ubuntu's names (`batcat`, `fdfind`),
 and links a postinst would make with update-alternatives (`vim` for
-`vim.basic`) are made for you. A package needing a newer core24 library
-than yours (emacs-nox, today) is refused before anything is downloaded.
+`vim.basic`) are made for you. Of every version the archive publishes,
+idiot takes the newest whose dependencies your core26 satisfies; a package
+no version of which fits (one pinned to a libc6 build core26 hasn't got
+yet) is refused before anything is downloaded.
+
+Coming from an idiot built on core24: your packages keep working, and
+every `idiot pkg` command says they're from 24.04 (noble) until you run
+`idiot pkg upgrade` once, which reinstalls them from 26.04.
 
 idiot never adds the launchers to your `PATH`; to use them directly, add
 `~/snap/idiot/common/pkg/bin` to the end of it yourself.
@@ -625,7 +633,7 @@ After `snapcraft pack`, test the snap and its components on a bare host
 snap/local/check-components idiot_*_amd64.snap   # every promised tool is in its component
 tests/bare-host idiot_*_amd64.snap                # ...and runs (all components next to it)
 tests/bare-host idiot_*_amd64.snap idiot+vm.comp idiot+tpm.comp   # just these
-tests/bare-host --boot download --kvm idiot_*_amd64.snap   # also boot Ubuntu Core 24
+tests/bare-host --boot download --kvm idiot_*_amd64.snap   # also boot Ubuntu Core 26
 tests/bare-host --remote my-arm64-box idiot_*_arm64.snap   # another arch, on its own LXD
 ```
 

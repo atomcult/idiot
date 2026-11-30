@@ -14,9 +14,6 @@ arch="$(dpkg --print-architecture)"
 while read -r comp tool args; do
 	[ -n "${comp}" ] || continue
 	installed "${comp}" || continue
-	if [ "${tool}" = ltrace ] && [ "${arch}" = riscv64 ]; then
-		continue # not built for riscv64
-	fi
 	# shellcheck disable=SC2086 # args are words
 	out="$(idiot run "${tool}" ${args} </dev/null 2>&1)"
 	rc=$?
@@ -69,6 +66,7 @@ network conntrack --version
 network arping --help
 network tracepath -V
 network whois --version
+network ethtool --version
 hardware lspci --version
 hardware lsusb --version
 hardware i2cdetect -V

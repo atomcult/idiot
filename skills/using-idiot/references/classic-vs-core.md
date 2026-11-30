@@ -86,10 +86,13 @@ components, and a host's own copy of a tool always wins:
   a Classic host and copy the results over, or point idiot at copies.
 - **bash only.** Use `idiot init bash`.
 - **Components and `idiot pkg` are the tool source.** There is no apt.
-  Core 24 itself ships ip, ethtool, iptables, unsquashfs, cryptsetup, nc,
-  openssl, ssh, scp and sudo, so those are already on PATH; idiot's own
-  tools come from a component, and any other noble package (rg, tmux, an
-  editor) from `idiot pkg install <pkg>`, run with `idiot run <command>`.
+  The core26 base (Ubuntu Core 26's, and idiot's own on any device) ships
+  ip, iptables, unsquashfs, cryptsetup, nc, openssl, ssh, scp and sudo, so
+  those are already on PATH on Core 26 (ethtool comes with `idiot+network`);
+  idiot's own tools come from a component, and any other Ubuntu 26.04
+  package (rg, tmux, an editor) from `idiot pkg install <pkg>`, run with
+  `idiot run <command>`. After a refresh from a core24 build, run
+  `idiot pkg upgrade` once: it reinstalls packages installed for 24.04.
   Ubuntu's names stay (`batcat`, `fdfind`); no maintainer scripts run, so
   no services. Ask the user before installing: it downloads from the
   Ubuntu archive.

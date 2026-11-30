@@ -117,7 +117,7 @@ store, as the credential sees it.
 | `idiot run [--sudo] <tool> [args]` | A bundled tool, else the host's |
 | `idiot run --list` / `--shell` | Components and their tools / a shell with them on PATH |
 | `idiot doctor [--quiet]` | Read-only, offline health check; exit 1 on `✗` |
-| `idiot pkg install <pkg>...` | Ubuntu (noble) packages into `~/snap/idiot/common/pkg`, minus what core24 has; prints what it fetches; run them with `idiot run` |
+| `idiot pkg install <pkg>...` | Ubuntu 26.04 (resolute) packages into `~/snap/idiot/common/pkg`, minus what core26 has; prints what it fetches; run them with `idiot run` |
 | `idiot pkg remove <pkg>...` / `upgrade` / `refresh` | Remove (and unneeded deps) / everything to the newest / fetch the update indexes |
 | `idiot pkg list` / `search <term>` / `show <pkg>` | Installed (TSV: name, version, asked\|dependency) / name and description search / details and what an install would fetch |
 | `idiot clean [containers \| snaps \| pkg] [-n] [--yes]` | Remove snapcraft build containers / unasserted snaps / idiot pkg's download cache (none: all three); `-n` lists what would go (confirm first) |

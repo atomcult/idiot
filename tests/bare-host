@@ -51,12 +51,12 @@ usage() {
 		usage: tests/bare-host [options] <idiot_*.snap> [<idiot+*.comp>...]
 
 		  --remote <name>    LXD remote to test on (default: local)
-		  --image <image>    image (default: ubuntu-minimal:24.04)
+		  --image <image>    image (default: ubuntu-minimal:26.04)
 		  --storage <pool>   storage pool on the remote (default: default)
 		  --network <net>    network on the remote (default: lxdbr0)
 		  --boot <image|download>
 		                     also boot an Ubuntu Core image (a local file, or
-		                     download Ubuntu Core 24 for the remote's arch);
+		                     download Ubuntu Core 26 for the remote's arch);
 		                     needs the vm and tpm components
 		  --boot-secs <n>    how long the boot may take (default: 900)
 		  --kvm              pass /dev/kvm into the container (speeds up --boot)
@@ -66,7 +66,7 @@ usage() {
 }
 
 remote=local
-image=ubuntu-minimal:24.04
+image=ubuntu-minimal:26.04
 storage=default
 network=lxdbr0
 boot=''
@@ -219,8 +219,11 @@ on bash "${d}/refresh" ${files} | tee -a "${log}"
 
 if [ -n "${boot}" ]; then
 	if [ "${boot}" = download ]; then
-		say "downloading Ubuntu Core 24 (${arch})"
-		on sh -c "cd /root && wget -q https://cdimage.ubuntu.com/ubuntu-core/24/stable/current/ubuntu-core-24-${arch}.img.xz -O core.img.xz && xz -d -T0 core.img.xz"
+		say "downloading Ubuntu Core 26 (${arch})"
+		# a minimal image may lack them (they're not what's under test)
+		on sh -c 'command -v wget >/dev/null && command -v xz >/dev/null ||
+			DEBIAN_FRONTEND=noninteractive apt-get install -y -q wget xz-utils >/dev/null'
+		on sh -c "cd /root && wget -q https://cdimage.ubuntu.com/ubuntu-core/26/stable/current/ubuntu-core-26-${arch}.img.xz -O core.img.xz && xz -d -T0 core.img.xz"
 	else
 		lxc file push -q "${boot}" "${target}/root/core.img"
 	fi

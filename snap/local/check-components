@@ -21,7 +21,7 @@ expect() {
 	core) echo debugfs mke2fs mcopy mdir sfdisk lsblk mkfs.vfat fsck.vfat sgdisk parted dump.erofs fsck.erofs zstd lz4 cpio simg2img ;;
 	vm) echo qemu-system-x86_64 qemu-system-aarch64 qemu-system-arm qemu-system-riscv64 qemu-img ;;
 	tpm) echo swtpm swtpm_setup swtpm_ioctl tpm2_pcrread tpm2_startup tpm2_getcap ;;
-	network) echo tcpdump nmap iw dig host nslookup traceroute mtr iperf3 socat curl nft conntrack arping tracepath whois ;;
+	network) echo tcpdump nmap iw dig host nslookup traceroute mtr iperf3 socat curl nft conntrack arping tracepath whois ethtool ;;
 	hardware) echo lspci lsusb i2cdetect i2cget i2cset i2cdump dmidecode lshw smartctl nvme gpiodetect gpioinfo gpioget gpioset candump cansend picocom mmc flashrom ;;
 	boot) echo efibootmgr mokutil efi-readvar sign-efi-sig-list keyctl mkimage dumpimage fw_printenv fw_setenv dtc fdtdump sbsign sbverify ;;
 	debug) echo strace ltrace gdb lsof file readelf objdump nm strings eu-readelf eu-stack jq pstree fuser iostat mpstat pidstat htop hexdump patchelf ;;

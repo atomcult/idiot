@@ -20,6 +20,8 @@ packages, not 24.04's.
   - `ovmf` is now a meta-package, so `ovmf-generic`, which holds the files,
     is staged instead.
   - ltrace is built for every architecture, riscv64 included.
+  - core26 has no `ethtool` (core24 had), so the `network` component
+    now bundles it.
   - resolute has no 32-bit ARM UEFI firmware: `qemu-efi-arm` is gone and
     edk2 dropped it. The vm component keeps noble's armhf firmware files.
     They are data with nothing linked, fetched from snapshot.ubuntu.com and
@@ -57,7 +59,8 @@ stdout and the eval file: unchanged.
 
 ### Modified Capabilities
 - `installation`: "Snap install" names the core26 base.
-- `bundled-tools`: "Tool components" no longer excepts ltrace on riscv64.
+- `bundled-tools`: "Tool components" no longer excepts ltrace on riscv64,
+  and `network` gains `ethtool`.
 - `pkg`:
   - resolute and core26 replace noble and core24 in "Installing packages",
     "Where packages come from", "Running installed commands", "Upgrading

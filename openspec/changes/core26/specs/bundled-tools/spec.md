@@ -14,7 +14,7 @@ listed:
   commands from tpm2-tools;
 - `network`: `tcpdump`, `nmap`, `iw`, `dig`, `host`, `nslookup`,
   `traceroute`, `mtr`, `iperf3`, `socat`, `curl`, `nft`, `conntrack`,
-  `arping`, `tracepath`, `whois`;
+  `arping`, `tracepath`, `whois`, `ethtool`;
 - `hardware`: `lspci`, `lsusb`, `i2cdetect`, `i2cget`, `i2cset`,
   `i2cdump`, `dmidecode`, `lshw`, `smartctl`, `nvme`, `gpiodetect`,
   `gpioinfo`, `gpioget`, `gpioset`, `candump`, `cansend`, `picocom`, `mmc`,

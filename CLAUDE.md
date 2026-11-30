@@ -89,7 +89,7 @@ idiot            # main dispatcher; sets IDIOT_ROOT, sources share/common.sh
 cmd/             # one file per leaf command; dirs for subcommand groups
                  #   (cmd/doctor: read-only checks of all of the below)
 share/           # sourced helper modules (never executed directly)
-  common.sh      # universal: colors, say/die/require/include, help formatters,
+  common.sh      # universal: IDIOT_BASE (core26), colors, say/die/require/include, help formatters,
                  #   dispatch_subcmd, tool/tool_path/snap_app, helper_path/helper,
                  #   git(), shell_quote,
                  #   require_wrapper, require_shell/asks_help (help never
@@ -120,7 +120,8 @@ share/           # sourced helper modules (never executed directly)
                  #   pkg_resolve, pkg_apply (fetch, stage, patch, move),
                  #   pkg_launchers (env, alternatives, interpreters)
   pkg-env        # <package> <VAR> <value>: variables pkg launchers set
-  pkg/           # (snap build) release.idx.xz, source: noble's index
+  pkg/           # (snap build) release.idx.xz, source: the base's
+                 #   series' index (resolute, for core26)
   profiles.sh    # IDIOT_PROFILES_DIR, read_profile (PF_* vars, never
                  #   sourced), profile_problem/_summary/_drift
   stores.sh      # IDIOT_STORES_DIR, require_store/no_store,

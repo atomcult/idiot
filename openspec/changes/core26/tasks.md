@@ -29,10 +29,10 @@
 
 ## 4. Docs and tests
 
-- [ ] 4.1 README (components, `idiot pkg`, the refresh note: run `idiot pkg upgrade`), CLAUDE.md, the using-idiot skill (Core 26, what core26 ships), `cmd/kernel` examples if they name noble as "current"
-- [ ] 4.2 `tests/bare-host`: default image `ubuntu-minimal:26.04`; `--boot download` fetches Ubuntu Core 26; the header comment
-- [ ] 4.3 `tests/bare-host.d/tools`: ltrace runs on riscv64 too; `tests/bare-host.d/pkg`: `/snap/core26/`; a check that a prefix without `state/series` gets the note, refuses `install`, and `upgrade` moves it to resolute
-- [ ] 4.4 `make check`; commit `docs: core26` and `test(bare-host): core26`
+- [x] 4.1 README (components, `idiot pkg`, the refresh note: run `idiot pkg upgrade`), CLAUDE.md, the using-idiot skill (Core 26, what core26 ships), `cmd/kernel` examples if they name noble as "current"
+- [x] 4.2 `tests/bare-host`: default image `ubuntu-minimal:26.04`; `--boot download` fetches Ubuntu Core 26; the header comment
+- [x] 4.3 `tests/bare-host.d/tools`: ltrace runs on riscv64 too; `tests/bare-host.d/pkg`: `/snap/core26/`; a check that a prefix without `state/series` gets the note, refuses `install`, and `upgrade` moves it to resolute; ethtool in the network checks (core26 has none, the component now does). The pkg check passed 22/22 locally against a core26 stand-in snap
+- [x] 4.4 `make check`; commit `docs: core26` and `test(bare-host): core26`
 - [ ] 4.5 `snapcraft pack` (all four architectures if the build service is used); component sizes against the core24 build
 - [ ] 4.6 `tests/bare-host --boot download --kvm` on `local:` (26.04 container, Ubuntu Core 26 boot), and once with `--image local:8257342f834e` (24.04)
 - [ ] 4.7 On the Ubuntu Core 24 device: refresh to the core26 build, check the old pkg commands still run and the note shows, `idiot pkg upgrade`, then rg, tmux and vim run

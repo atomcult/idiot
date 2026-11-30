@@ -76,7 +76,7 @@ components:
     summary: Network introspection tools
     description: |
       tcpdump, nmap, iw, dig/host/nslookup, traceroute, mtr, iperf3,
-      socat, curl, nft, conntrack, arping, tracepath and whois.
+      socat, curl, nft, conntrack, arping, tracepath, whois and ethtool.
       Install with: snap install idiot+network
   hardware:
     type: standard
@@ -371,6 +371,7 @@ parts:
       - arping
       - iputils-tracepath
       - whois
+      - ethtool # core24 shipped it, core26 doesn't
   hardware-packages:
     plugin: nil
     build-packages: *component-build-packages
