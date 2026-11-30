@@ -2,7 +2,8 @@
 //!
 //! One subcommand per job, each a port of what python3 used to do:
 //! parsing snapd's state and assertions, reading UEFI variable stores,
-//! and talking to qemu's and swtpm's sockets. Data goes to stdout, errors
+//! and talking to qemu's and swtpm's sockets, and resolving Ubuntu packages
+//! for `idiot pkg`. Data goes to stdout, errors
 //! to stderr. It never handles credentials and has no network code.
 //!
 //! Exit status: 0 ok, 1 a negative answer or invalid input, 2 usage or
@@ -12,6 +13,7 @@ use std::process::ExitCode;
 
 mod assertion;
 mod draft;
+mod pkg;
 mod py;
 mod snapd_state;
 mod sockets;
@@ -26,7 +28,14 @@ commands:
   snapd-state     read snapd state.json, redacted: records, reports, views
   qmp             send one QMP command to a running qemu
   port-free       succeed if a TCP port can be bound
-  swtpm-shutdown  ask swtpm to shut down over its control socket";
+  swtpm-shutdown  ask swtpm to shut down over its control socket
+  pkg-strip       strip archive Packages files into idiot's package index
+  pkg-merge       merge the release index with verified update pockets
+  pkg-resolve     resolve an install, upgrade or removal against a base
+  pkg-search      search the package index by name and description
+  pkg-show        print one package's index entry
+  pkg-alternatives  the update-alternatives links a postinst would make
+  pkg-vcmp        compare two Debian versions";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -50,6 +59,13 @@ fn main() -> ExitCode {
         "qmp" => sockets::qmp(rest),
         "port-free" => sockets::port_free(rest),
         "swtpm-shutdown" => sockets::swtpm_shutdown(rest),
+        "pkg-strip" => pkg::strip(rest),
+        "pkg-merge" => pkg::merge(rest),
+        "pkg-resolve" => pkg::resolve_cmd(rest),
+        "pkg-search" => pkg::search(rest),
+        "pkg-show" => pkg::show(rest),
+        "pkg-alternatives" => pkg::alternatives(rest),
+        "pkg-vcmp" => pkg::vcmp_cmd(rest),
         _ => {
             eprintln!("idiot-helper: unknown command: {cmd}\n{USAGE}");
             2

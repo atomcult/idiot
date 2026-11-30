@@ -2,14 +2,14 @@
 
 ## 1. idiot-helper: the package index
 
-- [ ] 1.1 `lzma-rs` for reading `.xz`; a `pkg` module with Debian version comparison (dpkg's algorithm: epoch, `~`, letters before non-letters) and unit tests covering dpkg's own edge cases
-- [ ] 1.2 `pkg-strip <Packages.xz>...`: write idiot's index format (TSV: name, version, arch, Depends, Pre-Depends, Provides, Filename, SHA256, Size, component, short description), xz-compressed
-- [ ] 1.3 `pkg-merge <release.idx.xz> <pocket dir>...`: the newest version of each package across release and the verified pockets, each tagged with its pocket, into one uncompressed cached index
-- [ ] 1.4 `pkg-resolve --index <merged> --base <dpkg.list> --installed <state> <package>...`: alternatives (`|`), versioned relations, Provides, Pre-Depends; skip what the base satisfies; print the plan as TSV (package, version, pocket, filename, sha256, size, asked|dep); exit non-zero naming an unknown package with close names, an unsatisfiable relation, or a relation that needs a newer base package (naming both versions)
-- [ ] 1.5 `pkg-resolve --upgrade` (everything installed, to the newest) and `--remove <package>...` (what goes, keeping what other installed packages still need)
-- [ ] 1.6 `pkg-search <index> <term>` and `pkg-show <index> <package>`, to stdout
-- [ ] 1.7 Unit tests from the spike's cases: bat's four debs, ripgrep alone, emacs-nox's libc6 pin, an unknown name, a shared dependency on removal
-- [ ] 1.8 `make check`; commit `feat(helper): resolve Ubuntu packages against a base`
+- [x] 1.1 `xz2` (static liblzma; `lzma-rs` rejects the archive's stream padding) for reading `.xz`; a `pkg` module with Debian version comparison (dpkg's algorithm: epoch, `~`, letters before non-letters) and unit tests covering dpkg's own edge cases
+- [x] 1.2 `pkg-strip <component>=<Packages.xz>...`: write idiot's index format (TSV: name, version, arch, Depends, Pre-Depends, Provides, Filename, SHA256, Size, component, short description) to stdout; the snap build compresses it with xz
+- [x] 1.3 `pkg-merge <release.idx.xz> <pocket dir>...`: the newest version of each package across release and the verified pockets, each tagged with its pocket, into one uncompressed cached index
+- [x] 1.4 `pkg-resolve --index <merged> --base <dpkg.list> --installed <state> <package>...`: alternatives (`|`), versioned relations, Provides, Pre-Depends; skip what the base satisfies; print the plan as TSV (package, version, pocket, filename, sha256, size, asked|dep); exit non-zero naming an unknown package with close names, an unsatisfiable relation, or a relation that needs a newer base package (naming both versions)
+- [x] 1.5 `pkg-resolve --upgrade` (everything installed, to the newest) and `--remove <package>...` (what goes, keeping what other installed packages still need)
+- [x] 1.6 `pkg-search <index> <term>` and `pkg-show <index> <package>`, to stdout
+- [x] 1.7 Unit tests from the spike's cases: bat's four debs, ripgrep alone, emacs-nox's libc6 pin, an unknown name, a shared dependency on removal; versioned Provides (the t64 renames); `pkg-alternatives` for postinst links
+- [x] 1.8 `make check`; commit `feat(helper): resolve Ubuntu packages against a base`
 
 ## 2. idiot-fetch
 
