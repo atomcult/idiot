@@ -40,9 +40,9 @@
 
 ## 5. Finding pkg commands
 
-- [ ] 5.1 `snap_tool_dirs` (host-side): `${IDIOT_DATA_HOME}/pkg/bin` after the snap's `host/bin`, before the components; `idiot run --shell` gets it on PATH the same way
-- [ ] 5.2 `idiot help`: `pkg` under Setup & tools
-- [ ] 5.3 `make check`; commit `feat(run): find commands installed with idiot pkg`
+- [x] 5.1 `snap_tool_dirs` (host-side): `${IDIOT_DATA_HOME}/pkg/bin` after the snap's `host/bin`, before the components; `idiot run --shell` gets it on PATH the same way
+- [x] 5.2 `idiot help`: `pkg` under Setup & tools
+- [x] 5.3 `make check`; commit `feat(run): find commands installed with idiot pkg`
 
 ## 6. idiot clean pkg
 

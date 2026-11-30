@@ -19,12 +19,13 @@ usage() {
 	help_heading "Usage:" "idiot run [--sudo] <binary> [args...]"
 	help_heading "      " "idiot run --shell | --list"
 	echo >&2
-	say "Run a tool bundled with the idiot snap: from the snap itself or an"
-	say "installed component (snap install idiot+<component>). A tool idiot"
-	say "doesn't bundle runs from PATH, as does everything in a source install."
+	say "Run a tool bundled with the idiot snap: from the snap itself, one"
+	say "installed with idiot pkg, or an installed component (snap install"
+	say "idiot+<component>), in that order. A tool idiot doesn't bundle runs"
+	say "from PATH, as does everything in a source install."
 	echo >&2
 	help_option "--sudo" "Run the tool as root (sudo resets PATH, so plain sudo can't find it)"
-	help_option "--shell" "Open an interactive shell with the bundled tools first on PATH"
+	help_option "--shell" "Open a shell with the bundled and idiot pkg tools first on PATH"
 	help_option "--list" "List the components, whether each is installed, and their tools"
 	echo >&2
 	help_heading "Examples:"

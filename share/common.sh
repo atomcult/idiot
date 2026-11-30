@@ -401,13 +401,14 @@ snap_component_table() {
 # Directories holding the snap's bundled tools, one per line. Confined, the
 # packaged fzf (core24 is / there). Host-side, the copies patched to load
 # core24's libraries from /snap/core24/current, which a confined process
-# may not read: the snap's host/bin, then each installed component's.
+# may not read: the snap's host/bin, then the commands installed with
+# `idiot pkg`, then each installed component's.
 # Prints nothing for a source install.
 snap_tool_dirs() {
     if [ -n "${SNAP:-}" ]; then
         printf '%s\n' "${SNAP}/usr/bin" "${SNAP}/bin"
     elif [ -n "${IDIOT_SNAP:-}" ]; then
-        printf '%s\n' "${IDIOT_SNAP}/host/bin"
+        printf '%s\n' "${IDIOT_SNAP}/host/bin" "${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/bin"
         for _std_comp in $(snap_component_dirs); do
             printf '%s\n' "${_std_comp}/usr/bin" "${_std_comp}/bin" \
                 "${_std_comp}/usr/sbin" "${_std_comp}/sbin"
