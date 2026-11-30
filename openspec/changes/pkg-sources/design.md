@@ -113,9 +113,9 @@ go in `${IDIOT_PKG_CACHE}/lists/src-<id>/`, which the cache can lose.
 - `pkg list` gains a fourth column: `ubuntu` or the source's name.
 - `pkg source` is a subgroup, `cmd/pkg/source/`, which the dispatcher
   handles as three levels like `assertion repos`.
-- `add`, `list` and `remove` are host commands: add fetches; list and
-  remove read idiot-helper's index only for counts, but `list` stays pure
-  sh over the sources dir and `state/installed`, so it runs confined.
+- `add` is a host command: it fetches and runs gpgv. `list` and `remove`
+  are plain sh over the sources directory and `state/installed`, so they
+  run confined.
 
 **Confirmation.** The fingerprint is shown in groups of four, with the
 PPA's Launchpad display name or the repo's URL, and the question goes to
