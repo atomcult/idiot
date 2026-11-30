@@ -96,7 +96,7 @@ patchelf-host. vim needed `VIMRUNTIME`.
   `InRelease` file and the main and universe `Packages.xz` for the build's
   architecture.
 - It fetches them from snapshot.ubuntu.com at a timestamp fixed in
-  snapcraft.yaml (`ubuntu` for amd64, `ubuntu-ports` otherwise), so a
+  snapcraft.yaml (`20261130T000000Z`, see below; `ubuntu` for amd64, `ubuntu-ports` otherwise), so a
   rebuild is reproducible.
 - It verifies them with gpgv against the build machine's keyring.
 - It strips them with `idiot-helper pkg-strip`. The stripped index keeps
@@ -248,11 +248,25 @@ Nothing to migrate. The feature is new and its state lives only under
 data directory. Rollback: a snap revert leaves `pkg/` in place, and an older
 idiot ignores it.
 
-## Open Questions
+**Snapshot pin: `20261130T000000Z`.**
+- The spike fetched and verified noble's `InRelease` and `Packages.xz`
+  from this timestamp.
+- The release pocket hasn't changed since noble was released, so any later
+  date gives the same index. Pinning one only fixes the snapshot URLs the
+  fallback uses.
+- Moving the pin is a one-line change in snapcraft.yaml, but there's no
+  reason to move it within noble.
 
-- The snapshot timestamp to pin first. Any date after noble's release
-  works, so pick it when the part lands.
-- Whether `idiot clean` should offer to drop `${IDIOT_CACHE_DIR}/pkg`, the
-  lists and merged index. The spike's stripped release index alone was
-  24 MB uncompressed. That can be added
+**`idiot clean pkg`.**
+- It lists `${IDIOT_CACHE_DIR}/pkg` (lists, `merged.idx`, `debs/`) with its
+  size (`du -sh`), and removes it on a yes. Plain `idiot clean` includes it.
+- It checks the pkg `lock` first and leaves the cache alone while it's
+  held.
+- `root/`, `bin/` and `state/` are under the data directory, not the cache,
+  so installed commands keep running.
+- The next install or upgrade refetches about 6 MB and rebuilds the merged
+  index. Until then, `pkg search` falls back to the shipped release index
+  alone.
+- Under the snap, clean is already a host command, and the pkg target
+  needs nothing more. That can be added
   without touching this design.

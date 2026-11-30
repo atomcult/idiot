@@ -48,6 +48,9 @@ unchanged; the sixth (vim) needed one variable.
   them to the user's `PATH`; the launcher directory is documented for users
   who want to.
 - `pkg` appears under **Setup & tools** in `idiot help`.
+- `idiot clean pkg` (and plain `idiot clean`) offers to remove the
+  download cache: fetched indexes, the merged index, leftover debs.
+  Installed packages are never touched.
 
 stdout: `pkg list`, `pkg search` and `pkg show` print data to stdout;
 everything else prints only messages (stderr). No command queues anything
@@ -65,6 +68,8 @@ in the eval file.
   commands installed with `idiot pkg` (after the host, before components),
   and `idiot run --shell` puts them on `PATH`.
 - `command-layout`: "Main help" lists `pkg` under Setup & tools.
+- `clean`: "Confirmed removal" gains the `pkg` target, which is included
+  when no target is given.
 
 ## Impact
 
@@ -72,6 +77,7 @@ in the eval file.
   show), `share/pkg.sh`.
 - `share/common.sh`: `tool_path`/`snap_tool_dirs` gain the pkg launcher
   directory; `cmd/run`'s `--shell`.
+- `cmd/clean`, `share/clean.sh`: the `pkg` target.
 - Rust:
   - `tools/idiot-helper` gains the index work: parse `Packages` (xz),
     compare Debian versions, resolve, search. No network, as now.

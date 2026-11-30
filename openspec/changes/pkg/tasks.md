@@ -22,7 +22,7 @@
 
 - [ ] 3.1 `snap/local/patchelf-host` takes its patchelf from `PATCHELF` (default `/usr/bin/patchelf`); move component-build's absolute-to-relative symlink loop into `snap/local/relink`, called from component-build; ship both in `lib/idiot/libexec`
 - [ ] 3.2 Stage patchelf in `host/bin`, patched like fzf
-- [ ] 3.3 A `pkg-index` part (after the idiot-helper part): fetch noble's `InRelease` and main/universe `Packages.xz` for the build arch from snapshot.ubuntu.com at a timestamp set in snapcraft.yaml (`ubuntu` for amd64, `ubuntu-ports` otherwise); `gpgv` them; `idiot-helper pkg-strip` into `lib/idiot/share/pkg/release.idx.xz`; write `lib/idiot/share/pkg/source` (archive URL, snapshot URL, timestamp)
+- [ ] 3.3 A `pkg-index` part (after the idiot-helper part): fetch noble's `InRelease` and main/universe `Packages.xz` for the build arch from snapshot.ubuntu.com at `20261130T000000Z`, set once in snapcraft.yaml (`ubuntu` for amd64, `ubuntu-ports` otherwise); `gpgv` them; `idiot-helper pkg-strip` into `lib/idiot/share/pkg/release.idx.xz`; write `lib/idiot/share/pkg/source` (archive URL, snapshot URL, timestamp)
 - [ ] 3.4 `snapcraft pack` and check: the index is there, its size, the components still pass `snap/local/check-components`
 - [ ] 3.5 `make check`; commit `build(snap): ship the noble index, patchelf and patchelf-host for idiot pkg`
 
@@ -44,11 +44,17 @@
 - [ ] 5.2 `idiot help`: `pkg` under Setup & tools
 - [ ] 5.3 `make check`; commit `feat(run): find commands installed with idiot pkg`
 
-## 6. Docs and tests
+## 6. idiot clean pkg
 
-- [ ] 6.1 README: an `idiot pkg` section (install, search, upgrade; Ubuntu's names; the launcher dir for users who want it on PATH, appended at the end)
-- [ ] 6.2 CLAUDE.md layout (`cmd/pkg`, `share/pkg.sh`, `share/pkg-env`, `tools/idiot-fetch`, `snap/local/relink`); `skills/using-idiot/SKILL.md`: `idiot pkg` on Core
-- [ ] 6.3 `tests/bare-host.d/pkg`: install ripgrep, bat, tmux and vim and run each; `vim` via its alternatives link finds its runtime; ldd-style check that libraries come from the prefix or `/snap/core24`; `list`, `search`, `show` on stdout; removing one package keeps a shared dependency; a second `refresh` fetches only `InRelease`; `upgrade` says everything is current; an unknown name suggests the right one
-- [ ] 6.4 `make check`; commit `docs: idiot pkg` and `test(bare-host): idiot pkg`
-- [ ] 6.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack`
-- [ ] 6.6 On an Ubuntu Core 24 VM (`idiot vm boot --detach`): `idiot pkg install ripgrep nnn tmux vim` and run them; time `refresh` and an install on the device
+- [ ] 6.1 `share/clean.sh`: `clean_list_pkg` (the cache dir with its `du -sh` size, nothing when absent) and `clean_remove_pkg` (skip and say why while the pkg lock is held; `rm -rf "${dir:?}"`)
+- [ ] 6.2 `cmd/clean`: the `pkg` word, included with no word; help and usage line
+- [ ] 6.3 `make check`; commit `feat(clean): offer to remove the idiot pkg cache`
+
+## 7. Docs and tests
+
+- [ ] 7.1 README: an `idiot pkg` section (install, search, upgrade; Ubuntu's names; the launcher dir for users who want it on PATH, appended at the end)
+- [ ] 7.2 CLAUDE.md layout (`cmd/pkg`, `share/pkg.sh`, `share/pkg-env`, `tools/idiot-fetch`, `snap/local/relink`); `skills/using-idiot/SKILL.md`: `idiot pkg` on Core
+- [ ] 7.3 `tests/bare-host.d/pkg`: install ripgrep, bat, tmux and vim and run each; `vim` via its alternatives link finds its runtime; ldd-style check that libraries come from the prefix or `/snap/core24`; `list`, `search`, `show` on stdout; removing one package keeps a shared dependency; a second `refresh` fetches only `InRelease`; `upgrade` says everything is current; an unknown name suggests the right one; `clean pkg --yes` removes the cache and the installed commands still run
+- [ ] 7.4 `make check`; commit `docs: idiot pkg` and `test(bare-host): idiot pkg`
+- [ ] 7.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack`
+- [ ] 7.6 On an Ubuntu Core 24 VM (`idiot vm boot --detach`): `idiot pkg install ripgrep nnn tmux vim` and run them; time `refresh` and an install on the device
