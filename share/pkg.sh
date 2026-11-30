@@ -2,25 +2,27 @@
 # share/pkg.sh - idiot pkg: Ubuntu archive packages in a per-user prefix
 # Source this file; do not execute directly.
 #
-# The snap ships noble's release pocket as idiot's index
-# (share/pkg/release.idx.xz, share/pkg/source); -updates and -security are
-# fetched live, checked with gpgv against core24's Ubuntu archive keyring,
-# and merged with it. Packages resolve against what core24 ships, unpack
-# with dpkg-deb (no maintainer scripts), are patched like the components
+# The snap ships its base's release pocket (resolute, for core26) as
+# idiot's index (share/pkg/release.idx.xz, share/pkg/source); -updates and
+# -security are fetched live, checked with gpgv against the Ubuntu archive
+# keyring the snap ships, and merged with it, every version kept. Packages
+# resolve against what the base ships (its dpkg.yaml), unpack with the
+# snap's dpkg-deb (no maintainer scripts), are patched like the components
 # (libexec/patchelf-host) and get a launcher each in pkg/bin.
 #
 #   ${IDIOT_PKG_DIR}     root/ (unpacked files), bin/ (launchers),
 #                        state/installed (index line + asked|dep),
 #                        state/files/<pkg>, state/alt/<pkg>, state/base,
+#                        state/series (the suite they came from),
 #                        lock/ (held while packages change)
-#   ${IDIOT_PKG_CACHE}   lists/noble-<pocket>/ (verified InRelease text,
+#   ${IDIOT_PKG_CACHE}   lists/<suite>-<pocket>/ (verified InRelease text,
 #                        <comp>.xz, <comp>.sha256, when), merged.idx(.key),
 #                        debs/, stage/
 
 IDIOT_PKG_DIR="${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}"
 IDIOT_PKG_CACHE="${IDIOT_PKG_CACHE:-${IDIOT_CACHE_DIR}/pkg}"
 PKG_SHARE="${IDIOT_ROOT}/share/pkg"
-PKG_BASE=/snap/core24/current
+PKG_BASE="${IDIOT_BASE_DIR}"
 PKG_POCKETS='updates security'
 PKG_COMPONENTS='main universe'
 
@@ -34,6 +36,43 @@ pkg_require_snap() {
 pkg_source() {
     awk -F= -v k="${1}" '$1 == k { print substr($0, length(k) + 2); exit }' \
         "${PKG_SHARE}/source"
+}
+
+# The suite the index is for (resolute).
+pkg_suite() {
+    pkg_source suite
+}
+
+# The suite the installed packages came from: state/series, or noble for a
+# prefix the core24 build made (it wrote none). Nothing when none are
+# installed.
+pkg_installed_series() {
+    [ -s "${IDIOT_PKG_DIR}/state/installed" ] || return 0
+    if [ -f "${IDIOT_PKG_DIR}/state/series" ]; then
+        cat "${IDIOT_PKG_DIR}/state/series"
+    else
+        printf 'noble\n'
+    fi
+}
+
+# Succeed when installed packages came from another suite than the index.
+pkg_series_old() {
+    _pso="$(pkg_installed_series)"
+    [ -n "${_pso}" ] && [ "${_pso}" != "$(pkg_suite)" ]
+}
+
+# Say (once per command) that the packages are from an earlier suite.
+pkg_series_note() {
+    pkg_series_old || return 0
+    say "${YELLOW}Your idiot pkg packages were installed for $(pkg_installed_series);" \
+        "this idiot uses $(pkg_suite) — run: idiot pkg upgrade${RESET}"
+}
+
+# Die when the packages are from an earlier suite: $1 is the command.
+pkg_series_refuse() {
+    pkg_series_old || return 0
+    die "your packages were installed for $(pkg_installed_series): run" \
+        "idiot pkg upgrade (it reinstalls them for $(pkg_suite)) before idiot pkg ${1}"
 }
 
 # The arch triplet for the snap arch in share/pkg/source.
@@ -88,13 +127,16 @@ pkg_locked() {
     kill -0 "${_pk_pid}" 2>/dev/null
 }
 
-# Say once when core24 has changed since the packages were resolved.
+# Say once when the base has changed since the packages were resolved
+# (a new suite says so itself: pkg_series_note).
 pkg_base_note() {
+    pkg_series_note
+    ! pkg_series_old || return 0
     [ -f "${IDIOT_PKG_DIR}/state/base" ] || return 0
     _pbn_now="$(readlink -f "${PKG_BASE}" 2>/dev/null)" || return 0
     _pbn_was="$(cat "${IDIOT_PKG_DIR}/state/base")"
     [ "${_pbn_now}" = "${_pbn_was}" ] && return 0
-    say "${YELLOW}core24 has changed since your packages were installed" \
+    say "${YELLOW}${IDIOT_BASE} has changed since your packages were installed" \
         "(${_pbn_was##*/} → ${_pbn_now##*/}) — run: idiot pkg upgrade${RESET}"
 }
 
@@ -114,7 +156,7 @@ pkg_index() {
 _pkg_merge_key() {
     {
         sha256sum "${PKG_SHARE}/release.idx.xz" | cut -d' ' -f1
-        cat "${IDIOT_PKG_CACHE}"/lists/*/*.sha256 2>/dev/null
+        cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)"-*/*.sha256 2>/dev/null
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -134,13 +176,21 @@ pkg_refresh() {
     _pr_fetch="$(helper idiot-fetch)" || exit 1
     _pr_helper="$(helper idiot-helper)" || exit 1
     _pr_gpgv="$(tool_path gpgv)" || missing_tool gpgv "install the gpgv package"
-    _pr_keyring="${PKG_BASE}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+    _pr_keyring="$(snap_root)/usr/share/keyrings/ubuntu-archive-keyring.gpg"
     [ -f "${_pr_keyring}" ] || die "no Ubuntu archive keyring at ${_pr_keyring}"
     _pr_archive="$(pkg_source archive)"
     _pr_arch="$(pkg_source arch)"
+    _pr_series="$(pkg_suite)"
     mkdir -p "${IDIOT_PKG_CACHE}/lists"
+    # another suite's lists (from before the base changed) are no use
+    for _pr_d in "${IDIOT_PKG_CACHE}"/lists/*; do
+        case "${_pr_d##*/}" in
+        "${_pr_series}"-*) ;;
+        *) [ ! -d "${_pr_d}" ] || rm -rf "${_pr_d:?}" ;;
+        esac
+    done
     for _pr_pocket in ${PKG_POCKETS}; do
-        _pr_suite="noble-${_pr_pocket}"
+        _pr_suite="${_pr_series}-${_pr_pocket}"
         _pr_dir="${IDIOT_PKG_CACHE}/lists/${_pr_suite}"
         _pr_new="${IDIOT_PKG_CACHE}/lists/.${_pr_suite}.new"
         rm -rf "${_pr_new:?}"
@@ -208,7 +258,7 @@ pkg_refresh() {
         set --
         for _pr_pocket in ${PKG_POCKETS}; do
             for _pr_comp in ${PKG_COMPONENTS}; do
-                _pr_f="${IDIOT_PKG_CACHE}/lists/noble-${_pr_pocket}/${_pr_comp}.xz"
+                _pr_f="${IDIOT_PKG_CACHE}/lists/${_pr_series}-${_pr_pocket}/${_pr_comp}.xz"
                 [ -f "${_pr_f}" ] && set -- "$@" "${_pr_pocket}=${_pr_comp}=${_pr_f}"
             done
         done
@@ -236,16 +286,20 @@ _pkg_release_date() {
     date -u -d "${_prd}" +%s 2>/dev/null || printf '0'
 }
 
-# Run pkg-resolve with the current state; the plan on stdout. Errors from
-# the resolver are shown as idiot errors; fails if there were any.
+# Run pkg-resolve with the current state (or PKG_INSTALLED, another
+# installed list); the plan on stdout. Errors from the resolver are shown
+# as idiot errors; fails if there were any.
 pkg_resolve() {
     _prs_helper="$(helper idiot-helper)" || return 1
     _prs_err="$(mktemp)"
     mkdir -p "${IDIOT_PKG_DIR}/state"
     : >>"${IDIOT_PKG_DIR}/state/installed"
+    _prs_base="${PKG_BASE}/usr/share/snappy/dpkg.yaml"
+    [ -f "${_prs_base}" ] || _prs_base="${PKG_BASE}/usr/share/snappy/dpkg.list"
     if "${_prs_helper}" pkg-resolve --index "$(pkg_index)" \
-        --base "${PKG_BASE}/usr/share/snappy/dpkg.list" \
-        --installed "${IDIOT_PKG_DIR}/state/installed" "$@" 2>"${_prs_err}"; then
+        --base "${_prs_base}" --base-name "${IDIOT_BASE}" \
+        --installed "${PKG_INSTALLED:-${IDIOT_PKG_DIR}/state/installed}" \
+        "$@" 2>"${_prs_err}"; then
         rm -f "${_prs_err}"
         return 0
     fi
@@ -278,6 +332,7 @@ pkg_apply() {
     if [ -z "${_pa_get}" ] && [ -z "${_pa_drop}" ]; then
         # nothing to change; launchers still follow this idiot's rules
         pkg_launchers
+        [ ! -s "${_pa_state}/installed" ] || pkg_suite >"${_pa_state}/series"
         return 3
     fi
     if [ -n "${_pa_get}" ]; then
@@ -294,7 +349,10 @@ pkg_apply() {
     _pa_archive="$(pkg_source archive)"
     _pa_snapshot="$(pkg_source snapshot)"
     _pa_ts="$(pkg_source timestamp)"
-    _pa_dpkg="$(tool_path dpkg-deb)" || missing_tool dpkg-deb "install the dpkg package"
+    # the snap's (core26 has none), else the host's
+    _pa_dpkg="$(snap_root)/host/bin/dpkg-deb"
+    [ -x "${_pa_dpkg}" ] || _pa_dpkg="$(tool_path dpkg-deb)" ||
+        missing_tool dpkg-deb "install the dpkg package"
     _pa_patchelf="$(snap_root)/host/bin/patchelf"
     [ -x "${_pa_patchelf}" ] || _pa_patchelf="$(tool_path patchelf)" ||
         missing_tool patchelf
@@ -318,7 +376,8 @@ pkg_apply() {
             if [ "${_pg_pocket}" = release ]; then
                 _pg_when="${_pa_ts}"
             else
-                _pg_when="$(cat "${IDIOT_PKG_CACHE}/lists/noble-${_pg_pocket}/when" 2>/dev/null)" ||
+                _pg_when="$(cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)-${_pg_pocket}/when" \
+                    2>/dev/null)" ||
                     _pg_when="${_pa_ts}"
             fi
             say "${DIM}Not on the archive any more; trying snapshot.ubuntu.com" \
@@ -390,6 +449,7 @@ pkg_apply() {
     done
     mv "${_pa_state}/installed.new" "${_pa_state}/installed"
     readlink -f "${PKG_BASE}" >"${_pa_state}/base" 2>/dev/null || :
+    pkg_suite >"${_pa_state}/series"
 
     # 5. delete files no installed package owns any more
     _pa_keep="$(mktemp)"
@@ -450,7 +510,7 @@ pkg_launchers() {
                 "${_pl_name}" "${_pl_pkg}"
             _pkg_launcher_env "${_pl_pkg}" "${_pl_root}" "${_pl_triplet}" "${_pl_env}"
             # a script whose interpreter came with the packages (perl isn't
-            # in core24): run that copy, which the kernel wouldn't find
+            # in core26): run that copy, which the kernel wouldn't find
             _pl_interp="$(_pkg_interpreter "${_pl_target}" "${_pl_root}")"
             if [ -n "${_pl_interp}" ]; then
                 printf 'exec %s %s "$@"\n' "${_pl_interp}" "$(shell_quote "${_pl_target}")"

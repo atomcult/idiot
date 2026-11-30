@@ -6,8 +6,8 @@
 main() {
 	help_heading "Usage:" "idiot pkg <subcommand>"
 	echo >&2
-	say "Install Ubuntu (noble) packages for running host-side, on Ubuntu Core"
-	say "as on Classic: dependencies come from core24 where it has them, the rest"
+	say "Install Ubuntu 26.04 (resolute) packages for running host-side, on Ubuntu"
+	say "Core as on Classic: dependencies come from ${IDIOT_BASE} where it has them, the rest"
 	say "is downloaded, checked against the archive's signed indexes, and"
 	say "unpacked without maintainer scripts. Commands keep Ubuntu's names"
 	say "(batcat, fdfind) and run with ${BOLD}idiot run <command>${RESET} or from the"

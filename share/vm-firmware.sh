@@ -44,7 +44,8 @@ vm_firmware_package() {
     case "${1}" in
     amd64) printf 'ovmf' ;;
     arm64) printf 'qemu-efi-aarch64' ;;
-    armhf) printf 'qemu-efi-arm' ;;
+    # Ubuntu 26.04 has none; the vm component carries noble's
+    armhf) printf 'qemu-efi-arm (Ubuntu 24.04 or earlier)' ;;
     riscv64) printf 'qemu-efi-riscv64' ;;
     *) return 1 ;;
     esac

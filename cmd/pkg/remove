@@ -18,6 +18,7 @@ main() {
 	pkg_require_snap
 	[ $# -gt 0 ] || die "usage: idiot pkg remove <package>..."
 	pkg_lock
+	pkg_series_refuse remove
 	pkg_base_note
 	plan="$(mktemp)"
 	pkg_resolve --remove "$@" >"${plan}" || {

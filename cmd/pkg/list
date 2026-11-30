@@ -17,6 +17,7 @@ main() {
 	esac
 	pkg_require_snap
 	[ $# -eq 0 ] || die "usage: idiot pkg list"
+	pkg_series_note
 	if [ ! -s "${IDIOT_PKG_DIR}/state/installed" ]; then
 		say "No packages installed — install some with: idiot pkg install <package>"
 		exit 0

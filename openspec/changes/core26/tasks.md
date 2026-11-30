@@ -21,11 +21,11 @@
 
 ## 3. idiot on core26
 
-- [ ] 3.1 `share/common.sh`: `IDIOT_BASE`/`IDIOT_BASE_DIR`; comments; `share/vm-firmware.sh`: the armhf firmware-missing hint names Ubuntu 24.04 or earlier
-- [ ] 3.2 `share/pkg.sh`: `PKG_BASE` from `IDIOT_BASE_DIR`; suite and pockets from `share/pkg/source`; base list `dpkg.yaml`; `--base-name`; dpkg-deb from `host/bin` (else the host's); the keyring from the snap
-- [ ] 3.3 `state/series` written by every apply; `pkg_series_note`; `install` and `remove` refuse while the series differs; `upgrade` on a series change: resolve every asked name against an empty installed list, drop (with a note) asked names the series doesn't have, `drop` lines for the rest of the old set, apply
-- [ ] 3.4 `cmd/pkg/*` help text: resolute, core26
-- [ ] 3.5 `make check`; commit `feat(pkg): resolute on core26, and moving a noble prefix over`
+- [x] 3.1 `share/common.sh`: `IDIOT_BASE`/`IDIOT_BASE_DIR`; comments; `share/vm-firmware.sh`: the armhf firmware-missing hint names Ubuntu 24.04 or earlier
+- [x] 3.2 `share/pkg.sh`: `PKG_BASE` from `IDIOT_BASE_DIR`; suite and pockets from `share/pkg/source`; base list `dpkg.yaml`; `--base-name`; dpkg-deb from `host/bin` (else the host's); the keyring from the snap
+- [x] 3.3 `state/series` written by every apply; `pkg_series_note`; `install` and `remove` refuse while the series differs; `upgrade` on a series change: resolve every asked name against an empty installed list, drop (with a note) asked names the series doesn't have, `drop` lines for the rest of the old set, apply
+- [x] 3.4 `cmd/pkg/*` help text: resolute, core26
+- [x] 3.5 `make check`; commit `feat(pkg): resolute on core26, and moving a noble prefix over`
 
 ## 4. Docs and tests
 

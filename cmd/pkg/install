@@ -12,7 +12,7 @@ main() {
 		echo >&2
 		say "Install each package at the newest version known (the archive's"
 		say "-updates and -security are checked first), with the dependencies"
-		say "core24 doesn't already provide. Installing an installed package"
+		say "${IDIOT_BASE} doesn't already provide. Installing an installed package"
 		say "upgrades it."
 		exit 0
 		;;
@@ -20,6 +20,7 @@ main() {
 	pkg_require_snap
 	[ $# -gt 0 ] || die "usage: idiot pkg install <package>..."
 	pkg_lock
+	pkg_series_refuse install
 	pkg_base_note
 	pkg_refresh quiet
 	plan="$(mktemp)"
@@ -33,7 +34,7 @@ main() {
 			"${plan}"; then
 			asked="${asked:+${asked} }${name}"
 		else
-			say "${name} comes with core24 — nothing to install"
+			say "${name} comes with ${IDIOT_BASE} — nothing to install"
 		fi
 	done
 	pkg_apply "${plan}"

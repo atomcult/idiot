@@ -5,6 +5,36 @@
 . "$(dirname "${0}")/../../share/common.sh"
 include pkg.sh
 
+# Plan file $1 for moving every installed package to this idiot's suite:
+# each asked-for package the suite still has, reinstalled with its
+# dependencies from nothing, and a drop for every old package not in it.
+_series_plan() {
+	_sp_installed="${IDIOT_PKG_DIR}/state/installed"
+	_sp_h="$(helper idiot-helper)" || exit 1
+	_sp_keep=''
+	# shellcheck disable=SC2013 # package names have no spaces
+	for _sp_n in $(awk -F'\t' '$NF == "asked" { print $1 }' "${_sp_installed}"); do
+		if "${_sp_h}" pkg-show "$(pkg_index)" "${_sp_n}" >/dev/null 2>&1; then
+			_sp_keep="${_sp_keep} ${_sp_n}"
+		else
+			say "${YELLOW}${_sp_n} isn't in $(pkg_suite) — removing it${RESET}"
+		fi
+	done
+	: >"${1}"
+	if [ -n "${_sp_keep}" ]; then
+		_sp_empty="$(mktemp)"
+		# shellcheck disable=SC2086 # one word per package
+		PKG_INSTALLED="${_sp_empty}" pkg_resolve --install ${_sp_keep} >"${1}" || {
+			rm -f "${_sp_empty}"
+			return 1
+		}
+		rm -f "${_sp_empty}"
+	fi
+	_sp_drop="$(awk -F'\t' 'NR == FNR { if ($1 == "want") w[$2] = 1; next }
+		!($1 in w) { print "drop\t" $1 }' "${1}" "${_sp_installed}")"
+	[ -z "${_sp_drop}" ] || printf '%s\n' "${_sp_drop}" >>"${1}"
+}
+
 main() {
 	case "${1:-}" in
 	-h | --help | help)
@@ -24,10 +54,19 @@ main() {
 		exit 0
 	fi
 	plan="$(mktemp)"
-	pkg_resolve --upgrade >"${plan}" || {
-		rm -f "${plan}"
-		exit 1
-	}
+	if pkg_series_old; then
+		say "Reinstalling your packages for $(pkg_suite) (they were installed for" \
+			"$(pkg_installed_series))"
+		_series_plan "${plan}" || {
+			rm -f "${plan}"
+			exit 1
+		}
+	else
+		pkg_resolve --upgrade >"${plan}" || {
+			rm -f "${plan}"
+			exit 1
+		}
+	fi
 	pkg_apply "${plan}"
 	rc=$?
 	rm -f "${plan}"

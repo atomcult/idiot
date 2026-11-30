@@ -327,6 +327,13 @@ emit_handoff() {
     printf '%s\n' "${_eh_line}" >>"${IDIOT_EVAL_FILE}"
 }
 
+# The base snap the snap is built on (snapcraft.yaml's base; keep
+# snap/local/patchelf-host's in step: snap/local/check-components checks).
+# Host-side, every bundled binary loads its libraries from IDIOT_BASE_DIR.
+IDIOT_BASE=core26
+# shellcheck disable=SC2034 # read by pkg.sh
+IDIOT_BASE_DIR="/snap/${IDIOT_BASE}/current"
+
 # The snap's root as seen from here: $SNAP when confined, the exported
 # refresh-proof IDIOT_SNAP on the host side, nothing for a source install.
 snap_root() {
@@ -399,8 +406,8 @@ snap_component_table() {
 }
 
 # Directories holding the snap's bundled tools, one per line. Confined, the
-# packaged fzf (core24 is / there). Host-side, the copies patched to load
-# core24's libraries from /snap/core24/current, which a confined process
+# packaged fzf (core26 is / there). Host-side, the copies patched to load
+# core26's libraries from /snap/core26/current, which a confined process
 # may not read: the snap's host/bin, then the commands installed with
 # `idiot pkg`, then each installed component's.
 # Prints nothing for a source install.
@@ -517,7 +524,7 @@ snap_app_path() {
 
 # Run a tool as snap_app_path finds it. Anything a bundled tool needs is set
 # for its own process only, never in the user's shell: the binaries are
-# patched to find core24's libraries (snap/local/patchelf-host), and the
+# patched to find core26's libraries (snap/local/patchelf-host), and the
 # few that need more carry a wrapper (snap/local/wrap/).
 snap_app() {
     _sa_bin="$(snap_app_path "${1}")" || exit 1

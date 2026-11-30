@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# cmd/pkg/refresh - fetch and verify noble-updates and noble-security
+# cmd/pkg/refresh - fetch and verify the archive's -updates and -security
 # idiot: host
 
 . "$(dirname "${0}")/../../share/common.sh"
@@ -10,7 +10,7 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg refresh"
 		echo >&2
-		say "Fetch noble-updates' and noble-security's InRelease, check them against"
+		say "Fetch <suite>-updates' and <suite>-security's InRelease, check them against"
 		say "the Ubuntu archive keyring, and download a package list only when it"
 		say "changed. install and upgrade do this first."
 		exit 0
@@ -19,6 +19,7 @@ main() {
 	pkg_require_snap
 	[ $# -eq 0 ] || die "usage: idiot pkg refresh"
 	pkg_lock
+	pkg_series_note
 	pkg_refresh
 }
 main "$@"

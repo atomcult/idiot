@@ -19,6 +19,7 @@ main() {
 	pkg_require_snap
 	[ $# -eq 1 ] || die "usage: idiot pkg search <term>"
 	h="$(helper idiot-helper)" || exit 1
+	pkg_series_note
 	"${h}" pkg-search "$(pkg_index)" "${1}"
 }
 main "$@"
