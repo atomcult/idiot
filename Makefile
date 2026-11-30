@@ -14,8 +14,9 @@ SHARE_FILES := $(wildcard share/*.sh)
 SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d -type f ! -name '*.model')
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
-# client) and idiot-helper (parsing, hashing and sockets)
-HELPERS     = idiot-store idiot-helper
+# client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
+# (idiot pkg's downloader)
+HELPERS     = idiot-store idiot-helper idiot-fetch
 CARGO      ?= cargo
 
 LOG := printf '  \033[1;36m%-12s\033[0m %s\n'
@@ -74,7 +75,7 @@ install-sh:
 
 helper:
 	@command -v '$(CARGO)' >/dev/null 2>&1 || { \
-	    printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR" "cargo not found: idiot-store and idiot-helper need a Rust toolchain"; exit 1; }
+	    printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR" "cargo not found: idiot-store, idiot-helper and idiot-fetch need a Rust toolchain"; exit 1; }
 	@for h in $(HELPERS); do \
 	    $(LOG) "CARGO" "build --release tools/$$h"; \
 	    $(CARGO) build --quiet --release --locked --manifest-path "tools/$$h/Cargo.toml" || exit 1; \

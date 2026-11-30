@@ -13,10 +13,10 @@
 
 ## 2. idiot-fetch
 
-- [ ] 2.1 New crate `tools/idiot-fetch`: `idiot-fetch <url> <dest> [--sha256 <hex>] [--max-size <bytes>]`, reqwest blocking + rustls, writing `<dest>.part` and renaming only on a matching hash; exit 0 ok, 1 usage, 2 not found (404/410), 3 network or server, 4 hash mismatch; messages on stderr only
-- [ ] 2.2 Makefile: add to `HELPERS` (build, install to `lib/idiot/libexec`, `make check`'s fmt and clippy); `helper_path` finds it like the others
-- [ ] 2.3 snapcraft.yaml: an `idiot-fetch` part like idiot-store's, organised into `lib/idiot/libexec`
-- [ ] 2.4 `make check`; commit `feat(fetch): a verifying downloader for idiot pkg`
+- [x] 2.1 New crate `tools/idiot-fetch`: `idiot-fetch <url> <dest> [--sha256 <hex>] [--max-size <bytes>]`, reqwest blocking + rustls (a 30-minute limit on the whole transfer: blocking reqwest has no per-read timeout), writing `<dest>.part` and renaming only on a matching hash; exit 0 ok, 1 usage, 2 not found (404/410), 3 network or server, 4 hash mismatch; messages on stderr only
+- [x] 2.2 Makefile: add to `HELPERS` (build, install to `lib/idiot/libexec`, `make check`'s fmt and clippy); `helper_path` finds it like the others
+- [x] 2.3 snapcraft.yaml: an `idiot-fetch` part like idiot-store's, organised into `lib/idiot/libexec`
+- [x] 2.4 `make check`; commit `feat(fetch): a verifying downloader for idiot pkg`
 
 ## 3. Snap: what pkg needs at runtime
 

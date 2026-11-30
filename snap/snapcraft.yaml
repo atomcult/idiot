@@ -161,6 +161,20 @@ parts:
       - enable-patchelf
     organize:
       bin/idiot-helper: lib/idiot/libexec/idiot-helper
+  # idiot pkg's downloader (Ubuntu Core has no curl); built like idiot-store
+  idiot-fetch:
+    plugin: rust
+    rust-channel: "1.91.1"
+    source: tools/idiot-fetch
+    override-pull: |
+      "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools/idiot-fetch
+      rustup toolchain install 1.91.1 --profile minimal
+    build-packages:
+      - git
+    build-attributes:
+      - enable-patchelf
+    organize:
+      bin/idiot-fetch: lib/idiot/libexec/idiot-fetch
   packages:
     plugin: nil
     build-packages:
