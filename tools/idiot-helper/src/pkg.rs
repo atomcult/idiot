@@ -1,7 +1,7 @@
 //! Ubuntu package indexes for `idiot pkg`: strip the archive's `Packages`
 //! files into idiot's index, merge the release index with the verified
 //! update pockets, resolve installs, upgrades and removals against the
-//! core24 base, and search.
+//! base snap (core26), and search.
 //!
 //! idiot's index is TSV, one package per line:
 //! name, version, arch, Depends, Pre-Depends, Provides, Filename, SHA256,
@@ -306,11 +306,28 @@ fn newest(pkgs: Vec<Pkg>) -> BTreeMap<String, Pkg> {
     by
 }
 
-/// dpkg.list ("ii  name[:arch]  version  arch  desc"): installed names.
+/// Every distinct (name, version), in no particular order.
+fn distinct(pkgs: Vec<Pkg>) -> Vec<Pkg> {
+    let mut seen = BTreeSet::new();
+    pkgs.into_iter()
+        .filter(|p| seen.insert((p.name.clone(), p.version.clone())))
+        .collect()
+}
+
+/// A base snap's package list, name -> version: dpkg.list ("ii
+/// name[:arch] version arch desc", core24) or dpkg.yaml ("packages:" then
+/// "- name=version", core26).
 pub fn read_base(path: &str) -> Result<HashMap<String, String>, String> {
     let mut out = HashMap::new();
     for line in open(path)?.lines() {
         let line = line.map_err(|e| format!("{path}: {e}"))?;
+        if let Some(entry) = line.trim_start().strip_prefix("- ") {
+            if let Some((n, v)) = entry.trim().split_once('=') {
+                let n = n.split(':').next().unwrap_or(n);
+                out.insert(n.to_string(), v.trim_matches(['"', '\'']).to_string());
+            }
+            continue;
+        }
         let mut f = line.split_whitespace();
         if f.next() != Some("ii") {
             continue;
@@ -353,14 +370,29 @@ pub fn read_installed(path: &str) -> Result<Vec<Installed>, String> {
 // -------------------------------------------------------------- resolving
 
 pub struct Universe {
+    /// the newest version of each package
     pub pkgs: BTreeMap<String, Pkg>,
+    /// every version of each package, newest first
+    all: BTreeMap<String, Vec<Pkg>>,
+    /// what the base is called in messages (core26)
+    pub base_name: String,
     /// virtual name -> (provider, provided version or "")
     provides: HashMap<String, Vec<(String, String)>>,
     pub base: HashMap<String, String>,
 }
 
 impl Universe {
-    pub fn new(pkgs: BTreeMap<String, Pkg>, base: HashMap<String, String>) -> Universe {
+    /// From every known version of every package.
+    pub fn new(pkgs: Vec<Pkg>, base: HashMap<String, String>, base_name: &str) -> Universe {
+        let mut all: BTreeMap<String, Vec<Pkg>> = BTreeMap::new();
+        for p in distinct(pkgs) {
+            all.entry(p.name.clone()).or_default().push(p);
+        }
+        for v in all.values_mut() {
+            v.sort_by(|a, b| vcmp(&b.version, &a.version));
+        }
+        let pkgs: BTreeMap<String, Pkg> =
+            all.iter().map(|(n, v)| (n.clone(), v[0].clone())).collect();
         let mut provides: HashMap<String, Vec<(String, String)>> = HashMap::new();
         for p in pkgs.values() {
             for alts in parse_rels(&p.provides) {
@@ -374,9 +406,41 @@ impl Universe {
         }
         Universe {
             pkgs,
+            all,
+            base_name: base_name.to_string(),
             provides,
             base,
         }
+    }
+
+    /// Whether the base rules p out: one of its dependency groups names
+    /// only base packages and the base satisfies none of them.
+    fn base_rules_out(&self, p: &Pkg) -> bool {
+        parse_rels(&p.depends)
+            .into_iter()
+            .chain(parse_rels(&p.pre_depends))
+            .any(|alts| {
+                alts.iter().all(|r| self.base.contains_key(&r.name))
+                    && !alts.iter().any(|r| {
+                        r.op.is_empty() || satisfies(&self.base[&r.name], &r.op, &r.version)
+                    })
+            })
+    }
+
+    /// The version of `name` to install for relation r: the newest that
+    /// satisfies r and that the base doesn't rule out, else the newest that
+    /// satisfies r (whose base-too-old error then follows).
+    fn pick(&self, r: &Rel) -> Option<&Pkg> {
+        let fits: Vec<&Pkg> = self
+            .all
+            .get(&r.name)?
+            .iter()
+            .filter(|p| r.op.is_empty() || satisfies(&p.version, &r.op, &r.version))
+            .collect();
+        fits.iter()
+            .find(|p| !self.base_rules_out(p))
+            .or(fits.first())
+            .copied()
     }
 
     /// Close names: same prefix or within two edits, up to five.
@@ -550,7 +614,10 @@ pub fn resolve(
         let mut base_too_old: Option<String> = None;
         for r in &alts {
             if let Some(bv) = u.base.get(&r.name) {
-                base_too_old.get_or_insert(format!("{r} is needed, core24 has {} {bv}", r.name));
+                base_too_old.get_or_insert(format!(
+                    "{r} is needed, {} has {} {bv}",
+                    u.base_name, r.name
+                ));
                 continue;
             }
             if keep_ok(&r.name) {
@@ -561,19 +628,23 @@ pub fn resolve(
                     }
                 }
             }
-            if let Some(p) = u.pkgs.get(&r.name) {
-                if r.op.is_empty() || satisfies(&p.version, &r.op, &r.version) {
-                    let fetch = inst
-                        .get(p.name.as_str())
-                        .is_none_or(|i| i.pkg.version != p.version);
-                    pick = Some((p.clone(), fetch));
-                    break;
-                }
+            if let Some(p) = u.pick(r) {
+                let fetch = inst
+                    .get(p.name.as_str())
+                    .is_none_or(|i| i.pkg.version != p.version);
+                pick = Some((p.clone(), fetch));
+                break;
             }
             let prov = u
                 .providers(r)
                 .filter(|p| !u.base.contains_key(*p))
-                .find_map(|p| u.pkgs.get(p));
+                .find_map(|p| {
+                    u.pick(&Rel {
+                        name: p.to_string(),
+                        op: String::new(),
+                        version: String::new(),
+                    })
+                });
             if let Some(p) = prov {
                 let fetch = inst
                     .get(p.name.as_str())
@@ -709,8 +780,16 @@ pub fn merge(args: &[String]) -> u8 {
             }
         }
     }
+    // every version: the resolver picks among them (a base package's
+    // exact pin may need an older one)
+    let mut all = distinct(all);
+    all.sort_by(|a, b| {
+        a.name
+            .cmp(&b.name)
+            .then_with(|| vcmp(&b.version, &a.version))
+    });
     let mut out = std::io::stdout().lock();
-    for p in newest(all).values() {
+    for p in &all {
         if writeln!(out, "{}", p.tsv()).is_err() {
             return 2;
         }
@@ -722,8 +801,9 @@ pub fn merge(args: &[String]) -> u8 {
 /// stdout: "want\t<index fields...>\t<asked|dep>\t<fetch|keep>" per package
 /// in the new set, then "drop\t<name>" per installed package that goes.
 pub fn resolve_cmd(args: &[String]) -> u8 {
-    let u = "pkg-resolve --index <f> --base <dpkg.list> --installed <f> (--install <pkg>... | --upgrade | --remove <pkg>...)";
+    let u = "pkg-resolve --index <f> --base <dpkg.list|dpkg.yaml> [--base-name <name>] --installed <f> (--install <pkg>... | --upgrade | --remove <pkg>...)";
     let (mut index, mut base, mut inst) = (None, None, None);
+    let mut base_name = "the base".to_string();
     let mut mode = None;
     let mut names = Vec::new();
     let mut it = args.iter();
@@ -732,6 +812,10 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
             "--index" => index = it.next(),
             "--base" => base = it.next(),
             "--installed" => inst = it.next(),
+            "--base-name" => match it.next() {
+                Some(n) => base_name = n.clone(),
+                None => return usage(u),
+            },
             "--install" => mode = Some(Mode::Install),
             "--upgrade" => mode = Some(Mode::Upgrade),
             "--remove" => mode = Some(Mode::Remove),
@@ -753,7 +837,7 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
             return 2;
         }
     };
-    let uni = Universe::new(newest(pkgs), base);
+    let uni = Universe::new(pkgs, base, &base_name);
     match resolve(&uni, &installed, mode, &names) {
         Ok(plan) => {
             let mut out = std::io::stdout().lock();
@@ -842,7 +926,7 @@ pub fn show(args: &[String]) -> u8 {
             0
         }
         None => {
-            let u = Universe::new(pkgs, HashMap::new());
+            let u = Universe::new(pkgs.into_values().collect(), HashMap::new(), "");
             let s = u.suggest(name);
             if s.is_empty() {
                 eprintln!("there is no package '{name}'");
@@ -963,10 +1047,11 @@ mod tests {
 
     fn uni(pkgs: Vec<Pkg>, base: &[(&str, &str)]) -> Universe {
         Universe::new(
-            newest(pkgs),
+            pkgs,
             base.iter()
                 .map(|(a, b)| (a.to_string(), b.to_string()))
                 .collect(),
+            "core26",
         )
     }
 
@@ -1029,7 +1114,7 @@ mod tests {
         let err = resolve(&u, &[], Mode::Install, &["emacs".into()]).unwrap_err();
         assert_eq!(
             err,
-            ["libc6 (= 2.39-0ubuntu8.12) is needed, core24 has libc6 2.39-0ubuntu8.9"]
+            ["libc6 (= 2.39-0ubuntu8.12) is needed, core26 has libc6 2.39-0ubuntu8.9"]
         );
     }
 
@@ -1150,6 +1235,65 @@ mod tests {
         );
         let err = resolve(&u, &[], Mode::Install, &["git".into()]).unwrap_err();
         assert_eq!(err, ["nothing provides libfoo (>= 2)"]);
+    }
+
+    #[test]
+    fn base_yaml() {
+        let dir = std::env::temp_dir().join(format!("idiot-pkg-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("dpkg.yaml");
+        std::fs::write(
+            &f,
+            "packages:\n- apparmor=5.0.2-0ubuntu1~26.04.1\n- libc6:amd64=2.43-2ubuntu2.4\n",
+        )
+        .unwrap();
+        let b = read_base(f.to_str().unwrap()).unwrap();
+        assert_eq!(b["libc6"], "2.43-2ubuntu2.4");
+        assert_eq!(b["apparmor"], "5.0.2-0ubuntu1~26.04.1");
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn older_version_fits_the_base() {
+        // the newest vim pins a vim-common the base doesn't have; security
+        // still publishes the one built with the base's
+        let u = uni(
+            vec![
+                p("vim", "2:9.1-4.10", "vim-common (= 2:9.1-4.10), libc6"),
+                p("vim", "2:9.1-4.9", "vim-common (= 2:9.1-4.9), libc6"),
+                p("vim", "2:9.1-4", "vim-common (= 2:9.1-4), libc6"),
+            ],
+            &[("vim-common", "2:9.1-4.9"), ("libc6", "2.43")],
+        );
+        let plan = resolve(&u, &[], Mode::Install, &["vim".into()]).unwrap();
+        assert_eq!(plan.want[0].0.version, "2:9.1-4.9");
+        // a dependency's chain: libgccjit0 -> libc6-dev pinned to libc6
+        let u = uni(
+            vec![
+                p("emacs", "30", "libgccjit0"),
+                p("libgccjit0", "15", "libc6-dev"),
+                p("libc6-dev", "2.43-2ubuntu2.5", "libc6 (= 2.43-2ubuntu2.5)"),
+                p("libc6-dev", "2.43-2ubuntu2.4", "libc6 (= 2.43-2ubuntu2.4)"),
+            ],
+            &[("libc6", "2.43-2ubuntu2.4")],
+        );
+        let plan = resolve(&u, &[], Mode::Install, &["emacs".into()]).unwrap();
+        let dev = plan.want.iter().find(|w| w.0.name == "libc6-dev").unwrap();
+        assert_eq!(dev.0.version, "2.43-2ubuntu2.4");
+        // none fits: the error names the base
+        let u = uni(
+            vec![p(
+                "libc6-dev",
+                "2.43-2ubuntu2.5",
+                "libc6 (= 2.43-2ubuntu2.5)",
+            )],
+            &[("libc6", "2.43-2ubuntu2.4")],
+        );
+        let err = resolve(&u, &[], Mode::Install, &["libc6-dev".into()]).unwrap_err();
+        assert_eq!(
+            err,
+            ["libc6 (= 2.43-2ubuntu2.5) is needed, core26 has libc6 2.43-2ubuntu2.4"]
+        );
     }
 
     #[test]

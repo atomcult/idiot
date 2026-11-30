@@ -2,11 +2,11 @@
 
 ## 1. idiot-helper: base list and versions
 
-- [ ] 1.1 `read_base` reads dpkg.yaml (`packages:` then `- name=version`) as well as dpkg.list; unit test with an excerpt of core26's
-- [ ] 1.2 `pkg-merge` writes every distinct (name, version) from release and the pockets; `newest` stays for search and show
-- [ ] 1.3 The universe keeps each name's versions newest first; the pick takes the newest version that satisfies the relation and whose base-only dependency groups the base satisfies, else the newest that satisfies (and the existing error)
-- [ ] 1.4 `--base-name <name>` for the messages (default `base`); tests: vim's `vim-common (=)` pin picks the older vim when the base has that vim-common; emacs-nox's chain picks the libc6-dev matching the base; no fitting version names the base
-- [ ] 1.5 `make check`; commit `feat(helper): resolve against core26's dpkg.yaml, the newest version that fits`
+- [x] 1.1 `read_base` reads dpkg.yaml (`packages:` then `- name=version`) as well as dpkg.list; unit test with an excerpt of core26's
+- [x] 1.2 `pkg-merge` writes every distinct (name, version) from release and the pockets; `newest` stays for search and show
+- [x] 1.3 The universe keeps each name's versions newest first; the pick takes the newest version that satisfies the relation and whose base-only dependency groups the base satisfies, else the newest that satisfies (and the existing error)
+- [x] 1.4 `--base-name <name>` for the messages (default `base`); tests: vim's `vim-common (=)` pin picks the older vim when the base has that vim-common; emacs-nox's chain picks the libc6-dev matching the base; no fitting version names the base
+- [x] 1.5 `make check`; commit `feat(helper): resolve against core26's dpkg.yaml, the newest version that fits`
 
 ## 2. The core26 snap
 
