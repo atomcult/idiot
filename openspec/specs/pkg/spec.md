@@ -28,11 +28,11 @@ SHALL leave the packages installed before it working and unchanged.
 - **WHEN** the user runs `idiot pkg install bat` on Ubuntu Core 24
 - **THEN** idiot lists bat, libgit2-1.7, libssh2-1t64 and libhttp-parser2.9 with their total size, installs them, and `idiot run batcat --version` prints bat's version
 
-#### Scenario: Dependency core24 already has
+#### Scenario: Dependency the base already has
 - **WHEN** the user installs ripgrep
 - **THEN** only ripgrep is downloaded, and libc6 and libgcc-s1 come from core24
 
-#### Scenario: Needs a newer core24 package
+#### Scenario: No version fits the base
 - **WHEN** a package's dependencies need `libc6 (= 2.39-0ubuntu8.12)` and core24 has 2.39-0ubuntu8.9
 - **THEN** the install fails before downloading, naming libc6, the version needed and core24's version, and nothing changes
 
@@ -99,7 +99,7 @@ the prefix SHALL run with that copy of the interpreter.
 - **WHEN** the user installs cloc (a perl script; core24 has no perl) and runs `idiot run cloc --version`
 - **THEN** cloc runs with the perl installed alongside it and finds its modules
 
-#### Scenario: Core 24 libraries only
+#### Scenario: Base libraries only
 - **WHEN** an installed command runs on Ubuntu Core 24
 - **THEN** every library it loads is under the prefix or `/snap/core24/`
 
