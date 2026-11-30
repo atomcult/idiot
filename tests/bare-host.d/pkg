@@ -6,7 +6,10 @@
 # file loads comes from the prefix or core26; list/search/show print data;
 # removing one package keeps what another still needs; a second refresh
 # fetches only InRelease; upgrade has nothing to do; an unknown name
-# suggests the right one; clean pkg leaves the installed commands working.
+# suggests the right one; a multiverse package; a PPA added, verified
+# against Launchpad's fingerprint, its python installed and run, sources in
+# list, removal refused while in use, a wrong fingerprint set aside; clean
+# pkg leaves the installed commands working.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -53,8 +56,8 @@ done | sort -u | grep -v "^${prefix}/root/\|^/snap/core26/\|^$")"
 	fail "pkg: libraries from elsewhere: $(printf '%s' "${leak}" | tr '\n' ' ')"
 
 list="$(idiot pkg list)"
-printf '%s\n' "${list}" | grep -q '^bat	[^	]*	asked$' &&
-	printf '%s\n' "${list}" | grep -q '^libgit2-1.9	[^	]*	dependency$' &&
+printf '%s\n' "${list}" | grep -q '^bat	[^	]*	asked	ubuntu$' &&
+	printf '%s\n' "${list}" | grep -q '^libgit2-1.9	[^	]*	dependency	ubuntu$' &&
 	ok "pkg: list on stdout, asked and dependency" || fail "pkg: list: ${list}"
 idiot pkg search ripgrep 2>/dev/null | grep -q '^ripgrep	' &&
 	ok "pkg: search ripgrep" || fail "pkg: search ripgrep"
@@ -100,6 +103,48 @@ o="$(idiot pkg upgrade 2>&1)"
 	idiot run tmux -V >/dev/null 2>&1 </dev/null &&
 	ok "pkg: upgrade moves a noble prefix to resolute" || fail "pkg: series upgrade: ${o}"
 rm -f "${prefix}/state/series.saved"
+
+# a multiverse package installs like any other
+idiot pkg install unrar >/dev/null 2>&1 && idiot run unrar 2>&1 </dev/null | grep -q UNRAR &&
+	ok "pkg: a multiverse package (unrar)" || fail "pkg: unrar"
+
+# sources: deadsnakes' PPA, its python, Ubuntu's names unchanged
+ppa=ppa:deadsnakes/ppa
+o="$(idiot pkg source add "${ppa}" </dev/null 2>&1)" && fail "pkg: source add without a terminal or --yes" ||
+	{ printf '%s' "${o}" | grep -q -- '--yes' && ok "pkg: source add asks (or --yes)" ||
+		fail "pkg: source add without --yes: ${o}"; }
+o="$(idiot pkg source add "${ppa}" --yes 2>&1)"
+idiot pkg source list | grep -q "^${ppa}	https://ppa.launchpadcontent.net/deadsnakes/ppa/ubuntu	" &&
+	printf '%s' "${o}" | grep -q 'F23C 5A6C F475 9775 95C8 9F51 BA69 3236 6A75 5776' &&
+	ok "pkg: source add ${ppa}, Launchpad's fingerprint" || fail "pkg: source add: ${o}"
+py="$(idiot pkg search python3.1 2>/dev/null | awk -F'	' -v p="${ppa}/" 'index($1, p) == 1 &&
+	$1 ~ /\/python3\.[0-9]+$/ { print substr($1, length(p) + 1); exit }')"
+if [ -n "${py}" ] && idiot pkg install "${ppa}/${py}" >/dev/null 2>&1 &&
+	idiot run "${py}" -c 'import ssl, sqlite3; print(1)' </dev/null 2>/dev/null | grep -qx 1; then
+	ok "pkg: ${py} from ${ppa} runs (ssl, sqlite3)"
+else
+	fail "pkg: installing ${py:-a python} from ${ppa}"
+fi
+idiot pkg list | grep -q "^${py}	[^	]*	asked	${ppa}$" &&
+	idiot pkg list | grep -q '^tmux	[^	]*	asked	ubuntu$' &&
+	ok "pkg: list names each package's source" || fail "pkg: list sources"
+o="$(idiot pkg install --from "${ppa}" ripgrep 2>&1)" && fail "pkg: --from installed what the source hasn't" ||
+	{ printf '%s' "${o}" | grep -q "has no package 'ripgrep'" &&
+		ok "pkg: --from a source without the package" || fail "pkg: --from: ${o}"; }
+o="$(idiot pkg source remove "${ppa}" 2>&1)" && fail "pkg: removed a source in use" ||
+	{ printf '%s' "${o}" | grep -q "${py}" && ok "pkg: source remove refuses while in use" ||
+		fail "pkg: source remove in use: ${o}"; }
+# a recorded fingerprint that doesn't match is set aside
+sf="${prefix}/sources/ppa-deadsnakes-ppa/source"
+cp "${sf}" "${sf}.saved"
+sed -i 's/^fingerprint=.*/fingerprint=F6ECB3762474EDA9D21B7022871920D1991BC93C/' "${sf}"
+o="$(idiot pkg refresh 2>&1)"
+mv "${sf}.saved" "${sf}"
+printf '%s' "${o}" | grep -q "${ppa}: its InRelease isn't signed by its key" &&
+	ok "pkg: a source signed by another key is set aside" || fail "pkg: wrong fingerprint: ${o}"
+idiot pkg remove "${py}" >/dev/null 2>&1 && idiot pkg source remove "${ppa}" >/dev/null 2>&1 &&
+	[ -z "$(idiot pkg source list 2>/dev/null)" ] &&
+	ok "pkg: remove the package, then the source" || fail "pkg: removing the source"
 
 idiot clean pkg --yes >/dev/null 2>&1 && [ ! -e "${cache}" ] &&
 	idiot run rg --version >/dev/null 2>&1 </dev/null &&
