@@ -32,6 +32,19 @@ pe="${PATCHELF:-/usr/bin/patchelf}"
 # idiot pkg may run without it and skip the check (resolute's binaries are
 # almost all PIE, which patchelf moves safely)
 re="$(command -v readelf 2>/dev/null)" || re=''
+# the ELF machine (e_machine) of this architecture's binaries: packages also
+# ship ELF files for other machines (qemu's guest firmware, s390-ccw.img,
+# hppa-firmware64.img), which must be left as they are
+case "${triplet}" in
+x86_64-*) machine=62 ;;
+aarch64-*) machine=183 ;;
+arm-*) machine=40 ;;
+riscv64-*) machine=243 ;;
+*)
+	echo "patchelf-host: unknown triplet ${triplet}" >&2
+	exit 1
+	;;
+esac
 
 find "${root}/${sub}" -type f | while IFS= read -r f; do
 	# copies this loop made itself (find is still streaming)
@@ -40,6 +53,16 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 	esac
 	# not ELF (or not dynamic): nothing to patch
 	old_rpath="$("${pe}" --print-rpath "${f}" 2>/dev/null)" || continue
+	# another machine's (all four arches are little-endian)
+	[ "$(od -An -tu2 -j18 -N2 "${f}" | tr -d ' ')" = "${machine}" ] || continue
+	interp="$("${pe}" --print-interpreter "${f}" 2>/dev/null)" || interp=''
+	# only programs (they have a loader) and shared objects: a static PIE
+	# with a .dynamic section is firmware (OpenSBI's fw_dynamic.elf) or
+	# self-contained, and moving its segments could break it
+	case "${f##*/}" in
+	*.so | *.so.*) ;;
+	*) [ -n "${interp}" ] || continue ;;
+	esac
 
 	# $ORIGIN/.. up to <dir>
 	rel="$(dirname "${f#"${root}"/}")"
@@ -65,16 +88,23 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 	rpath="${rpath}${up}/usr/lib/${triplet}:${up}/lib/${triplet}"
 	rpath="${rpath}:${base}/usr/lib/${triplet}:${base}/lib/${triplet}"
 
-	interp="$("${pe}" --print-interpreter "${f}" 2>/dev/null)" || interp=''
 	case "${interp}" in
 	"${base}"/* | '')
-		"${pe}" --force-rpath --set-rpath "${rpath}" "${f}"
+		"${pe}" --force-rpath --set-rpath "${rpath}" "${f}" ||
+			{
+				echo "patchelf-host: couldn't set the RPATH of ${f}" >&2
+				exit 1
+			}
 		continue
 		;;
 	esac
 
 	cp -p "${f}" "${f}.unpatched"
-	"${pe}" --set-interpreter "${base}${interp}" --force-rpath --set-rpath "${rpath}" "${f}"
+	"${pe}" --set-interpreter "${base}${interp}" --force-rpath --set-rpath "${rpath}" "${f}" ||
+		{
+			echo "patchelf-host: couldn't patch ${f}" >&2
+			exit 1
+		}
 	if [ -n "${re}" ] && "${re}" -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; then
 		# patchelf 0.18 breaks some non-PIE executables (gdb) when it moves
 		# the interpreter: keep only the RPATH change, as a hidden copy,

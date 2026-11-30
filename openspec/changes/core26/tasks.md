@@ -11,7 +11,7 @@
 ## 2. The core26 snap
 
 - [x] 2.1 `base: core26`; comments that say core24
-- [x] 2.2 `snap/local/patchelf-host` and its comments: `/snap/core26/current`
+- [x] 2.2 `snap/local/patchelf-host` and its comments: `/snap/core26/current`; it now patches only this machine's programs and shared objects (qemu 10.2 ships hppa-firmware64.img, a dynamic PA-RISC ELF that made patchelf abort), and names a file it fails on
 - [x] 2.3 Stage-packages: add `qemu-system-riscv`; `ovmf` → `ovmf-generic`; drop `qemu-efi-arm`; ltrace for every arch (drop the `to <arch>` lists and the riscv64 comment)
 - [x] 2.4 A `vm-armhf-firmware` part: noble's `qemu-efi-arm_2024.02-2ubuntu0.10_all.deb` from snapshot.ubuntu.com at the pinned timestamp, SHA256 checked against snapcraft.yaml, only `usr/share/AAVMF/AAVMF32_*` kept, organised into the vm component; `vm-build`'s per-arch firmware check skips armhf, the new part checks its own files
 - [x] 2.5 `packages` part: stage `dpkg` and `ubuntu-keyring`; keep `host/bin/dpkg-deb` (patched) and `usr/share/keyrings/ubuntu-archive-keyring.gpg`, drop the rest of both
