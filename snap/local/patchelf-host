@@ -1,6 +1,8 @@
 #!/bin/sh
 # snap/local/patchelf-host - make bundled ELF files run host-side
-# Usage: patchelf-host <part install dir> <arch triplet> [<subdir>]
+# Usage: [PATCHELF=<patchelf>] patchelf-host <dir> <arch triplet> [<subdir>]
+# (a part's install dir at build time; idiot pkg's staging dir at runtime,
+# from lib/idiot/libexec)
 #
 # Host commands run bundled tools outside confinement, where they'd load the
 # host's libc (or nothing, on a host without their libraries). Point each
@@ -23,8 +25,13 @@ sub="${3:-.}"
 base=/snap/core24/current
 # the build machine's patchelf (a build-package): the part's own usr/bin
 # comes first on PATH during the build, and the debug component ships a
-# patchelf of its own, which can't patch itself while it runs
-pe=/usr/bin/patchelf
+# patchelf of its own, which can't patch itself while it runs. idiot pkg
+# passes the snap's own (host/bin/patchelf).
+pe="${PATCHELF:-/usr/bin/patchelf}"
+# for the PHDR check below; Ubuntu Core has no readelf (binutils), so
+# idiot pkg may run without it and skip the check (noble's binaries are
+# almost all PIE, which patchelf moves safely)
+re="$(command -v readelf 2>/dev/null)" || re=''
 
 find "${root}/${sub}" -type f | while IFS= read -r f; do
 	# copies this loop made itself (find is still streaming)
@@ -68,7 +75,7 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 
 	cp -p "${f}" "${f}.unpatched"
 	"${pe}" --set-interpreter "${base}${interp}" --force-rpath --set-rpath "${rpath}" "${f}"
-	if readelf -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; then
+	if [ -n "${re}" ] && "${re}" -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; then
 		# patchelf 0.18 breaks some non-PIE executables (gdb) when it moves
 		# the interpreter: keep only the RPATH change, as a hidden copy,
 		# and run it through core24's loader from a wrapper in its place

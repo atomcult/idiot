@@ -20,11 +20,11 @@
 
 ## 3. Snap: what pkg needs at runtime
 
-- [ ] 3.1 `snap/local/patchelf-host` takes its patchelf from `PATCHELF` (default `/usr/bin/patchelf`); move component-build's absolute-to-relative symlink loop into `snap/local/relink`, called from component-build; ship both in `lib/idiot/libexec`
-- [ ] 3.2 Stage patchelf in `host/bin`, patched like fzf
-- [ ] 3.3 A `pkg-index` part (after the idiot-helper part): fetch noble's `InRelease` and main/universe `Packages.xz` for the build arch from snapshot.ubuntu.com at `20261130T000000Z`, set once in snapcraft.yaml (`ubuntu` for amd64, `ubuntu-ports` otherwise); `gpgv` them; `idiot-helper pkg-strip` into `lib/idiot/share/pkg/release.idx.xz`; write `lib/idiot/share/pkg/source` (archive URL, snapshot URL, timestamp)
-- [ ] 3.4 `snapcraft pack` and check: the index is there, its size, the components still pass `snap/local/check-components`
-- [ ] 3.5 `make check`; commit `build(snap): ship the noble index, patchelf and patchelf-host for idiot pkg`
+- [x] 3.1 `snap/local/patchelf-host` takes its patchelf from `PATCHELF` (default `/usr/bin/patchelf`); move component-build's absolute-to-relative symlink loop into `snap/local/relink`, called from component-build; ship both in `lib/idiot/libexec`
+- [x] 3.2 Stage patchelf in `host/bin`, patched like fzf
+- [x] 3.3 A `pkg-index` part (after the idiot-helper part): fetch noble's `InRelease` and main/universe `Packages.xz` for the build arch from snapshot.ubuntu.com at `20261130T000000Z`, set once in snapcraft.yaml (every arch is under `/ubuntu` there, ports included); `gpgv` them; `idiot-helper pkg-strip` into `lib/idiot/share/pkg/release.idx.xz`; write `lib/idiot/share/pkg/source` (archive URL, snapshot URL, timestamp)
+- [ ] 3.4 `snapcraft pack` and check: the index is there, its size, the components still pass `snap/local/check-components` — not run here (snaps can't run in this session); the pkg-index build script was run locally with stand-in CRAFT_ variables: 48 s, 5.5 MB
+- [x] 3.5 `make check`; commit `build(snap): ship the noble index, patchelf and patchelf-host for idiot pkg`
 
 ## 4. idiot pkg
 

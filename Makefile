@@ -11,7 +11,7 @@ CACHE_DIR  = $(CACHE_HOME)/idiot
 VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || printf 'unknown')
 
 SHARE_FILES := $(wildcard share/*.sh)
-SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d -type f ! -name '*.model')
+SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d -type f ! -name '*.model')
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
 # client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
@@ -30,7 +30,7 @@ hooks:
 check: fmt-check
 	@$(LOG) "SHELLCHECK" "idiot share/*.sh snap/local/* cmd/**"
 	@rc=0; \
-	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host || rc=1; \
+	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host || rc=1; \
 	find tests/bare-host.d -type f ! -name '*.model' | xargs shellcheck -x || rc=1; \
 	find cmd -type f | xargs shellcheck -x || rc=1; \
 	exit $$rc
@@ -66,6 +66,9 @@ install-sh:
 	@rm -rf '$(LIBDIR)/cmd' '$(LIBDIR)/share'
 	@cp -rp cmd share '$(LIBDIR)/'
 	@printf '%s\n' '$(VERSION)' > '$(LIBDIR)/share/version'
+	@$(LOG) "INSTALL" "$(LIBDIR)/libexec/patchelf-host relink"
+	@install -d '$(LIBDIR)/libexec'
+	@install -m755 snap/local/patchelf-host snap/local/relink '$(LIBDIR)/libexec/'
 	@$(LOG) "INSTALL" "$(LIBDIR)/idiot"
 	@install -m755 idiot '$(LIBDIR)/idiot'
 	@$(LOG) "WRITE" "$(BINDIR)/idiot"

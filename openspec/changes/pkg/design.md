@@ -96,7 +96,7 @@ patchelf-host. vim needed `VIMRUNTIME`.
   `InRelease` file and the main and universe `Packages.xz` for the build's
   architecture.
 - It fetches them from snapshot.ubuntu.com at a timestamp fixed in
-  snapcraft.yaml (`20261130T000000Z`, see below; `ubuntu` for amd64, `ubuntu-ports` otherwise), so a
+  snapcraft.yaml (`20261130T000000Z`, see below; snapshot serves every arch, ports included, under `/ubuntu`), so a
   rebuild is reproducible.
 - It verifies them with gpgv against the build machine's keyring.
 - It strips them with `idiot-helper pkg-strip`. The stripped index keeps

@@ -182,15 +182,64 @@ parts:
       - binutils # readelf, for patchelf-host's check
     # fzf runs confined as packaged (core24 is / there). Host commands get a
     # patched copy in host/bin: a patched binary looks in /snap/core24/<rev>,
-    # which AppArmor won't let a confined process read.
+    # which AppArmor won't let a confined process read. patchelf is there
+    # for idiot pkg (core24 has none); only its host copy is kept.
     override-build: |
       craftctl default
       mkdir -p "${CRAFT_PART_INSTALL}/host/bin"
       cp -p "${CRAFT_PART_INSTALL}/usr/bin/fzf" "${CRAFT_PART_INSTALL}/host/bin/"
+      mv "${CRAFT_PART_INSTALL}/usr/bin/patchelf" "${CRAFT_PART_INSTALL}/host/bin/"
+      rm -rf "${CRAFT_PART_INSTALL}/usr/share/doc/patchelf" \
+          "${CRAFT_PART_INSTALL}/usr/share/man/man1/patchelf.1.gz"
       "${CRAFT_PROJECT_DIR}/snap/local/patchelf-host" \
           "${CRAFT_PART_INSTALL}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" host
     stage-packages:
       - fzf
+      - patchelf
+  # idiot pkg's index of noble's release pocket for the build's arch,
+  # stripped to what the resolver reads. snapshot.ubuntu.com serves every
+  # arch under /ubuntu (ports too) at a fixed time, so a rebuild gets the
+  # same index; the release pocket never changes after release anyway.
+  # idiot-helper is run from the stage, before it is patched for the host.
+  pkg-index:
+    plugin: nil
+    after:
+      - idiot-helper
+    build-packages:
+      - curl
+      - gpgv
+      - ubuntu-keyring
+      - xz-utils
+    build-environment:
+      - PKG_SNAPSHOT: "20261130T000000Z"
+    override-build: |
+      set -eu
+      snapshot="https://snapshot.ubuntu.com/ubuntu/${PKG_SNAPSHOT}"
+      arch="${CRAFT_ARCH_BUILD_FOR}"
+      case "${arch}" in
+      amd64) archive=http://archive.ubuntu.com/ubuntu ;;
+      *) archive=http://ports.ubuntu.com/ubuntu-ports ;;
+      esac
+      work="${CRAFT_PART_BUILD}/pkg-index"
+      dest="${CRAFT_PART_INSTALL}/lib/idiot/share/pkg"
+      rm -rf "${work:?}"
+      mkdir -p "${work}" "${dest}"
+      curl -fsSL --retry 3 -o "${work}/InRelease" "${snapshot}/dists/noble/InRelease"
+      gpgv --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg \
+          --output "${work}/Release" "${work}/InRelease"
+      set --
+      for comp in main universe; do
+        path="${comp}/binary-${arch}/Packages.xz"
+        curl -fsSL --retry 3 -o "${work}/${comp}.xz" "${snapshot}/dists/noble/${path}"
+        want="$(awk -v p="${path}" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == p { print $1 }' "${work}/Release")"
+        [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/${comp}.xz" | sha256sum -c --quiet
+        set -- "$@" "${comp}=${work}/${comp}.xz"
+      done
+      "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-strip "$@" |
+          xz -9 >"${dest}/release.idx.xz"
+      printf '%s\n' "suite=noble" "arch=${arch}" "archive=${archive}" \
+          "snapshot=https://snapshot.ubuntu.com/ubuntu" "timestamp=${PKG_SNAPSHOT}" \
+          >"${dest}/source"
   # One part per component, each finished by snap/local/component-build:
   # patched to run host-side (snapcraft's enable-patchelf skips files
   # organised into a component), pruned, and indexed (idiot-index/<name>).

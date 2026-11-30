@@ -42,14 +42,7 @@ for f in adduser addgroup deluser delgroup; do
 	rm -f "${root}/usr/sbin/${f}"
 done
 
-find "${root}" -type l | while IFS= read -r link; do
-	target="$(readlink "${link}")"
-	case "${target}" in
-	/*) [ -e "${root}${target}" ] || continue ;;
-	*) continue ;;
-	esac
-	ln -sfn "$(realpath -m --relative-to="$(dirname "${link}")" "${root}${target}")" "${link}"
-done
+"${here}/relink" "${root}"
 
 # libraries whose soname update-alternatives would link from a subdir
 # (libblas.so.3 -> blas/libblas.so.3), for nmap; postinsts never run here
