@@ -1,0 +1,90 @@
+#!/bin/bash
+# tests/bare-host.d/pkg - idiot pkg against the Ubuntu archive, as a user
+#
+# Needs network. Installs ripgrep, bat, tmux and vim and runs each; vim via
+# its alternatives link finds its runtime; every library an installed ELF
+# file loads comes from the prefix or core24; list/search/show print data;
+# removing one package keeps what another still needs; a second refresh
+# fetches only InRelease; upgrade has nothing to do; an unknown name
+# suggests the right one; clean pkg leaves the installed commands working.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+[ "$(id -u)" -ne 0 ] || {
+	fail "pkg: must not run as root"
+	exit 1
+}
+prefix="${HOME}/snap/idiot/common/pkg"
+cache="${HOME}/snap/idiot/common/cache/pkg"
+
+out="$(idiot pkg install ripgrep bat tmux vim 2>&1)" &&
+	ok "pkg: install ripgrep bat tmux vim" || fail "pkg: install: ${out}"
+printf '%s' "${out}" | grep -q 'to download:' &&
+	ok "pkg: install lists what it fetches" || fail "pkg: no plan shown: ${out}"
+printf '%s' "${out}" | grep -q '^  libc6 ' &&
+	fail "pkg: libc6 downloaded although core24 has it" || ok "pkg: core24's libc6 not downloaded"
+
+for t in "rg --version" "batcat --version" "tmux -V" "vim --version"; do
+	# shellcheck disable=SC2086 # the command and its argument
+	o="$(idiot run ${t} 2>&1 </dev/null)"
+	rc=$?
+	if [ "${rc}" -eq 0 ] && ! broken "${rc}" "${o}"; then
+		ok "pkg: idiot run ${t}"
+	else
+		fail "pkg: idiot run ${t}: rc ${rc}: $(printf '%s' "${o}" | head -2)"
+	fi
+done
+
+o="$(idiot run vim -es -c 'redir! >/dev/stdout' -c 'syntax on' \
+	-c 'echo exists("g:syntax_on")' -c 'redir END' -c 'q' 2>&1 </dev/null)"
+printf '%s' "${o}" | grep -q 1 &&
+	ok "pkg: vim (alternatives link) finds its runtime" || fail "pkg: vim syntax: ${o}"
+
+o="$(echo 'command -v rg' | SHELL=/bin/sh idiot run --shell)"
+[ "${o}" = "${prefix}/bin/rg" ] &&
+	ok "pkg: run --shell puts the pkg commands on PATH" || fail "pkg: run --shell: ${o}"
+
+leak="$(find "${prefix}/root" -type f -perm -u+x | while read -r f; do
+	head -c 4 "${f}" | grep -q 'ELF' || continue
+	LD_TRACE_LOADED_OBJECTS=1 "${f}" 2>/dev/null </dev/null | awk '/=>/ { print $3 }'
+done | sort -u | grep -v "^${prefix}/root/\|^/snap/core24/\|^$")"
+[ -z "${leak}" ] && ok "pkg: libraries only from the prefix and core24" ||
+	fail "pkg: libraries from elsewhere: $(printf '%s' "${leak}" | tr '\n' ' ')"
+
+list="$(idiot pkg list)"
+printf '%s\n' "${list}" | grep -q '^bat	[^	]*	asked$' &&
+	printf '%s\n' "${list}" | grep -q '^libgit2-1.7	[^	]*	dependency$' &&
+	ok "pkg: list on stdout, asked and dependency" || fail "pkg: list: ${list}"
+idiot pkg search ripgrep 2>/dev/null | grep -q '^ripgrep	' &&
+	ok "pkg: search ripgrep" || fail "pkg: search ripgrep"
+o="$(idiot pkg show tmux 2>/dev/null)"
+printf '%s' "${o}" | grep -q '^Installed: ' && printf '%s' "${o}" | grep -q '^Would fetch: nothing' &&
+	ok "pkg: show an installed package" || fail "pkg: show tmux: ${o}"
+
+# bat and vim share nothing but core24; libgit2 is bat's alone
+idiot pkg remove bat >/dev/null 2>&1 &&
+	! idiot pkg list | grep -q '^libgit2-1.7	' &&
+	idiot run vim --version >/dev/null 2>&1 </dev/null &&
+	[ ! -e "${prefix}/bin/batcat" ] &&
+	ok "pkg: remove bat takes libgit2, vim still runs" || fail "pkg: remove bat"
+o="$(idiot pkg remove bat 2>&1)" && fail "pkg: removing a removed package succeeded" ||
+	{ printf '%s' "${o}" | grep -q 'bat is not installed' &&
+		ok "pkg: remove what isn't installed fails" || fail "pkg: remove again: ${o}"; }
+
+before="$(stat -c %Y "${cache}/lists/noble-updates/main.xz" 2>/dev/null)"
+o="$(idiot pkg refresh 2>&1)"
+after="$(stat -c %Y "${cache}/lists/noble-updates/main.xz" 2>/dev/null)"
+[ -n "${before}" ] && [ "${before}" = "${after}" ] && printf '%s' "${o}" | grep -q unchanged &&
+	ok "pkg: second refresh fetches only InRelease" || fail "pkg: refresh: ${o}"
+o="$(idiot pkg upgrade 2>&1)"
+printf '%s' "${o}" | grep -q 'Everything is up to date' &&
+	ok "pkg: upgrade with nothing to do" || fail "pkg: upgrade: ${o}"
+
+o="$(idiot pkg install ripgrp 2>&1)" && fail "pkg: unknown name installed" ||
+	{ printf '%s' "${o}" | grep -q 'did you mean: ripgrep' &&
+		ok "pkg: unknown name suggests ripgrep" || fail "pkg: unknown name: ${o}"; }
+
+idiot clean pkg --yes >/dev/null 2>&1 && [ ! -e "${cache}" ] &&
+	idiot run rg --version >/dev/null 2>&1 </dev/null &&
+	ok "pkg: clean pkg drops the cache, rg still runs" || fail "pkg: clean pkg"

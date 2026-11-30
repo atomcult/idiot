@@ -52,9 +52,9 @@
 
 ## 7. Docs and tests
 
-- [ ] 7.1 README: an `idiot pkg` section (install, search, upgrade; Ubuntu's names; the launcher dir for users who want it on PATH, appended at the end)
-- [ ] 7.2 CLAUDE.md layout (`cmd/pkg`, `share/pkg.sh`, `share/pkg-env`, `tools/idiot-fetch`, `snap/local/relink`); `skills/using-idiot/SKILL.md`: `idiot pkg` on Core
-- [ ] 7.3 `tests/bare-host.d/pkg`: install ripgrep, bat, tmux and vim and run each; `vim` via its alternatives link finds its runtime; ldd-style check that libraries come from the prefix or `/snap/core24`; `list`, `search`, `show` on stdout; removing one package keeps a shared dependency; a second `refresh` fetches only `InRelease`; `upgrade` says everything is current; an unknown name suggests the right one; `clean pkg --yes` removes the cache and the installed commands still run
-- [ ] 7.4 `make check`; commit `docs: idiot pkg` and `test(bare-host): idiot pkg`
-- [ ] 7.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack`
+- [x] 7.1 README: an `idiot pkg` section (install, search, upgrade; Ubuntu's names; the launcher dir for users who want it on PATH, appended at the end)
+- [x] 7.2 CLAUDE.md layout (`cmd/pkg`, `share/pkg.sh`, `share/pkg-env`, `tools/idiot-fetch`, `snap/local/relink`); `skills/using-idiot/SKILL.md`: `idiot pkg` on Core
+- [x] 7.3 `tests/bare-host.d/pkg`: install ripgrep, bat, tmux and vim and run each; `vim` via its alternatives link finds its runtime; ldd-style check that libraries come from the prefix or `/snap/core24`; `list`, `search`, `show` on stdout; removing one package keeps a shared dependency; a second `refresh` fetches only `InRelease`; `upgrade` says everything is current; an unknown name suggests the right one; `clean pkg --yes` removes the cache and the installed commands still run
+- [x] 7.4 `make check`; commit `docs: idiot pkg` and `test(bare-host): idiot pkg`
+- [ ] 7.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack` — not run here (snaps can't run in this session); tests/bare-host.d/pkg passed 19/19 locally against a stand-in snap built from the tree (make install-sh, the helpers, the pkg-index script's output, patchelf)
 - [ ] 7.6 On an Ubuntu Core 24 VM (`idiot vm boot --detach`): `idiot pkg install ripgrep nnn tmux vim` and run them; time `refresh` and an install on the device
