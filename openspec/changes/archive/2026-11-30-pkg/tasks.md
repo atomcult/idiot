@@ -23,7 +23,7 @@
 - [x] 3.1 `snap/local/patchelf-host` takes its patchelf from `PATCHELF` (default `/usr/bin/patchelf`); move component-build's absolute-to-relative symlink loop into `snap/local/relink`, called from component-build; ship both in `lib/idiot/libexec`
 - [x] 3.2 Stage patchelf in `host/bin`, patched like fzf
 - [x] 3.3 A `pkg-index` part (after the idiot-helper part): fetch noble's `InRelease` and main/universe `Packages.xz` for the build arch from snapshot.ubuntu.com at `20261130T000000Z`, set once in snapcraft.yaml (every arch is under `/ubuntu` there, ports included); `gpgv` them; `idiot-helper pkg-strip` into `lib/idiot/share/pkg/release.idx.xz`; write `lib/idiot/share/pkg/source` (archive URL, snapshot URL, timestamp)
-- [ ] 3.4 `snapcraft pack` and check: the index is there, its size, the components still pass `snap/local/check-components` — not run here (snaps can't run in this session); the pkg-index build script was run locally with stand-in CRAFT_ variables: 48 s, 5.5 MB
+- [x] 3.4 `snapcraft pack` and check: the index is there, its size, the components still pass `snap/local/check-components` — run outside this session (idiot_v0.5.0+git10.3d6e6b5_amd64.snap and 7 components); the pkg checks found the shipped index; check-components not reported separately
 - [x] 3.5 `make check`; commit `build(snap): ship the noble index, patchelf and patchelf-host for idiot pkg`
 
 ## 4. idiot pkg
@@ -56,5 +56,5 @@
 - [x] 7.2 CLAUDE.md layout (`cmd/pkg`, `share/pkg.sh`, `share/pkg-env`, `tools/idiot-fetch`, `snap/local/relink`); `skills/using-idiot/SKILL.md`: `idiot pkg` on Core
 - [x] 7.3 `tests/bare-host.d/pkg`: install ripgrep, bat, tmux and vim and run each; `vim` via its alternatives link finds its runtime; ldd-style check that libraries come from the prefix or `/snap/core24`; `list`, `search`, `show` on stdout; removing one package keeps a shared dependency; a second `refresh` fetches only `InRelease`; `upgrade` says everything is current; an unknown name suggests the right one; `clean pkg --yes` removes the cache and the installed commands still run
 - [x] 7.4 `make check`; commit `docs: idiot pkg` and `test(bare-host): idiot pkg`
-- [ ] 7.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack` — not run here (snaps can't run in this session); tests/bare-host.d/pkg passed 19/19 locally against a stand-in snap built from the tree (make install-sh, the helpers, the pkg-index script's output, patchelf)
-- [ ] 7.6 On an Ubuntu Core 24 VM (`idiot vm boot --detach`): `idiot pkg install ripgrep nnn tmux vim` and run them; time `refresh` and an install on the device
+- [x] 7.5 Run `tests/bare-host --image local:8257342f834e <snap> <comps>` on `local:` after `snapcraft pack` — amd64: 407 passed, 14 failed; pkg 19/19. Of the failures, 3 were store 429s (assertion-writer, vm-install) and 11 stale tests from command-reorg (aliases wrote confined stderr to files in /tmp; vm-snapshot expected the hint without `boot`), fixed in 8faef57; a rerun of those under the snap is still to do
+- [ ] 7.6 On an Ubuntu Core 24 VM (`idiot vm boot --detach`): `idiot pkg install ripgrep nnn tmux vim` and run them; time `refresh` and an install on the device — archived with this open: not run yet

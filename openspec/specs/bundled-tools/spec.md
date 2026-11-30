@@ -53,18 +53,23 @@ installed, including on Ubuntu Core.
 
 ### Requirement: Finding a tool
 When a host command needs a tool, idiot SHALL use the host's copy if it is
-on `PATH`, and otherwise the copy in any installed component.
-If neither exists it SHALL fail naming the component that provides the tool
+on `PATH`, otherwise the command installed with `idiot pkg`, and otherwise
+the copy in any installed component.
+If none exists it SHALL fail naming the component that provides the tool
 (`install it with: snap install idiot+<component>`), or, for a tool no
 component provides, saying it is not bundled. Tool names that are not shell
 identifiers (`qemu-system-x86_64`, `qemu-img`) SHALL be found like any
 other. The user's `PATH` and `LD_LIBRARY_PATH` SHALL NOT change; whatever a
-bundled tool needs is set for its own process only. A source install SHALL
-use only the host's tools.
+bundled or `idiot pkg` tool needs is set for its own process only. A source
+install SHALL use only the host's tools.
 
 #### Scenario: Host copy preferred
 - **WHEN** the host has qemu installed and `idiot+vm` is installed
 - **THEN** `idiot vm` runs the host's qemu
+
+#### Scenario: Installed package before component
+- **WHEN** the host has no jq, `idiot+debug` is installed, and the user has run `idiot pkg install jq`
+- **THEN** `idiot run jq --version` runs the jq installed with `idiot pkg`
 
 #### Scenario: Missing tool names its component
 - **WHEN** no component providing `smartctl` is installed, the host has no smartctl, and the user runs `idiot run smartctl -a /dev/sda`
@@ -80,11 +85,13 @@ use only the host's tools.
 
 ### Requirement: Running bundled tools
 `idiot run <tool> [args...]` SHALL run the bundled copy of a tool (the
-snap's or an installed component's), or the host's when none is bundled,
-with the given arguments, passing its stdin, stdout, stderr and exit status
-through unchanged; a missing tool fails as in "Finding a tool". `idiot run --sudo <tool> [args...]` SHALL run the same
-tool as root through `sudo`. `idiot run --shell` SHALL open a shell whose
-`PATH` starts with the bundled tool directories of every installed
+snap's, one installed with `idiot pkg`, or an installed component's, in
+that order), or the host's when none is bundled, with the given arguments,
+passing its stdin, stdout, stderr and exit status through unchanged; a
+missing tool fails as in "Finding a tool". `idiot run --sudo <tool>
+[args...]` SHALL run the same tool as root through `sudo`. `idiot run
+--shell` SHALL open a shell whose `PATH` starts with the commands installed
+with `idiot pkg` and then the bundled tool directories of every installed
 component. `idiot run --list` SHALL print to stdout every component, whether
 it is installed, and the tools it provides, and SHALL work without any
 component installed.
@@ -100,6 +107,10 @@ component installed.
 #### Scenario: Shell with every component
 - **WHEN** `idiot+vm` and `idiot+debug` are installed and the user runs `idiot run --shell`
 - **THEN** `qemu-img` and `strace` both resolve to the bundled copies in that shell, and the parent shell's `PATH` is unchanged after it exits
+
+#### Scenario: Shell with installed packages
+- **WHEN** the user has run `idiot pkg install ripgrep` and runs `idiot run --shell`
+- **THEN** `rg` resolves to the installed copy in that shell, and the parent shell's `PATH` is unchanged after it exits
 
 #### Scenario: Listing components
 - **WHEN** only `idiot+core` is installed and the user runs `idiot run --list`

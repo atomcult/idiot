@@ -91,11 +91,11 @@ describes it:
 - **Assertions & inspection**: `assertion`, `model`, `inspect`;
 - **VM & device**: `vm`;
 - **Get sources**: `kernel`, `example`;
-- **Setup & tools**: `init`, `prompt`, `run`, `clean`, `doctor`, `version`.
+- **Setup & tools**: `init`, `prompt`, `run`, `pkg`, `clean`, `doctor`, `version`.
 
 #### Scenario: Every command listed
 - **WHEN** the user runs `idiot help`
-- **THEN** every command under `cmd/` (and `version`) appears under exactly one heading, `model` among them
+- **THEN** every command under `cmd/` (and `version`) appears under exactly one heading, `model` and `pkg` among them
 
 ### Requirement: Assertion and model groups
 Every command that fetches, shows, writes, checks or signs an assertion
