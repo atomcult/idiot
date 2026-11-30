@@ -19,8 +19,8 @@ launcher at `PREFIX/bin/idiot`; `make uninstall` SHALL remove both, and
 - **THEN** `~/.local/bin/idiot` runs idiot and `idiot version` shows the installed version
 
 ### Requirement: Snap install
-The snap SHALL be built for amd64, arm64, armhf and riscv64, with every
-component available on each. It SHALL be strictly confined and SHALL declare
+The snap SHALL be built on the core26 base (Ubuntu 26.04 LTS) for amd64,
+arm64, armhf and riscv64, with every component available on each. It SHALL be strictly confined and SHALL declare
 no plugs or slots. It
 SHALL keep idiot's state in the snap's per-user common directory
 (`~/snap/<instance>/common`), shared by all revisions and by host commands.
@@ -56,6 +56,10 @@ one a command needs, the command SHALL fail naming that component.
 #### Scenario: On an arm64 device
 - **WHEN** the user runs `snap install idiot idiot+core` on an arm64 Ubuntu Core device
 - **THEN** both install and `idiot run sgdisk --version` runs the arm64 build
+
+#### Scenario: On an Ubuntu Core 24 device
+- **WHEN** the user runs `snap install idiot` on an Ubuntu Core 24 device
+- **THEN** snapd installs core26 alongside the device's base and idiot runs on it
 
 ### Requirement: Data directory
 idiot's data directory SHALL be `${XDG_DATA_HOME:-~/.local/share}/idiot` for

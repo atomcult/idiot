@@ -23,7 +23,7 @@ listed:
   commands from tpm2-tools;
 - `network`: `tcpdump`, `nmap`, `iw`, `dig`, `host`, `nslookup`,
   `traceroute`, `mtr`, `iperf3`, `socat`, `curl`, `nft`, `conntrack`,
-  `arping`, `tracepath`, `whois`;
+  `arping`, `tracepath`, `whois`, `ethtool`;
 - `hardware`: `lspci`, `lsusb`, `i2cdetect`, `i2cget`, `i2cset`,
   `i2cdump`, `dmidecode`, `lshw`, `smartctl`, `nvme`, `gpiodetect`,
   `gpioinfo`, `gpioget`, `gpioset`, `candump`, `cansend`, `picocom`, `mmc`,
@@ -35,8 +35,7 @@ listed:
   `nm`, `strings`, `eu-readelf`, `eu-stack`, `jq`, `pstree`, `fuser`,
   `iostat`, `mpstat`, `pidstat`, `htop`, `hexdump`, `patchelf`.
 Each component SHALL provide its listed tools on every architecture the
-snap is built for, except `ltrace`, which Ubuntu does not build for
-riscv64. Every bundled tool SHALL run on the host with no host packages
+snap is built for. Every bundled tool SHALL run on the host with no host packages
 installed, including on Ubuntu Core.
 
 #### Scenario: Component on a bare host
@@ -48,8 +47,12 @@ installed, including on Ubuntu Core.
 - **THEN** it runs, and `idiot run tcpdump` fails naming `idiot+network`
 
 #### Scenario: ltrace on riscv64
-- **WHEN** `idiot+debug` is installed on a riscv64 host without ltrace and the user runs `idiot run ltrace`
-- **THEN** it fails saying ltrace is not on PATH and not bundled with idiot, and every other debug tool runs
+- **WHEN** `idiot+debug` is installed on a riscv64 host without ltrace and the user runs `idiot run ltrace -V`
+- **THEN** the bundled ltrace prints its version
+
+#### Scenario: armhf firmware
+- **WHEN** `idiot+vm` is installed on a host without qemu or firmware and the user runs `idiot vm --arch armhf image.img`
+- **THEN** it boots with the component's armhf UEFI firmware, as before core26
 
 ### Requirement: Finding a tool
 When a host command needs a tool, idiot SHALL use the host's copy if it is
