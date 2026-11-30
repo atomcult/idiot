@@ -14,16 +14,20 @@ work="$(mktemp -d)"
 trap 'rm -rf "${work}"' EXIT
 cp "$(dirname "$0")/brand.model" "${work}/brand.model"
 
+# Output is captured through pipes, never redirected to files in /tmp: a
+# confined process can't write to a file descriptor for a path outside
+# what its AppArmor profile allows, so that stderr would just be lost.
+
 # old|new: the old name's help is the new one's, after the note
 while IFS='|' read -r old new; do
 	# shellcheck disable=SC2086 # the words split on purpose
-	idiot ${old} --help >"${work}/old.out" 2>"${work}/old.err"
+	old_err="$(idiot ${old} --help 2>&1 >/dev/null)"
 	# shellcheck disable=SC2086
-	idiot ${new} --help >/dev/null 2>"${work}/new.err"
-	grep -q "note: 'idiot ${old}' is now 'idiot ${new}'" "${work}/old.err" &&
-		[ "$(grep -v '^note:' "${work}/old.err")" = "$(cat "${work}/new.err")" ] &&
+	new_err="$(idiot ${new} --help 2>&1 >/dev/null)"
+	printf '%s\n' "${old_err}" | grep -q "note: 'idiot ${old}' is now 'idiot ${new}'" &&
+		[ "$(printf '%s\n' "${old_err}" | grep -v '^note:')" = "${new_err}" ] &&
 		ok "aliases: ${old} → ${new}: note, then the same help" ||
-		fail "aliases: ${old}: $(head -n 2 "${work}/old.err" | tr '\n' ' ')"
+		fail "aliases: ${old}: $(printf '%s\n' "${old_err}" | head -n 2 | tr '\n' ' ')"
 done <<'EOF'
 store assertion|assertion fetch
 inspect assertion|assertion show
@@ -37,9 +41,10 @@ vm console-log|vm logs --console
 EOF
 
 # the same stdout, the note only on stderr
-a="$(idiot inspect assertion --no-verify "${work}/brand.model" 2>"${work}/err")"
+a="$(idiot inspect assertion --no-verify "${work}/brand.model" 2>/dev/null)"
+err="$(idiot inspect assertion --no-verify "${work}/brand.model" 2>&1 >/dev/null)"
 b="$(idiot assertion show --no-verify "${work}/brand.model" 2>/dev/null)"
-[ -n "${a}" ] && [ "${a}" = "${b}" ] && grep -q '^note:' "${work}/err" &&
+[ -n "${a}" ] && [ "${a}" = "${b}" ] && printf '%s\n' "${err}" | grep -q '^note:' &&
 	ok "aliases: inspect assertion's stdout is assertion show's" ||
 	fail "aliases: inspect assertion stdout differs: $(printf '%s' "${a}" | head -n 2 | tr '\n' ' ')"
 a="$(idiot assertion repos list 2>&1 | grep -v '^note:')"

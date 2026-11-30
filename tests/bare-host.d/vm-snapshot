@@ -114,7 +114,7 @@ mkvm raw 1
 expect "--in-place VM" "snapshots need a disk overlay" idiot vm snapshot create --name raw clean
 mkvm fresh
 rm -f "${IDIOT_VM_DIR}/fresh/disk.qcow2"
-expect "no overlay" "idiot vm --name fresh" idiot vm snapshot create --name fresh clean
+expect "no overlay" "idiot vm boot --name fresh" idiot vm snapshot create --name fresh clean
 expect "several VMs" "--name" idiot vm snapshot create clean
 expect "unknown VM" "idiot vm list" idiot vm snapshot list --name nope
 [ ! -e "${IDIOT_VM_DIR}/raw/snapshots" ] && [ ! -e "${IDIOT_VM_DIR}/fresh/snapshots" ] &&
