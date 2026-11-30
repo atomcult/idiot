@@ -24,7 +24,8 @@ IDIOT_PKG_CACHE="${IDIOT_PKG_CACHE:-${IDIOT_CACHE_DIR}/pkg}"
 PKG_SHARE="${IDIOT_ROOT}/share/pkg"
 PKG_BASE="${IDIOT_BASE_DIR}"
 PKG_POCKETS='updates security'
-PKG_COMPONENTS='main universe'
+# Ubuntu's components (a source's come from its own source file)
+PKG_COMPONENTS='main restricted universe multiverse'
 
 # Die unless idiot pkg can work here: the snap, with its index.
 pkg_require_snap() {

@@ -15,8 +15,8 @@
 
 ## 2. restricted and multiverse
 
-- [ ] 2.1 `PKG_COMPONENTS` and the `pkg-index` part: main restricted universe multiverse
-- [ ] 2.2 `make check`; commit `feat(pkg): restricted and multiverse`
+- [x] 2.1 `PKG_COMPONENTS` and the `pkg-index` part: main restricted universe multiverse
+- [x] 2.2 `make check`; commit `feat(pkg): restricted and multiverse`
 
 ## 3. idiot pkg source
 

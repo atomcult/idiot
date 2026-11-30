@@ -1,7 +1,8 @@
 #!/usr/bin/env sh
 # cmd/pkg/search - search the package index
 # idiot: host
-# Outputs: name, version and short description, tab-separated, on stdout
+# Outputs: name (<source>/<name> for a source's), version, component and
+# short description, tab-separated, on stdout
 
 . "$(dirname "${0}")/../../share/common.sh"
 include pkg.sh

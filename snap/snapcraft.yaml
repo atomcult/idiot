@@ -244,7 +244,7 @@ parts:
       gpgv --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg \
           --output "${work}/Release" "${work}/InRelease"
       set --
-      for comp in main universe; do
+      for comp in main restricted universe multiverse; do
         path="${comp}/binary-${arch}/Packages.xz"
         curl -fsSL --retry 3 -o "${work}/${comp}.xz" "${snapshot}/dists/${PKG_SUITE}/${path}"
         want="$(awk -v p="${path}" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == p { print $1 }' "${work}/Release")"
