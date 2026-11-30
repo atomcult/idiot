@@ -93,6 +93,8 @@ components, and a host's own copy of a tool always wins:
   package (rg, tmux, an editor) from `idiot pkg install <pkg>`, run with
   `idiot run <command>`. After a refresh from a core24 build, run
   `idiot pkg upgrade` once: it reinstalls packages installed for 24.04.
+  A PPA or vendor repo is `idiot pkg source add …` (ask the user first: it
+  trusts a new signing key), then `idiot pkg install <source>/<pkg>`.
   Ubuntu's names stay (`batcat`, `fdfind`); no maintainer scripts run, so
   no services. Ask the user before installing: it downloads from the
   Ubuntu archive.

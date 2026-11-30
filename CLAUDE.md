@@ -120,6 +120,8 @@ share/           # sourced helper modules (never executed directly)
                  #   pkg_resolve, pkg_apply (fetch, stage, patch, move),
                  #   pkg_launchers (env, alternatives, interpreters)
   pkg-env        # <package> <VAR> <value>: variables pkg launchers set
+                 #   (sources live in IDIOT_PKG_DIR/sources/<id>/: source
+                 #   file, keyring.gpg; cmd/pkg/source/ manages them)
   pkg/           # (snap build) release.idx.xz, source: the base's
                  #   series' index (resolute, for core26)
   profiles.sh    # IDIOT_PROFILES_DIR, read_profile (PF_* vars, never
@@ -142,7 +144,8 @@ tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   python3 on the host): snapd-state (inspect image/diff),
                  #   assertion (assertion show), uefi-vars (vm vars),
                  #   qmp, port-free, swtpm-shutdown (vm's sockets),
-                 #   pkg-* (idiot pkg's index, versions, resolver);
+                 #   pkg-* (idiot pkg's index, versions, resolver, sources'
+                 #   keys: pkg-dearmor, pkg-ppa);
                  #   installed to lib/idiot/libexec/. Never handles
                  #   credentials, no network code. src/py.rs reproduces the
                  #   Python behaviour the ported output depends on.

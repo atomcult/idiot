@@ -111,6 +111,28 @@ every `idiot pkg` command says they're from 24.04 (noble) until you run
 idiot never adds the launchers to your `PATH`; to use them directly, add
 `~/snap/idiot/common/pkg/bin` to the end of it yourself.
 
+All four of Ubuntu's components are there: main, restricted, universe and
+multiverse.
+
+#### PPAs and other repositories
+
+```sh
+idiot pkg source add ppa:deadsnakes/ppa                # shows its key's fingerprint, asks
+idiot pkg install ppa:deadsnakes/ppa/python3.13        # or: --from ppa:deadsnakes/ppa python3.13
+idiot pkg source add vendor https://apt.example.com stable main --key vendor.asc
+idiot pkg source list
+idiot pkg source remove ppa:deadsnakes/ppa             # once nothing from it is installed
+```
+
+A PPA's key comes from keyserver.ubuntu.com and must be the one Launchpad
+names; any other repository needs `--key`. Either way the fingerprint of
+the key that signs the repository is shown once, recorded, and required on
+every refresh, and a source is only ever checked with its own key. A source
+provides only the packages you name from it: their dependencies come from
+Ubuntu when it has them, a plain `idiot pkg install tmux` is always
+Ubuntu's, and `upgrade` keeps each package on the source it came from.
+Private PPAs and repositories that need credentials aren't supported.
+
 Upgrading: tpm2-tools moved from `core` to `tpm`; if you used them, run
 `snap install idiot+tpm`.
 

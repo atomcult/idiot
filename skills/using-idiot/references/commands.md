@@ -119,7 +119,8 @@ store, as the credential sees it.
 | `idiot doctor [--quiet]` | Read-only, offline health check; exit 1 on `✗` |
 | `idiot pkg install <pkg>...` | Ubuntu 26.04 (resolute) packages into `~/snap/idiot/common/pkg`, minus what core26 has; prints what it fetches; run them with `idiot run` |
 | `idiot pkg remove <pkg>...` / `upgrade` / `refresh` | Remove (and unneeded deps) / everything to the newest / fetch the update indexes |
-| `idiot pkg list` / `search <term>` / `show <pkg>` | Installed (TSV: name, version, asked\|dependency) / name and description search / details and what an install would fetch |
+| `idiot pkg source add ppa:<o>/<n>` / `add <name> <url> <suite> <comp>... --key <f>` / `list` / `remove <name>` | PPAs and apt repos for idiot pkg: the key's fingerprint is shown and asked about (`--yes`); confirm with the user first, it trusts a new key. Install from one with `idiot pkg install <source>/<pkg>` |
+| `idiot pkg list` / `search <term>` / `show <pkg>` | Installed (TSV: name, version, asked\|dependency, source) / name and description search / details and what an install would fetch |
 | `idiot clean [containers \| snaps \| pkg] [-n] [--yes]` | Remove snapcraft build containers / unasserted snaps / idiot pkg's download cache (none: all three); `-n` lists what would go (confirm first) |
 | `idiot version [--short]` | Version |
 
