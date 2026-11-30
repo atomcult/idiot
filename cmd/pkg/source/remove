@@ -1,0 +1,32 @@
+#!/usr/bin/env sh
+# cmd/pkg/source/remove - remove a package source
+# idiot: host
+
+. "$(dirname "${0}")/../../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg source remove <name>"
+		echo >&2
+		say "Remove a source and its key. Packages installed from it must be"
+		say "removed first (idiot pkg remove)."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] || die "usage: idiot pkg source remove <name>"
+	pkg_src_exists "${1}" || die "no source '${1}' — see: idiot pkg source list"
+	pkg_lock
+	using="$(awk -F'\t' -v s="src:${1}" '$12 == s { print $1 }' \
+		"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null | tr '\n' ' ')"
+	[ -z "${using}" ] ||
+		die "packages from ${1} are installed: ${using% } — remove them first: idiot pkg remove ${using% }"
+	id="$(pkg_src_id "${1}")"
+	rm -rf "${IDIOT_PKG_DIR:?}/sources/${id}" "${IDIOT_PKG_CACHE:?}/lists/src-${id}"
+	# the merged index has its packages: rebuilt on the next refresh
+	rm -f "${IDIOT_PKG_CACHE}/merged.key"
+	say "Removed ${BOLD}${1}${RESET}"
+}
+main "$@"

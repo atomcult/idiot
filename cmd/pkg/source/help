@@ -1,0 +1,20 @@
+#!/usr/bin/env sh
+# cmd/pkg/source/help - usage for the pkg source subcommand group
+
+. "$(dirname "${0}")/../../../share/common.sh"
+
+main() {
+	help_heading "Usage:" "idiot pkg source <subcommand>"
+	echo >&2
+	say "Package sources beyond Ubuntu's archive: PPAs and other apt repositories."
+	say "Each is checked with its own signing key, pinned by fingerprint when added."
+	say "A source provides only the packages you install from it by name"
+	say "(${BOLD}idiot pkg install <source>/<package>${RESET} or ${BOLD}--from <source>${RESET});"
+	say "their dependencies come from Ubuntu when Ubuntu has them."
+	echo >&2
+	help_heading "Subcommands:"
+	help_command "add" "Add a PPA (ppa:<owner>/<name>) or an apt repository"
+	help_command "list" "List the sources"
+	help_command "remove" "Remove a source nothing installed comes from"
+}
+main "$@"

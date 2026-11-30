@@ -22,5 +22,6 @@ main() {
 	help_command "list" "List installed packages"
 	help_command "search" "Search package names and descriptions"
 	help_command "show" "Show a package and what installing it would fetch"
+	help_command "source" "Add, list and remove PPAs and other apt repositories"
 }
 main "$@"

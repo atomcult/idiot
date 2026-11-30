@@ -1,0 +1,31 @@
+#!/usr/bin/env sh
+# cmd/pkg/source/list - list idiot pkg's package sources
+# Outputs: name, URL, suite, components, fingerprint and the number of
+# installed packages from it, tab-separated, on stdout
+
+. "$(dirname "${0}")/../../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg source list"
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 0 ] || die "usage: idiot pkg source list"
+	names="$(pkg_src_names)"
+	if [ -z "${names}" ]; then
+		say "No package sources — add one with: idiot pkg source add ppa:<owner>/<name>"
+		exit 0
+	fi
+	for n in ${names}; do
+		count="$(awk -F'\t' -v s="src:${n}" '$12 == s { c++ } END { print c + 0 }' \
+			"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null)" || count=0
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${n}" "$(pkg_src_get "${n}" url)" \
+			"$(pkg_src_get "${n}" suite)" "$(pkg_src_get "${n}" components)" \
+			"$(pkg_src_get "${n}" fingerprint)" "${count:-0}"
+	done
+}
+main "$@"

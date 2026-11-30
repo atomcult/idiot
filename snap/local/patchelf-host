@@ -100,15 +100,23 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 	esac
 
 	cp -p "${f}" "${f}.unpatched"
-	"${pe}" --set-interpreter "${base}${interp}" --force-rpath --set-rpath "${rpath}" "${f}" ||
-		{
-			echo "patchelf-host: couldn't patch ${f}" >&2
-			exit 1
-		}
-	if [ -n "${re}" ] && "${re}" -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; then
-		# patchelf 0.18 breaks some non-PIE executables (gdb) when it moves
-		# the interpreter: keep only the RPATH change, as a hidden copy,
-		# and run it through core26's loader from a wrapper in its place
+	# e_type 2 (ET_EXEC): a non-PIE program. patchelf 0.18 breaks those when
+	# it moves the interpreter (a LOAD segment below the image's fixed base:
+	# deadsnakes' python3.13 segfaults; gdb's PHDR isn't covered), so they
+	# never get a new interpreter, only the wrapper below
+	nonpie=0
+	[ "$(od -An -tu2 -j16 -N2 "${f}" | tr -d ' ')" != 2 ] || nonpie=1
+	if [ "${nonpie}" -eq 0 ]; then
+		"${pe}" --set-interpreter "${base}${interp}" --force-rpath --set-rpath "${rpath}" "${f}" ||
+			{
+				echo "patchelf-host: couldn't patch ${f}" >&2
+				exit 1
+			}
+	fi
+	if [ "${nonpie}" -eq 1 ] ||
+		{ [ -n "${re}" ] && "${re}" -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; }; then
+		# keep only the RPATH change, as a hidden copy, and run it through
+		# core26's loader from a wrapper in its place
 		dir="$(dirname "${f}")"
 		real=".${f##*/}.real"
 		mv "${f}.unpatched" "${dir}/${real}"

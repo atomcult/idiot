@@ -20,10 +20,10 @@
 
 ## 3. idiot pkg source
 
-- [ ] 3.1 `share/pkg.sh`: sources under `${IDIOT_PKG_DIR}/sources/<id>/`; `pkg_source_verify` (`gpgv --status-fd 1` with the source's keyring, `VALIDSIG`'s primary fingerprint equal to the recorded one); refresh loops over every source into `lists/src-<id>/` with the replay guard, and the merge takes them as `src:<name>`
-- [ ] 3.2 `cmd/pkg/source/help`, `add` (ppa: via Launchpad and the keyserver, or `<name> <url> <suite> <component>... --key <file>`; fingerprint shown and confirmed on /dev/tty or `--yes`; the index fetched and verified before anything is written), `list` (confined, stdout), `remove` (confined; refuses while packages from it are installed)
-- [ ] 3.3 `install`: `<source>/<pkg>` and `--from <source>`; `pkg list`'s fourth column; `show <source>/<pkg>`; upgrade's note when a source no longer has an installed package
-- [ ] 3.4 `make check`; commit `feat(pkg): package sources (PPAs and apt repos)`
+- [x] 3.1 `share/pkg.sh`: sources under `${IDIOT_PKG_DIR}/sources/<id>/`; `pkg_source_verify` (`gpgv --status-fd 1` with the source's keyring, `VALIDSIG`'s primary fingerprint equal to the recorded one); refresh loops over every source into `lists/src-<id>/` with the replay guard, and the merge takes them as `src:<name>`
+- [x] 3.2 `cmd/pkg/source/help`, `add` (ppa: via Launchpad and the keyserver, or `<name> <url> <suite> <component>... --key <file>`; fingerprint shown and confirmed on /dev/tty or `--yes`; the index fetched and verified before anything is written), `list` (confined, stdout), `remove` (host: it takes the pkg lock; refuses while packages from it are installed)
+- [x] 3.3 `install`: `<source>/<pkg>` and `--from <source>`; `pkg list`'s fourth column; `show <source>/<pkg>`; upgrade's note when a source no longer has an installed package; a source's .deb fetched from that source only; patchelf-host no longer moves a non-PIE program's interpreter (deadsnakes' python3.13 segfaulted), launchers skip its hidden .real copy
+- [x] 3.4 `make check`; commit `feat(pkg): package sources (PPAs and apt repos)`
 
 ## 4. Docs and tests
 

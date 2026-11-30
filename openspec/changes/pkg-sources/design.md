@@ -113,9 +113,10 @@ go in `${IDIOT_PKG_CACHE}/lists/src-<id>/`, which the cache can lose.
 - `pkg list` gains a fourth column: `ubuntu` or the source's name.
 - `pkg source` is a subgroup, `cmd/pkg/source/`, which the dispatcher
   handles as three levels like `assertion repos`.
-- `add` is a host command: it fetches and runs gpgv. `list` and `remove`
-  are plain sh over the sources directory and `state/installed`, so they
-  run confined.
+- `add` and `remove` are host commands: add fetches and runs gpgv, and
+  remove takes the pkg lock, whose stale-lock check signals a host process.
+  `list` is plain sh over the sources directory and `state/installed`, so
+  it runs confined.
 
 **Confirmation.** The fingerprint is shown in groups of four, with the
 PPA's Launchpad display name or the repo's URL, and the question goes to
@@ -127,6 +128,18 @@ silently.
 multiverse'` in pkg.sh, and the `pkg-index` part loops over the same four.
 There's no opt-in: nothing from them installs unless named, the same as
 universe today. Search shows each package's component, so it's visible.
+
+**Non-PIE programs (found applying this).**
+- deadsnakes builds python3.13 as a non-PIE executable (ET_EXEC, at
+  0x400000).
+- patchelf 0.18 moves the interpreter by adding a LOAD segment below that
+  address, and the program segfaults. The existing guard only caught the
+  other variant of the bug, gdb's uncovered PHDR.
+- So `patchelf-host` now never sets an interpreter on an ET_EXEC program.
+  It sets only the RPATH, on a hidden `.<name>.real` copy, and puts a
+  wrapper in its place that runs it through core26's loader with
+  `--argv0`, as gdb already was.
+- Launchers skip the hidden copies.
 
 ## Risks / Trade-offs
 

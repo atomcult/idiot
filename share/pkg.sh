@@ -44,6 +44,64 @@ pkg_suite() {
     pkg_source suite
 }
 
+# --- package sources: ${IDIOT_PKG_DIR}/sources/<id>/{source,keyring.gpg}
+
+# The directory id of source $1 (ppa:deadsnakes/ppa -> ppa-deadsnakes-ppa).
+pkg_src_id() {
+    printf '%s' "${1}" | tr ':/' '--'
+}
+
+# Every source's name, one per line.
+pkg_src_names() {
+    for _psn in "${IDIOT_PKG_DIR}"/sources/*/source; do
+        [ -f "${_psn}" ] || continue
+        awk -F= '$1 == "name" { print substr($0, 6); exit }' "${_psn}"
+    done
+}
+
+# Value of key $2 of source $1 (url, suite, components, fingerprint, kind).
+pkg_src_get() {
+    awk -F= -v k="${2}" '$1 == k { print substr($0, length(k) + 2); exit }' \
+        "${IDIOT_PKG_DIR}/sources/$(pkg_src_id "${1}")/source" 2>/dev/null
+}
+
+# Succeed if source $1 exists.
+pkg_src_exists() {
+    [ -f "${IDIOT_PKG_DIR}/sources/$(pkg_src_id "${1}")/source" ]
+}
+
+# The resolver's arguments for the names a user gave install or show
+# (plain names, <source>/<name>, --from <source> <name>...), one word per
+# line; dies on an unknown source.
+pkg_name_args() {
+    _pna_from=''
+    while [ $# -gt 0 ]; do
+        case "${1}" in
+        --from)
+            [ $# -ge 2 ] || die "--from needs a source"
+            _pna_from="${2}"
+            pkg_src_exists "${_pna_from}" ||
+                die "no source '${_pna_from}' — see: idiot pkg source list"
+            shift
+            ;;
+        */*)
+            _pna_s="${1%/*}"
+            pkg_src_exists "${_pna_s}" || die "no source '${_pna_s}' — see: idiot pkg source list"
+            printf -- '--from\n%s=%s\n' "${_pna_s}" "${1##*/}"
+            ;;
+        -*) die "unknown option: ${1}" ;;
+        *)
+            if [ -n "${_pna_from}" ]; then
+                printf -- '--from\n%s=%s\n' "${_pna_from}" "${1}"
+            else
+                printf '%s\n' "${1}"
+            fi
+            ;;
+        esac
+        shift
+    done
+}
+
 # The suite the installed packages came from: state/series, or noble for a
 # prefix the core24 build made (it wrote none). Nothing when none are
 # installed.
@@ -157,7 +215,8 @@ pkg_index() {
 _pkg_merge_key() {
     {
         sha256sum "${PKG_SHARE}/release.idx.xz" | cut -d' ' -f1
-        cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)"-*/*.sha256 2>/dev/null
+        cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)"-*/*.sha256 \
+            "${IDIOT_PKG_CACHE}"/lists/src-*/*.sha256 2>/dev/null
     } | sha256sum | cut -d' ' -f1
 }
 
@@ -169,89 +228,38 @@ pkg_size() {
         else printf "%d B", b }'
 }
 
-# Fetch and verify the live pockets; keep the last verified copy of any
-# that fails, saying so; rebuild the merged index when anything changed.
-# $1: "quiet" to say only what's unusual.
+# Fetch and verify the live pockets and every source; keep the last
+# verified copy of any that fails, saying so; rebuild the merged index when
+# anything changed. $1: "quiet" to say only what's unusual.
 pkg_refresh() {
     _pr_quiet="${1:-}"
-    _pr_fetch="$(helper idiot-fetch)" || exit 1
     _pr_helper="$(helper idiot-helper)" || exit 1
-    _pr_gpgv="$(tool_path gpgv)" || missing_tool gpgv "install the gpgv package"
     _pr_keyring="$(snap_root)/usr/share/keyrings/ubuntu-archive-keyring.gpg"
     [ -f "${_pr_keyring}" ] || die "no Ubuntu archive keyring at ${_pr_keyring}"
-    _pr_archive="$(pkg_source archive)"
-    _pr_arch="$(pkg_source arch)"
     _pr_series="$(pkg_suite)"
     mkdir -p "${IDIOT_PKG_CACHE}/lists"
-    # another suite's lists (from before the base changed) are no use
+    # another suite's lists (from before the base changed), or a removed
+    # source's, are no use
     for _pr_d in "${IDIOT_PKG_CACHE}"/lists/*; do
+        [ -d "${_pr_d}" ] || continue
         case "${_pr_d##*/}" in
-        "${_pr_series}"-*) ;;
-        *) [ ! -d "${_pr_d}" ] || rm -rf "${_pr_d:?}" ;;
+        "${_pr_series}"-*) continue ;;
+        src-*) [ ! -d "${IDIOT_PKG_DIR}/sources/${_pr_d##*/src-}" ] || continue ;;
         esac
+        rm -rf "${_pr_d:?}"
     done
     for _pr_pocket in ${PKG_POCKETS}; do
-        _pr_suite="${_pr_series}-${_pr_pocket}"
-        _pr_dir="${IDIOT_PKG_CACHE}/lists/${_pr_suite}"
-        _pr_new="${IDIOT_PKG_CACHE}/lists/.${_pr_suite}.new"
-        rm -rf "${_pr_new:?}"
-        mkdir -p "${_pr_new}"
-        [ -n "${_pr_quiet}" ] || say "Checking ${BOLD}${_pr_suite}${RESET}..."
-        if ! "${_pr_fetch}" "${_pr_archive}/dists/${_pr_suite}/InRelease" \
-            "${_pr_new}/InRelease.signed" --max-size 10000000; then
-            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" "could not fetch it"
-            continue
-        fi
-        if ! "${_pr_gpgv}" --keyring "${_pr_keyring}" --output "${_pr_new}/Release" \
-            "${_pr_new}/InRelease.signed" 2>/dev/null; then
-            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" \
-                "its InRelease doesn't verify against the Ubuntu archive keyring"
-            continue
-        fi
-        # never go back to an older (replayed) signed index
-        if [ -f "${_pr_dir}/Release" ] && [ "$(_pkg_release_date "${_pr_new}/Release")" -lt \
-            "$(_pkg_release_date "${_pr_dir}/Release")" ]; then
-            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" \
-                "the archive served an InRelease older than the one already verified"
-            continue
-        fi
-        _pr_ok=1
-        _pr_changed=0
-        for _pr_comp in ${PKG_COMPONENTS}; do
-            _pr_path="${_pr_comp}/binary-${_pr_arch}/Packages.xz"
-            _pr_want="$(awk -v p="${_pr_path}" '
-                /^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 }
-                s && $3 == p { print $1; exit }' "${_pr_new}/Release")"
-            if [ -z "${_pr_want}" ]; then
-                _pr_ok=0
-                break
-            fi
-            if [ "$(cat "${_pr_dir}/${_pr_comp}.sha256" 2>/dev/null)" = "${_pr_want}" ] &&
-                [ -f "${_pr_dir}/${_pr_comp}.xz" ]; then
-                cp -p "${_pr_dir}/${_pr_comp}.xz" "${_pr_new}/${_pr_comp}.xz" || _pr_ok=0
-            else
-                _pr_changed=1
-                "${_pr_fetch}" "${_pr_archive}/dists/${_pr_suite}/${_pr_path}" \
-                    "${_pr_new}/${_pr_comp}.xz" --sha256 "${_pr_want}" || _pr_ok=0
-            fi
-            printf '%s\n' "${_pr_want}" >"${_pr_new}/${_pr_comp}.sha256"
-            [ "${_pr_ok}" -eq 1 ] || break
-        done
-        if [ "${_pr_ok}" -ne 1 ]; then
-            _pkg_refresh_failed "${_pr_suite}" "${_pr_dir}" "its package lists didn't check out"
-            continue
-        fi
-        rm -f "${_pr_new}/InRelease.signed"
-        date -u +%Y%m%dT%H%M%SZ >"${_pr_new}/when"
-        rm -rf "${_pr_dir:?}"
-        mv "${_pr_new}" "${_pr_dir}"
-        if [ -z "${_pr_quiet}" ]; then
-            if [ "${_pr_changed}" -eq 1 ]; then
-                say "  updated"
-            else
-                say "  ${DIM}unchanged${RESET}"
-            fi
-        fi
+        pkg_fetch_list "${_pr_series}-${_pr_pocket}" "$(pkg_source archive)" \
+            "${_pr_series}-${_pr_pocket}" "${PKG_COMPONENTS}" "${_pr_keyring}" '' \
+            "${IDIOT_PKG_CACHE}/lists/${_pr_series}-${_pr_pocket}" "${_pr_quiet}" || :
+    done
+    for _pr_name in $(pkg_src_names); do
+        _pr_id="$(pkg_src_id "${_pr_name}")"
+        _pr_sd="${IDIOT_PKG_DIR}/sources/${_pr_id}"
+        pkg_fetch_list "${_pr_name}" "$(pkg_src_get "${_pr_name}" url)" \
+            "$(pkg_src_get "${_pr_name}" suite)" "$(pkg_src_get "${_pr_name}" components)" \
+            "${_pr_sd}/keyring.gpg" "$(pkg_src_get "${_pr_name}" fingerprint)" \
+            "${IDIOT_PKG_CACHE}/lists/src-${_pr_id}" "${_pr_quiet}" || :
     done
     _pr_key="$(_pkg_merge_key)"
     if [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" != "${_pr_key}" ] ||
@@ -263,6 +271,13 @@ pkg_refresh() {
                 [ -f "${_pr_f}" ] && set -- "$@" "${_pr_pocket}=${_pr_comp}=${_pr_f}"
             done
         done
+        for _pr_name in $(pkg_src_names); do
+            _pr_l="${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_pr_name}")"
+            for _pr_comp in $(pkg_src_get "${_pr_name}" components); do
+                [ -f "${_pr_l}/${_pr_comp}.xz" ] &&
+                    set -- "$@" "src:${_pr_name}=${_pr_comp}=${_pr_l}/${_pr_comp}.xz"
+            done
+        done
         "${_pr_helper}" pkg-merge "${PKG_SHARE}/release.idx.xz" "$@" \
             >"${IDIOT_PKG_CACHE}/merged.idx.new" ||
             die "couldn't merge the package indexes"
@@ -271,9 +286,111 @@ pkg_refresh() {
     fi
 }
 
-# Say that pocket $1 couldn't be refreshed ($3) and what's used instead.
+# Fetch and verify one suite's lists into directory $7, replacing it only
+# when everything checks out: $1 what to call it, $2 the archive URL, $3
+# the suite, $4 its components, $5 the keyring that must verify its
+# InRelease, $6 the fingerprint that must have signed it (a source's; empty
+# for Ubuntu's: its keyring holds only Ubuntu's keys), $8 "quiet". A source
+# may lack a component for this architecture; Ubuntu may not. Fails, after
+# saying so and what's used instead, when it can't.
+pkg_fetch_list() {
+    _pf_label="${1}" _pf_url="${2}" _pf_suite="${3}" _pf_comps="${4}"
+    _pf_keyring="${5}" _pf_fpr="${6}" _pf_dir="${7}" _pf_quiet="${8:-}"
+    _pf_fetch="$(helper idiot-fetch)" || exit 1
+    _pf_arch="$(pkg_source arch)"
+    _pf_new="$(dirname "${_pf_dir}")/.${_pf_dir##*/}.new"
+    rm -rf "${_pf_new:?}"
+    mkdir -p "${_pf_new}"
+    [ -n "${_pf_quiet}" ] || say "Checking ${BOLD}${_pf_label}${RESET}..."
+    if ! "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/InRelease" \
+        "${_pf_new}/InRelease.signed" --max-size 10000000; then
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "could not fetch it" "${_pf_new}"
+        return 1
+    fi
+    if ! pkg_verify "${_pf_keyring}" "${_pf_new}/InRelease.signed" \
+        "${_pf_new}/Release" "${_pf_fpr}" >/dev/null; then
+        if [ -n "${_pf_fpr}" ]; then
+            _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
+                "its InRelease isn't signed by its key (${_pf_fpr})" "${_pf_new}"
+        else
+            _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
+                "its InRelease doesn't verify against the Ubuntu archive keyring" "${_pf_new}"
+        fi
+        return 1
+    fi
+    # never go back to an older (replayed) signed index
+    if [ -f "${_pf_dir}/Release" ] && [ "$(_pkg_release_date "${_pf_new}/Release")" -lt \
+        "$(_pkg_release_date "${_pf_dir}/Release")" ]; then
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
+            "it served an InRelease older than the one already verified" "${_pf_new}"
+        return 1
+    fi
+    _pf_ok=1
+    _pf_changed=0
+    _pf_any=0
+    for _pf_comp in ${_pf_comps}; do
+        _pf_path="${_pf_comp}/binary-${_pf_arch}/Packages.xz"
+        _pf_want="$(awk -v p="${_pf_path}" '
+            /^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 }
+            s && $3 == p { print $1; exit }' "${_pf_new}/Release")"
+        if [ -z "${_pf_want}" ]; then
+            [ -z "${_pf_fpr}" ] || continue # a source without this arch here
+            _pf_ok=0
+            break
+        fi
+        _pf_any=1
+        if [ "$(cat "${_pf_dir}/${_pf_comp}.sha256" 2>/dev/null)" = "${_pf_want}" ] &&
+            [ -f "${_pf_dir}/${_pf_comp}.xz" ]; then
+            cp -p "${_pf_dir}/${_pf_comp}.xz" "${_pf_new}/${_pf_comp}.xz" || _pf_ok=0
+        else
+            _pf_changed=1
+            "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/${_pf_path}" \
+                "${_pf_new}/${_pf_comp}.xz" --sha256 "${_pf_want}" || _pf_ok=0
+        fi
+        printf '%s\n' "${_pf_want}" >"${_pf_new}/${_pf_comp}.sha256"
+        [ "${_pf_ok}" -eq 1 ] || break
+    done
+    if [ "${_pf_ok}" -ne 1 ]; then
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "its package lists didn't check out" \
+            "${_pf_new}"
+        return 1
+    fi
+    if [ "${_pf_any}" -eq 0 ]; then
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
+            "it has no packages for ${_pf_arch} in ${_pf_comps}" "${_pf_new}"
+        return 1
+    fi
+    rm -f "${_pf_new}/InRelease.signed"
+    date -u +%Y%m%dT%H%M%SZ >"${_pf_new}/when"
+    rm -rf "${_pf_dir:?}"
+    mv "${_pf_new}" "${_pf_dir}"
+    if [ -z "${_pf_quiet}" ]; then
+        if [ "${_pf_changed}" -eq 1 ]; then
+            say "  updated"
+        else
+            say "  ${DIM}unchanged${RESET}"
+        fi
+    fi
+}
+
+# Verify signed file $2 with keyring $1, writing the signed text to $3;
+# with fingerprint $4, the key that signed it must be that one (gpgv's
+# VALIDSIG primary-key fingerprint). Prints that fingerprint.
+pkg_verify() {
+    _pv_gpgv="$(tool_path gpgv)" || missing_tool gpgv "install the gpgv package"
+    _pv_status="$("${_pv_gpgv}" --status-fd 1 --keyring "${1}" --output "${3}" "${2}" \
+        2>/dev/null)" || return 1
+    _pv_fpr="$(printf '%s\n' "${_pv_status}" |
+        awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF; exit }')"
+    [ -n "${_pv_fpr}" ] || return 1
+    [ -z "${4:-}" ] || [ "${_pv_fpr}" = "${4}" ] || return 1
+    printf '%s\n' "${_pv_fpr}"
+}
+
+# Say that pocket or source $1 couldn't be refreshed ($3) and what's used
+# instead; $4 is the half-made new copy to drop.
 _pkg_refresh_failed() {
-    rm -rf "${IDIOT_PKG_CACHE:?}/lists/.${1}.new"
+    [ -z "${4:-}" ] || rm -rf "${4:?}"
     if [ -f "${2}/when" ]; then
         say "${YELLOW}${1}: ${3} — using the copy verified $(cat "${2}/when")${RESET}"
     else
@@ -301,6 +418,10 @@ pkg_resolve() {
         --base "${_prs_base}" --base-name "${IDIOT_BASE}" \
         --installed "${PKG_INSTALLED:-${IDIOT_PKG_DIR}/state/installed}" \
         "$@" 2>"${_prs_err}"; then
+        # notes (a source no longer has an installed package)
+        while IFS= read -r _prs_line; do
+            say "${YELLOW}${_prs_line}${RESET}"
+        done <"${_prs_err}"
         rm -f "${_prs_err}"
         return 0
     fi
@@ -370,8 +491,18 @@ pkg_apply() {
             continue
         fi
         say "${DIM}Fetching ${_pg_file##*/} ($(pkg_size "${_pg_size}"))${RESET}"
-        "${_pa_fetch}" "${_pa_archive}/${_pg_file}" "${_pg_deb}" --sha256 "${_pg_sha}"
+        # a source's package comes from that source, and only there
+        case "${_pg_pocket}" in
+        src:*) _pg_from="$(pkg_src_get "${_pg_pocket#src:}" url)" ;;
+        *) _pg_from="${_pa_archive}" ;;
+        esac
+        [ -n "${_pg_from}" ] ||
+            die "no source ${_pg_pocket#src:} for ${_pg_name} — nothing was installed"
+        "${_pa_fetch}" "${_pg_from}/${_pg_file}" "${_pg_deb}" --sha256 "${_pg_sha}"
         _pg_rc=$?
+        case "${_pg_pocket}" in
+        src:*) [ "${_pg_rc}" -ne 2 ] || _pg_rc=5 ;;
+        esac
         if [ "${_pg_rc}" -eq 2 ]; then
             # gone from the archive: the snapshot from when it was indexed
             if [ "${_pg_pocket}" = release ]; then
@@ -391,6 +522,10 @@ pkg_apply() {
         0) ;;
         4) die "${_pg_file##*/} doesn't match the SHA256 in its index — nothing was installed" ;;
         3) die "could not reach the archive for ${_pg_file##*/} — nothing was installed" ;;
+        5)
+            die "${_pg_pocket#src:} no longer has ${_pg_file##*/} (run idiot pkg refresh)" \
+                "— nothing was installed"
+            ;;
         *) die "could not download ${_pg_file##*/} — nothing was installed" ;;
         esac
     done || exit 1
@@ -489,7 +624,7 @@ pkg_launchers() {
     _pl_cmds="$(
         for _pl_files in "${_pl_state}"/files/*; do
             [ -f "${_pl_files}" ] || continue
-            grep -E '^(usr/)?s?bin/[^/]+$' "${_pl_files}" |
+            grep -E '^(usr/)?s?bin/[^/.][^/]*$' "${_pl_files}" |
                 awk -v p="${_pl_files##*/}" '{
                     n = $0; sub(/.*\//, "", n); print 0 "\t" n "\t" p "\t" $0 }'
         done

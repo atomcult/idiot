@@ -1,0 +1,161 @@
+#!/usr/bin/env sh
+# cmd/pkg/source/add - add a PPA or apt repository as a package source
+# idiot: host
+
+. "$(dirname "${0}")/../../../share/common.sh"
+include pkg.sh
+include clean.sh
+
+usage() {
+	help_heading "Usage:" "idiot pkg source add ppa:<owner>/<name> [--key <file>] [--yes]"
+	help_heading "      " "idiot pkg source add <name> <url> <suite> <component>... --key <file> [--yes]"
+	echo >&2
+	say "A PPA is looked up on Launchpad and its key fetched from"
+	say "keyserver.ubuntu.com (or taken from --key); any other repository needs"
+	say "--key, its signing key (armoured or binary). The fingerprint of the key"
+	say "that signs the repository is shown and asked about once (--yes to skip"
+	say "the question), then recorded: it must sign every later index."
+	echo >&2
+	help_option "--key <file>" "The repository's signing key"
+	help_option "-y, --yes" "Add without asking"
+}
+
+# Fingerprint $1 in groups of four.
+_groups() {
+	printf '%s' "${1}" | sed 's/\(....\)/\1 /g; s/ $//'
+}
+
+main() {
+	key=''
+	yes=0
+	set_args=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--key)
+			[ $# -ge 2 ] || die "--key needs a file"
+			key="${2}"
+			shift
+			;;
+		-y | --yes) yes=1 ;;
+		-*) die "unknown option: ${1}" ;;
+		*) set_args="${set_args} ${1}" ;;
+		esac
+		shift
+	done
+	# shellcheck disable=SC2086 # words without spaces (validated below)
+	set -- ${set_args}
+	[ $# -ge 1 ] || {
+		usage
+		exit 1
+	}
+	pkg_require_snap
+	fetch="$(helper idiot-fetch)" || exit 1
+	h="$(helper idiot-helper)" || exit 1
+	work="$(mktemp -d)"
+	trap 'rm -rf "${work:?}"' EXIT INT TERM
+
+	case "${1}" in
+	ppa:*/*)
+		[ $# -eq 1 ] || die "usage: idiot pkg source add ppa:<owner>/<name>"
+		name="${1}"
+		owner="${1#ppa:}"
+		owner="${owner%%/*}"
+		ppa="${1##*/}"
+		case "${owner}${ppa}" in
+		*[!a-z0-9.+-]* | '') die "not a PPA name: ${1}" ;;
+		esac
+		say "Looking up ${BOLD}${name}${RESET} on Launchpad..."
+		"${fetch}" "https://api.launchpad.net/devel/~${owner}/+archive/ubuntu/${ppa}" \
+			"${work}/lp.json" --max-size 1000000 2>/dev/null
+		case $? in
+		0) ;;
+		2) die "Launchpad has no PPA ${name}" ;;
+		*) die "couldn't reach Launchpad to look up ${name}" ;;
+		esac
+		info="$("${h}" pkg-ppa "${work}/lp.json")" ||
+			die "Launchpad's answer for ${name} has no signing key"
+		lp_fpr="$(printf '%s' "${info}" | cut -f1)"
+		[ "$(printf '%s' "${info}" | cut -f2)" = false ] ||
+			die "${name} is a private PPA: private PPAs aren't supported"
+		[ "$(printf '%s' "${info}" | cut -f3)" = Active ] ||
+			die "${name} isn't active on Launchpad ($(printf '%s' "${info}" | cut -f3))"
+		if [ -z "${key}" ]; then
+			key="${work}/key.asc"
+			"${fetch}" "https://keyserver.ubuntu.com/pks/lookup?op=get&search=0x${lp_fpr}&options=mr" \
+				"${key}" --max-size 1000000 2>/dev/null ||
+				die "couldn't fetch ${name}'s key from keyserver.ubuntu.com — pass it with --key <file>"
+		fi
+		url="https://ppa.launchpadcontent.net/${owner}/${ppa}/ubuntu"
+		suite="$(pkg_suite)"
+		comps=''
+		kind=ppa
+		;;
+	*)
+		[ $# -ge 4 ] || die "usage: idiot pkg source add <name> <url> <suite> <component>... --key <file>"
+		name="${1}"
+		url="${2%/}"
+		suite="${3}"
+		shift 3
+		comps="$*"
+		case "${name}" in
+		ubuntu | ppa:*) die "a source can't be called ${name}" ;;
+		*[!a-z0-9.+-]* | [!a-z0-9]*)
+			die "a source name is lowercase letters, digits, . + and -: ${name}"
+			;;
+		esac
+		case "${url}" in
+		https://* | http://*) ;;
+		*) die "not an http(s) URL: ${url}" ;;
+		esac
+		[ -n "${key}" ] || die "a repository needs its signing key: --key <file>"
+		kind=repo
+		lp_fpr=''
+		;;
+	esac
+	! pkg_src_exists "${name}" || die "there is already a source ${name}"
+	[ -f "${key}" ] || die "no key file ${key}"
+	"${h}" pkg-dearmor "${key}" "${work}/keyring.gpg" || die "${key} isn't an OpenPGP key"
+
+	# the key that actually signs the repository
+	"${fetch}" "${url}/dists/${suite}/InRelease" "${work}/InRelease" --max-size 10000000 ||
+		die "couldn't fetch ${url}/dists/${suite}/InRelease"
+	fpr="$(pkg_verify "${work}/keyring.gpg" "${work}/InRelease" "${work}/Release")" ||
+		die "${name}'s InRelease isn't signed by the key given"
+	if [ -n "${lp_fpr}" ] && [ "${fpr}" != "${lp_fpr}" ]; then
+		die "${name} is signed by ${fpr}, but Launchpad says its key is ${lp_fpr}"
+	fi
+	[ -n "${comps}" ] ||
+		comps="$(awk '/^Components:/ { sub(/^Components: */, ""); print; exit }' "${work}/Release")"
+	[ -n "${comps}" ] || comps=main
+
+	say "Source:      ${BOLD}${name}${RESET}"
+	say "Repository:  ${url} ${suite} (${comps})"
+	say "Signed by:   ${BOLD}$(_groups "${fpr}")${RESET}"
+	[ "${kind}" != ppa ] || say "             (the key Launchpad gives for ${name})"
+	if [ "${yes}" -ne 1 ]; then
+		clean_confirm "Trust this key for ${name}?" || {
+			say "Nothing added."
+			exit 0
+		}
+	fi
+
+	pkg_lock
+	id="$(pkg_src_id "${name}")"
+	# fetched and verified before anything is written
+	pkg_fetch_list "${name}" "${url}" "${suite}" "${comps}" "${work}/keyring.gpg" "${fpr}" \
+		"${IDIOT_PKG_CACHE}/lists/src-${id}" quiet ||
+		die "couldn't add ${name}: its index didn't check out"
+	dir="${IDIOT_PKG_DIR}/sources/${id}"
+	mkdir -p "${dir}"
+	cp "${work}/keyring.gpg" "${dir}/keyring.gpg"
+	printf '%s\n' "name=${name}" "url=${url}" "suite=${suite}" "components=${comps}" \
+		"fingerprint=${fpr}" "kind=${kind}" "added=$(date -u +%Y-%m-%d)" >"${dir}/source.new"
+	mv "${dir}/source.new" "${dir}/source"
+	pkg_refresh quiet
+	say "${GREEN}Added ${name}.${RESET} Install from it with: idiot pkg install ${name}/<package>"
+}
+main "$@"

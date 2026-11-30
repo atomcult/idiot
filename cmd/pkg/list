@@ -1,6 +1,7 @@
 #!/usr/bin/env sh
 # cmd/pkg/list - list packages installed with idiot pkg
-# Outputs: name, version and asked|dependency, tab-separated, on stdout
+# Outputs: name, version, asked|dependency and source (ubuntu or the
+# source's name), tab-separated, on stdout
 
 . "$(dirname "${0}")/../../share/common.sh"
 include pkg.sh
@@ -22,7 +23,9 @@ main() {
 		say "No packages installed — install some with: idiot pkg install <package>"
 		exit 0
 	fi
-	awk -F'\t' -v OFS='\t' '{ print $1, $2, ($NF == "asked" ? "asked" : "dependency") }' \
+	awk -F'\t' -v OFS='\t' '{
+		from = "ubuntu"; if ($12 ~ /^src:/) from = substr($12, 5)
+		print $1, $2, ($NF == "asked" ? "asked" : "dependency"), from }' \
 		"${IDIOT_PKG_DIR}/state/installed" | sort
 }
 main "$@"

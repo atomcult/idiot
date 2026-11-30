@@ -8,12 +8,13 @@ include pkg.sh
 main() {
 	case "${1:-}" in
 	-h | --help | help)
-		help_heading "Usage:" "idiot pkg install <package>..."
+		help_heading "Usage:" "idiot pkg install <package>... [<source>/<package>]... [--from <source> <package>...]"
 		echo >&2
 		say "Install each package at the newest version known (the archive's"
 		say "-updates and -security are checked first), with the dependencies"
 		say "${IDIOT_BASE} doesn't already provide. Installing an installed package"
-		say "upgrades it."
+		say "upgrades it. A source's packages (idiot pkg source) install only when"
+		say "named from it; their dependencies come from Ubuntu when it has them."
 		exit 0
 		;;
 	esac
@@ -23,12 +24,17 @@ main() {
 	pkg_series_refuse install
 	pkg_base_note
 	pkg_refresh quiet
+	words="$(pkg_name_args "$@")" || exit 1
 	plan="$(mktemp)"
-	pkg_resolve --install "$@" >"${plan}" || {
+	# shellcheck disable=SC2086 # one word per line, none with spaces
+	pkg_resolve --install ${words} >"${plan}" || {
 		rm -f "${plan}"
 		exit 1
 	}
 	asked=''
+	# shellcheck disable=SC2046 # the package names, one per word
+	set -- $(printf '%s\n' "${words}" |
+		awk '/^--from$/ { f = 1; next } f { sub(/.*=/, ""); f = 0 } { print }')
 	for name in "$@"; do
 		if awk -F'\t' -v n="${name}" '$1 == "want" && $2 == n { f = 1 } END { exit !f }' \
 			"${plan}"; then

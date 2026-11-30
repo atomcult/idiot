@@ -9,7 +9,7 @@ include pkg.sh
 main() {
 	case "${1:-}" in
 	-h | --help | help)
-		help_heading "Usage:" "idiot pkg show <package>"
+		help_heading "Usage:" "idiot pkg show <package | source/package>"
 		echo >&2
 		say "The package's version, the pocket it comes from, its description,"
 		say "and the packages an install would download, from the last verified"
@@ -23,12 +23,15 @@ main() {
 	pkg_base_note
 	line="$("${h}" pkg-show "$(pkg_index)" "${1}" 2>&1)" || die "${line}"
 	printf '%s\n' "${line}" | awk -F'\t' '{
-		printf "Package:     %s\nVersion:     %s (%s)\nDescription: %s\n", $1, $2, $12, $11 }'
-	installed="$(awk -F'\t' -v n="${1}" '$1 == n { print $2 }' \
+		from = $12; sub(/^src:/, "", from)
+		printf "Package:     %s\nVersion:     %s (%s, %s)\nDescription: %s\n", $1, $2, from, $10, $11 }'
+	installed="$(awk -F'\t' -v n="${1##*/}" '$1 == n { print $2 }' \
 		"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null)"
 	[ -z "${installed}" ] || printf 'Installed:   %s\n' "${installed}"
 	plan="$(mktemp)"
-	if pkg_resolve --install "${1}" >"${plan}"; then
+	words="$(pkg_name_args "${1}")" || exit 1
+	# shellcheck disable=SC2086 # one word per line, none with spaces
+	if pkg_resolve --install ${words} >"${plan}"; then
 		awk -F'\t' '$1 == "want" && $15 == "fetch" {
 			n++; s += $10; l = l sprintf("  %s %s (%d KB)\n", $2, $3, $10 / 1024) }
 			END {
