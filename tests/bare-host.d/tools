@@ -8,8 +8,6 @@
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
 
-arch="$(dpkg --print-architecture)"
-
 # component, tool, arguments
 while read -r comp tool args; do
 	[ -n "${comp}" ] || continue
