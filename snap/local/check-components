@@ -3,8 +3,11 @@
 # Usage: check-components <idiot_*.snap>
 #
 # Every tool the bundled-tools spec promises for the snap's architecture
-# (no ltrace on riscv64) must be in its component's index (lib/idiot/share/components/<name>), which is built from what the
-# component actually contains. Run after `snapcraft pack`.
+# must be in its component's index (lib/idiot/share/components/<name>),
+# which is built from what the component actually contains. Also checks
+# that snapcraft.yaml's base is the one patchelf-host and common.sh name,
+# and that what the snap's host/bin needs loads from that base (when it is
+# installed here). Run after `snapcraft pack`.
 
 set -eu
 
@@ -12,10 +15,6 @@ snap="${1:?usage: check-components <snap file>}"
 # the architecture it was built for decides what it can have
 arch="$(unsquashfs -cat "${snap}" meta/snap.yaml 2>/dev/null |
 	sed -n '/^architectures:/,/^[^ -]/s/^- //p' | head -n 1)"
-
-# Ubuntu doesn't build ltrace for riscv64
-ltrace=ltrace
-[ "${arch}" != riscv64 ] || ltrace=''
 
 expect() {
 	case "${1}" in
@@ -25,7 +24,7 @@ expect() {
 	network) echo tcpdump nmap iw dig host nslookup traceroute mtr iperf3 socat curl nft conntrack arping tracepath whois ;;
 	hardware) echo lspci lsusb i2cdetect i2cget i2cset i2cdump dmidecode lshw smartctl nvme gpiodetect gpioinfo gpioget gpioset candump cansend picocom mmc flashrom ;;
 	boot) echo efibootmgr mokutil efi-readvar sign-efi-sig-list keyctl mkimage dumpimage fw_printenv fw_setenv dtc fdtdump sbsign sbverify ;;
-	debug) echo strace "${ltrace}" gdb lsof file readelf objdump nm strings eu-readelf eu-stack jq pstree fuser iostat mpstat pidstat htop hexdump patchelf ;;
+	debug) echo strace ltrace gdb lsof file readelf objdump nm strings eu-readelf eu-stack jq pstree fuser iostat mpstat pidstat htop hexdump patchelf ;;
 	esac
 }
 
@@ -48,4 +47,38 @@ for comp in core vm tpm network hardware boot debug; do
 		echo "${comp}: ok ($(printf '%s\n' "${index}" | wc -l) tools)"
 	fi
 done
+# one base everywhere
+here="$(dirname "$0")"
+base="$(unsquashfs -cat "${snap}" meta/snap.yaml 2>/dev/null | sed -n 's/^base: *//p')"
+pe_base="$(sed -n 's#^base=/snap/\([^/]*\)/current$#\1#p' "${here}/patchelf-host")"
+sh_base="$(unsquashfs -cat "${snap}" lib/idiot/share/common.sh 2>/dev/null |
+	sed -n 's/^IDIOT_BASE=\(.*\)$/\1/p')"
+if [ -n "${base}" ] && [ "${base}" = "${pe_base}" ] && [ "${base}" = "${sh_base}" ]; then
+	echo "base: ${base} (snap.yaml, patchelf-host, common.sh)"
+else
+	echo "base: snap.yaml '${base}', patchelf-host '${pe_base}', common.sh '${sh_base}' disagree"
+	rc=1
+fi
+
+# host/bin and pkg's keyring
+work="$(mktemp -d)"
+unsquashfs -q -d "${work}/s" "${snap}" host usr/lib usr/share/keyrings >/dev/null 2>&1 || :
+for f in fzf patchelf dpkg-deb; do
+	if [ ! -x "${work}/s/host/bin/${f}" ]; then
+		echo "host/bin: no ${f}"
+		rc=1
+	elif [ -d "/snap/${base}/current" ] && [ "${arch}" = "$(dpkg --print-architecture 2>/dev/null)" ]; then
+		nf="$(LD_TRACE_LOADED_OBJECTS=1 "${work}/s/host/bin/${f}" 2>&1 </dev/null | grep 'not found' || :)"
+		[ -z "${nf}" ] || {
+			echo "host/bin/${f}: ${nf}"
+			rc=1
+		}
+	fi
+done
+[ -s "${work}/s/usr/share/keyrings/ubuntu-archive-keyring.gpg" ] || {
+	echo "no usr/share/keyrings/ubuntu-archive-keyring.gpg"
+	rc=1
+}
+[ "${rc}" -ne 0 ] || echo "host/bin: fzf patchelf dpkg-deb; archive keyring: ok"
+rm -rf "${work:?}"
 exit "${rc}"

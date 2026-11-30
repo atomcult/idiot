@@ -53,7 +53,8 @@ rm -f "${keep}"
 # every arch and mode must keep at least one candidate (a later candidate
 # may legitimately not exist in this release's packages)
 rc=0
-for arch in amd64 arm64 armhf riscv64; do
+# (armhf's firmware comes from noble, in the vm-armhf-firmware part)
+for arch in amd64 arm64 riscv64; do
 	for sb in 1 0; do
 		for kind in code vars; do
 			found=''

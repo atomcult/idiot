@@ -10,14 +10,14 @@
 
 ## 2. The core26 snap
 
-- [ ] 2.1 `base: core26`; comments that say core24
-- [ ] 2.2 `snap/local/patchelf-host` and its comments: `/snap/core26/current`
-- [ ] 2.3 Stage-packages: add `qemu-system-riscv`; `ovmf` → `ovmf-generic`; drop `qemu-efi-arm`; ltrace for every arch (drop the `to <arch>` lists and the riscv64 comment)
-- [ ] 2.4 A `vm-armhf-firmware` part: noble's `qemu-efi-arm_2024.02-2ubuntu0.10_all.deb` from snapshot.ubuntu.com at the pinned timestamp, SHA256 checked against snapcraft.yaml, only `usr/share/AAVMF/AAVMF32_*` kept, organised into the vm component; `vm-build`'s per-arch firmware check skips armhf, the new part checks its own files
-- [ ] 2.5 `packages` part: stage `dpkg` and `ubuntu-keyring`; keep `host/bin/dpkg-deb` (patched) and `usr/share/keyrings/ubuntu-archive-keyring.gpg`, drop the rest of both
-- [ ] 2.6 `pkg-index` part: `suite=resolute`, resolute's dists paths, the same snapshot pin; build-packages unchanged
-- [ ] 2.7 `snap/local/check-components`: fail when `base:` and `patchelf-host`'s / common.sh's base disagree; `ldd` every `host/bin` binary against core26 (no "not found")
-- [ ] 2.8 `make check`; commit `build(snap): core26`
+- [x] 2.1 `base: core26`; comments that say core24
+- [x] 2.2 `snap/local/patchelf-host` and its comments: `/snap/core26/current`
+- [x] 2.3 Stage-packages: add `qemu-system-riscv`; `ovmf` → `ovmf-generic`; drop `qemu-efi-arm`; ltrace for every arch (drop the `to <arch>` lists and the riscv64 comment)
+- [x] 2.4 A `vm-armhf-firmware` part: noble's `qemu-efi-arm_2024.02-2ubuntu0.10_all.deb` from snapshot.ubuntu.com at the pinned timestamp, SHA256 checked against snapcraft.yaml, only `usr/share/AAVMF/AAVMF32_*` kept, organised into the vm component; `vm-build`'s per-arch firmware check skips armhf, the new part checks its own files
+- [x] 2.5 `packages` part: stage `dpkg` and `ubuntu-keyring`; keep `host/bin/dpkg-deb` (patched) and `usr/share/keyrings/ubuntu-archive-keyring.gpg`, drop the rest of both
+- [x] 2.6 `pkg-index` part: `suite=resolute`, resolute's dists paths, the same snapshot pin; build-packages unchanged
+- [x] 2.7 `snap/local/check-components`: fail when `base:` and `patchelf-host`'s / common.sh's base disagree; `ldd` every `host/bin` binary against core26 (no "not found"); also that host/bin has fzf, patchelf and dpkg-deb and the snap the archive keyring
+- [x] 2.8 `make check`; commit `build(snap): core26`
 
 ## 3. idiot on core26
 

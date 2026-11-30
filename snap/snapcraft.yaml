@@ -1,5 +1,5 @@
 name: idiot
-base: core24
+base: core26
 version: git
 summary: Shell environment manager for Ubuntu Core and snap development
 description: |
@@ -140,7 +140,7 @@ parts:
       rustup toolchain install 1.91.1 --profile minimal
     build-packages:
       - git
-    # runs host-side only (auth add/status are host commands): load core24's
+    # runs host-side only (auth add/status are host commands): load core26's
     # loader and libc there, like the other host binaries
     build-attributes:
       - enable-patchelf
@@ -180,23 +180,37 @@ parts:
     build-packages:
       - patchelf
       - binutils # readelf, for patchelf-host's check
-    # fzf runs confined as packaged (core24 is / there). Host commands get a
-    # patched copy in host/bin: a patched binary looks in /snap/core24/<rev>,
-    # which AppArmor won't let a confined process read. patchelf is there
-    # for idiot pkg (core24 has none); only its host copy is kept.
+    # fzf runs confined as packaged (core26 is / there). Host commands get a
+    # patched copy in host/bin: a patched binary looks in /snap/core26/<rev>,
+    # which AppArmor won't let a confined process read. patchelf, dpkg-deb
+    # and the Ubuntu archive keyring are there for idiot pkg (core26 has
+    # none of them); only those are kept of their packages.
     override-build: |
       craftctl default
-      mkdir -p "${CRAFT_PART_INSTALL}/host/bin"
-      cp -p "${CRAFT_PART_INSTALL}/usr/bin/fzf" "${CRAFT_PART_INSTALL}/host/bin/"
-      mv "${CRAFT_PART_INSTALL}/usr/bin/patchelf" "${CRAFT_PART_INSTALL}/host/bin/"
-      rm -rf "${CRAFT_PART_INSTALL}/usr/share/doc/patchelf" \
-          "${CRAFT_PART_INSTALL}/usr/share/man/man1/patchelf.1.gz"
+      i="${CRAFT_PART_INSTALL}"
+      mkdir -p "${i}/host/bin"
+      cp -p "${i}/usr/bin/fzf" "${i}/host/bin/"
+      mv "${i}/usr/bin/patchelf" "${i}/usr/bin/dpkg-deb" "${i}/host/bin/"
+      # the rest of dpkg (dpkg itself, its scripts and data) is never run
+      for f in "${i}"/usr/bin/dpkg* "${i}"/usr/bin/update-alternatives \
+          "${i}"/usr/sbin/start-stop-daemon "${i}"/etc/dpkg "${i}"/etc/apt \
+          "${i}"/etc/alternatives "${i}"/etc/cron.daily "${i}"/etc/logrotate.d \
+          "${i}"/usr/share/dpkg "${i}"/usr/libexec/dpkg "${i}"/var/lib/dpkg \
+          "${i}"/usr/share/polkit-1 "${i}"/usr/lib/systemd; do
+        rm -rf "${f}"
+      done
+      keep="${i}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+      find "${i}/usr/share/keyrings" -type f ! -path "${keep}" -delete
+      rm -rf "${i}/usr/share/doc" "${i}/usr/share/man" "${i}/usr/share/locale" \
+          "${i}/usr/share/lintian"
       "${CRAFT_PROJECT_DIR}/snap/local/patchelf-host" \
-          "${CRAFT_PART_INSTALL}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" host
+          "${i}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" host
     stage-packages:
       - fzf
       - patchelf
-  # idiot pkg's index of noble's release pocket for the build's arch,
+      - dpkg
+      - ubuntu-keyring
+  # idiot pkg's index of resolute's release pocket for the build's arch,
   # stripped to what the resolver reads. snapshot.ubuntu.com serves every
   # arch under /ubuntu (ports too) at a fixed time, so a rebuild gets the
   # same index; the release pocket never changes after release anyway.
@@ -211,6 +225,8 @@ parts:
       - ubuntu-keyring
       - xz-utils
     build-environment:
+      # the base's series (core26: Ubuntu 26.04)
+      - PKG_SUITE: resolute
       - PKG_SNAPSHOT: "20261130T000000Z"
     override-build: |
       set -eu
@@ -224,20 +240,20 @@ parts:
       dest="${CRAFT_PART_INSTALL}/lib/idiot/share/pkg"
       rm -rf "${work:?}"
       mkdir -p "${work}" "${dest}"
-      curl -fsSL --retry 3 -o "${work}/InRelease" "${snapshot}/dists/noble/InRelease"
+      curl -fsSL --retry 3 -o "${work}/InRelease" "${snapshot}/dists/${PKG_SUITE}/InRelease"
       gpgv --keyring /usr/share/keyrings/ubuntu-archive-keyring.gpg \
           --output "${work}/Release" "${work}/InRelease"
       set --
       for comp in main universe; do
         path="${comp}/binary-${arch}/Packages.xz"
-        curl -fsSL --retry 3 -o "${work}/${comp}.xz" "${snapshot}/dists/noble/${path}"
+        curl -fsSL --retry 3 -o "${work}/${comp}.xz" "${snapshot}/dists/${PKG_SUITE}/${path}"
         want="$(awk -v p="${path}" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == p { print $1 }' "${work}/Release")"
         [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/${comp}.xz" | sha256sum -c --quiet
         set -- "$@" "${comp}=${work}/${comp}.xz"
       done
       "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-strip "$@" |
           xz -9 >"${dest}/release.idx.xz"
-      printf '%s\n' "suite=noble" "arch=${arch}" "archive=${archive}" \
+      printf '%s\n' "suite=${PKG_SUITE}" "arch=${arch}" "archive=${archive}" \
           "snapshot=https://snapshot.ubuntu.com/ubuntu" "timestamp=${PKG_SNAPSHOT}" \
           >"${dest}/source"
   # One part per component, each finished by snap/local/component-build:
@@ -281,12 +297,40 @@ parts:
     stage-packages:
       - qemu-system-x86
       - qemu-system-arm
-      - qemu-system-misc
+      - qemu-system-riscv
       - qemu-utils
-      - ovmf
+      # ovmf is a meta-package on 26.04 (it adds the SEV and TDX builds)
+      - ovmf-generic
       - qemu-efi-aarch64
-      - qemu-efi-arm
       - qemu-efi-riscv64
+  # armhf's UEFI firmware: 26.04 has none (edk2 2025.11 builds no 32-bit
+  # ARM), so the vm component keeps noble's. Two pflash images with nothing
+  # linked, from a fixed .deb checked against its SHA256 here.
+  vm-armhf-firmware:
+    plugin: nil
+    build-packages:
+      - curl
+    build-environment:
+      - FW_DEB: "pool/main/e/edk2/qemu-efi-arm_2024.02-2ubuntu0.10_all.deb"
+      - FW_SHA256: "f66ccb4053137ec17129ef36160d25317aae2c025a3432eba7cd4d2b27fcd62e"
+      - FW_SNAPSHOT: "20261130T000000Z"
+    override-build: |
+      set -eu
+      deb="${CRAFT_PART_BUILD}/${FW_DEB##*/}"
+      curl -fsSL --retry 3 -o "${deb}" \
+          "https://snapshot.ubuntu.com/ubuntu/${FW_SNAPSHOT}/${FW_DEB}"
+      printf '%s  %s\n' "${FW_SHA256}" "${deb}" | sha256sum -c --quiet
+      rm -rf "${CRAFT_PART_BUILD}/x"
+      dpkg-deb -x "${deb}" "${CRAFT_PART_BUILD}/x"
+      dest="${CRAFT_PART_INSTALL}/usr/share/AAVMF"
+      mkdir -p "${dest}"
+      for f in AAVMF32_CODE.fd AAVMF32_VARS.fd; do
+        # a link in the package resolves to its file
+        cp -L "${CRAFT_PART_BUILD}/x/usr/share/AAVMF/${f}" "${dest}/${f}"
+        [ -s "${dest}/${f}" ]
+      done
+    organize:
+      '*': (component/vm)/
   tpm-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -369,17 +413,11 @@ parts:
       '*': (component/debug)/
     stage-packages:
       - strace
-      # Ubuntu doesn't build ltrace for riscv64
-      - to amd64:
-          - ltrace
-      - to arm64:
-          - ltrace
-      - to armhf:
-          - ltrace
+      - ltrace
       - gdb
       - lsof
       - file
-      - libmagic-mgc # its database; core24 has libmagic1t64 but not this
+      - libmagic-mgc # its database (libmagic1t64 comes in as file's dependency)
       - binutils
       - elfutils
       - jq

@@ -6,12 +6,12 @@
 #
 # Host commands run bundled tools outside confinement, where they'd load the
 # host's libc (or nothing, on a host without their libraries). Point each
-# executable under <dir>/<subdir> (default: all of <dir>) at core24's loader
+# executable under <dir>/<subdir> (default: all of <dir>) at core26's loader
 # and give every ELF file an RPATH into <dir> (relative to $ORIGIN, since a
-# component's mount path changes with each revision) and then core24.
+# component's mount path changes with each revision) and then core26.
 #
 # Patched files only run host-side: confined, AppArmor denies reading
-# /snap/core24/<rev>, so a tool that also runs confined (fzf) keeps its
+# /snap/core26/<rev>, so a tool that also runs confined (fzf) keeps its
 # packaged copy and gets a patched one in host/ (see snapcraft.yaml).
 # snapcraft's own enable-patchelf does the same patching, but skips files
 # organised into a component.
@@ -22,14 +22,14 @@ usage="usage: patchelf-host <dir> <triplet> [<subdir>]"
 root="${1:?${usage}}"
 triplet="${2:?${usage}}"
 sub="${3:-.}"
-base=/snap/core24/current
+base=/snap/core26/current
 # the build machine's patchelf (a build-package): the part's own usr/bin
 # comes first on PATH during the build, and the debug component ships a
 # patchelf of its own, which can't patch itself while it runs. idiot pkg
 # passes the snap's own (host/bin/patchelf).
 pe="${PATCHELF:-/usr/bin/patchelf}"
 # for the PHDR check below; Ubuntu Core has no readelf (binutils), so
-# idiot pkg may run without it and skip the check (noble's binaries are
+# idiot pkg may run without it and skip the check (resolute's binaries are
 # almost all PIE, which patchelf moves safely)
 re="$(command -v readelf 2>/dev/null)" || re=''
 
@@ -51,7 +51,7 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 		rel="$(dirname "${rel}")"
 	done
 	# the file's own RUNPATH first (private library dirs such as
-	# usr/lib/<triplet>/swtpm), moved under <dir>; then <dir>, then core24
+	# usr/lib/<triplet>/swtpm), moved under <dir>; then <dir>, then core26
 	rpath=''
 	old_ifs="${IFS}"
 	IFS=':'
@@ -78,14 +78,14 @@ find "${root}/${sub}" -type f | while IFS= read -r f; do
 	if [ -n "${re}" ] && "${re}" -lW "${f}" 2>&1 | grep -q 'PHDR segment is not covered'; then
 		# patchelf 0.18 breaks some non-PIE executables (gdb) when it moves
 		# the interpreter: keep only the RPATH change, as a hidden copy,
-		# and run it through core24's loader from a wrapper in its place
+		# and run it through core26's loader from a wrapper in its place
 		dir="$(dirname "${f}")"
 		real=".${f##*/}.real"
 		mv "${f}.unpatched" "${dir}/${real}"
 		"${pe}" --force-rpath --set-rpath "${rpath}" "${dir}/${real}"
 		cat >"${f}" <<-WRAPPER
 			#!/bin/sh
-			# ${f##*/} with core24's loader (see snap/local/patchelf-host)
+			# ${f##*/} with core26's loader (see snap/local/patchelf-host)
 			exec ${base}${interp} --argv0 "\$0" "\$(dirname "\$(readlink -f "\$0")")/${real}" "\$@"
 		WRAPPER
 		chmod 755 "${f}"
