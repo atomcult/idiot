@@ -557,6 +557,8 @@ pub struct Plan {
     /// (package record, asked, needs fetching)
     pub want: Vec<(Pkg, bool, bool)>,
     pub drop: Vec<String>,
+    /// things worth saying that aren't errors
+    pub notes: Vec<String>,
 }
 
 /// What the installed set becomes. Install: the named packages at their
@@ -574,6 +576,7 @@ pub fn resolve(
     from: &[(String, String)],
 ) -> Result<Plan, Vec<String>> {
     let mut errors = Vec::new();
+    let mut notes = Vec::new();
     let inst: HashMap<&str, &Installed> =
         installed.iter().map(|i| (i.pkg.name.as_str(), i)).collect();
     let mut named: BTreeSet<&str> = names.iter().map(String::as_str).collect();
@@ -705,6 +708,17 @@ pub fn resolve(
                 ));
                 continue;
             }
+            // a source that no longer has an installed package: keep it
+            if let (Some(src), Some(i)) = (ctx.only.as_deref(), inst.get(r.name.as_str())) {
+                if !u.source_has(src, &r.name) && src_of(&i.pkg) == Some(src) {
+                    notes.push(format!(
+                        "{src} no longer has {}; keeping {} {}",
+                        r.name, r.name, i.pkg.version
+                    ));
+                    pick = Some((i.pkg.clone(), false));
+                    break;
+                }
+            }
             if keep_ok(&r.name) {
                 if let Some(i) = inst.get(r.name.as_str()).filter(|i| ctx.allows(&i.pkg)) {
                     if r.op.is_empty() || satisfies(&i.pkg.version, &r.op, &r.version) {
@@ -806,7 +820,7 @@ pub fn resolve(
         .filter(|i| !keep.contains(i.pkg.name.as_str()))
         .map(|i| i.pkg.name.clone())
         .collect();
-    Ok(Plan { want, drop })
+    Ok(Plan { want, drop, notes })
 }
 
 // ------------------------------------------------------------ subcommands
@@ -954,6 +968,9 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
                 if writeln!(out, "{line}").is_err() {
                     return 2;
                 }
+            }
+            for n in &plan.notes {
+                eprintln!("{n}");
             }
             for d in &plan.drop {
                 if writeln!(out, "drop\t{d}").is_err() {
@@ -1657,6 +1674,22 @@ mod tests {
         );
         let tm = plan.want.iter().find(|w| w.0.name == "tmux").unwrap();
         assert_eq!(tm.0.version, "3.6b");
+    }
+
+    #[test]
+    fn source_dropped_a_package() {
+        let u = uni(vec![p("tmux", "3.6", "")], &[]);
+        let inst = vec![Installed {
+            pkg: sp("ppa:x/y", "python3.13", "3.13.1", ""),
+            asked: true,
+        }];
+        let plan = resolve(&u, &inst, Mode::Upgrade, &[], &[]).unwrap();
+        assert_eq!(plan.want[0].0.version, "3.13.1");
+        assert!(!plan.want[0].2);
+        assert_eq!(
+            plan.notes,
+            ["ppa:x/y no longer has python3.13; keeping python3.13 3.13.1"]
+        );
     }
 
     #[test]
