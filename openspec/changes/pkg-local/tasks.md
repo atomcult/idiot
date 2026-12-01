@@ -10,8 +10,8 @@
 
 ## 2. The user's own directory
 
-- [ ] 2.1 `share/common.sh`: `snap_tool_dirs` lists `${IDIOT_DATA_HOME}/bin` before idiot pkg's launchers
-- [ ] 2.2 `make check`; commit `feat(run): find the user's own programs in ~/snap/idiot/common/bin`
+- [x] 2.1 `share/common.sh`: `snap_tool_dirs` lists `${IDIOT_DATA_HOME}/bin` before idiot pkg's launchers
+- [x] 2.2 `make check`; commit `feat(run): find the user's own programs in ~/snap/idiot/common/bin`
 
 ## 3. Docs and tests
 

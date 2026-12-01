@@ -415,7 +415,10 @@ snap_tool_dirs() {
     if [ -n "${SNAP:-}" ]; then
         printf '%s\n' "${SNAP}/usr/bin" "${SNAP}/bin"
     elif [ -n "${IDIOT_SNAP:-}" ]; then
-        printf '%s\n' "${IDIOT_SNAP}/host/bin" "${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/bin"
+        # the snap's own, the user's own programs (never changed by idiot),
+        # then idiot pkg's commands
+        printf '%s\n' "${IDIOT_SNAP}/host/bin" "${IDIOT_DATA_HOME}/bin" \
+            "${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/bin"
         for _std_comp in $(snap_component_dirs); do
             printf '%s\n' "${_std_comp}/usr/bin" "${_std_comp}/bin" \
                 "${_std_comp}/usr/sbin" "${_std_comp}/sbin"

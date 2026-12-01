@@ -22,6 +22,7 @@ _from() {
 	"${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/bin")
 		printf 'pkg'
 		;;
+	"${IDIOT_DATA_HOME}/bin") printf 'own' ;;
 	*/components/*)
 		_fr="${1#*/components/}"
 		_fr="${_fr#*/}"
