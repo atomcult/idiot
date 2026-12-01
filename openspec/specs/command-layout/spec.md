@@ -60,6 +60,7 @@ Each renamed command SHALL keep running under its old name:
 | `vm console-log [<name>]` | `vm logs --console [--name <name>]` |
 | `clean all` | `clean` |
 | `store roles` | `store list --account` |
+| `inspect changes` | `inspect state --local --view changes` |
 
 An old name SHALL print one line on stderr naming the new form, then behave
 exactly as the new command with the same arguments: the same stdout, eval
@@ -82,7 +83,11 @@ help after the note.
 
 #### Scenario: Hidden from help
 - **WHEN** the user runs `idiot help`, `idiot assertion help`, `idiot store help` or `idiot auth help`
-- **THEN** none of `assertion pick`, `assertion repos`, `store assertion`, `store roles`, `auth login` or `auth logout` is listed
+- **THEN** none of `assertion pick`, `assertion repos`, `store assertion`, `store roles`, `auth login` or `auth logout` is listed, and `idiot inspect help` doesn't list `changes`
+
+#### Scenario: Changes in the explorer
+- **WHEN** the user runs `idiot inspect changes` on a terminal
+- **THEN** stderr notes it is now `idiot inspect state --local --view changes`, and the state explorer opens on this machine's state at the Changes tab
 
 ### Requirement: Main help
 `idiot help` SHALL list every top-level command under a heading that

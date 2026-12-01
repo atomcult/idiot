@@ -20,6 +20,12 @@ partition from its GPT and print, on stderr:
 - every snap in the seed with its revision and the model's default channel
   for it, and every optional snap the model lists but the seed lacks,
   marked `not seeded`.
+
+When ubuntu-data is readable and holds snapd's `state.json`, it SHALL end
+with one line saying the image has snapd state and naming the command
+that explores it: `idiot inspect state <disk.img>`. It SHALL NOT print the
+installed snaps, connections or changes.
+
 It SHALL need sfdisk, debugfs and mtools, from the host or the `core`
 component, and SHALL NOT need python3. An image without an `ubuntu-seed` partition SHALL fail
 saying it may not be an Ubuntu Core image; a missing file SHALL fail with
@@ -41,28 +47,26 @@ saying it may not be an Ubuntu Core image; a missing file SHALL fail with
 - **WHEN** the host has no python3 (an Ubuntu Core 26 device with `idiot+core` installed) and the user runs `idiot inspect image ubuntu-core-24-amd64.img`
 - **THEN** the same summary is printed as on a host with python3
 
-### Requirement: Booted image details
-When the image's ubuntu-data is readable (not encrypted) and holds snapd's
-`state.json`, `idiot inspect image` SHALL also print, on stderr, the
-installed snaps (revision and tracked channel), the interface connections
-(plug and slot), and the changes (id, status, time and summary), with the
-error lines of any change in the Error state under it. An image whose
-ubuntu-data is encrypted SHALL get the summary only.
-
 #### Scenario: After first boot
-- **WHEN** the image has completed its first boot without full-disk encryption and the user runs `idiot inspect image` on it
-- **THEN** `First boot: complete` is printed, followed by the installed snaps, the connections (`(none)` if there are none) and the changes, such as `Initialize system state`
+- **WHEN** the image has completed its first boot without full-disk encryption and the user runs `idiot inspect image booted.img`
+- **THEN** `First boot: complete` and the seeded snaps are printed, then a line pointing to `idiot inspect state booted.img`, and no installed snaps, connections or changes
 
 #### Scenario: Encrypted data
 - **WHEN** the image's ubuntu-data partition is a LUKS volume
-- **THEN** `First boot: encrypted` is printed and no installed snaps, connections or changes
+- **THEN** `First boot: encrypted` is printed, and no line pointing to `idiot inspect state`
 
 ### Requirement: Extracting snapd's state
+`--extract-state` SHALL be the older form of `idiot inspect state -o
+<file> <disk.img>`: it keeps working, but SHALL NOT be listed in
+`inspect image`'s help, and SHALL say on stderr that `idiot inspect state
+-o <file> <disk.img>` is the way to save the state.
+
 With `--extract-state [<file>]` (or `--extract-state=<file>`), given
 before the image, `idiot inspect image` SHALL also save the image's snapd
 `state.json`, redacted as `idiot inspect state` redacts it, to `<file>`,
 or to `./state.json` when no file is given, readable and writable by the
-user only, and say where it was saved and how many values were redacted.
+user only (replacing a file already there, as it always has), and say
+where it was saved and how many values were redacted.
 The argument after `--extract-state` SHALL be taken
 as the file only when another argument follows it. `--extract-state=` with
 no file SHALL fail before inspecting. When the image has no readable snapd
@@ -95,6 +99,10 @@ message.
 - **WHEN** the image's snapd state holds a device session macaroon and the user runs `idiot inspect image --extract-state st.json booted.img`
 - **THEN** `st.json`'s `data.auth.device.session-macaroon` is `<redacted>`
 
+#### Scenario: The newer form named
+- **WHEN** the user runs `idiot inspect image --extract-state st.json booted.img`
+- **THEN** stderr says `idiot inspect state -o st.json booted.img` is the way to save the state, and `idiot inspect image --help` doesn't list `--extract-state`
+
 ### Requirement: Snap metadata
 `idiot inspect snap <snap-file>` SHALL print the snap's `snap/snapcraft.yaml`
 if the snap contains one and its `meta/snap.yaml` otherwise, on stderr,
@@ -109,16 +117,6 @@ found`. It SHALL need unsquashfs.
 #### Scenario: Not a snap
 - **WHEN** the user runs `idiot inspect snap README.md`
 - **THEN** the command fails saying neither snap/snapcraft.yaml nor meta/snap.yaml was found
-
-### Requirement: Browsing changes
-`idiot inspect changes` SHALL show this machine's `snap changes` in an fzf
-list, previewing `snap change <id>` for the highlighted change, and SHALL
-print nothing and exit zero when the list is closed. It SHALL need fzf and
-snap.
-
-#### Scenario: Browse and close
-- **WHEN** the user runs `idiot inspect changes`, moves through the list and presses Escape
-- **THEN** each highlighted change's tasks were shown in the preview, and the command exits zero printing nothing
 
 ### Requirement: Comparing two images
 `idiot inspect diff [--state] [--tsv] <a.img> <b.img>` SHALL read two
