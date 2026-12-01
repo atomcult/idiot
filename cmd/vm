@@ -67,6 +67,64 @@ _vm_port() {
 	port="$(vm_conf_get "${name}" ssh_port)"
 }
 
+# idiot vm console: the terminal on a detached VM's serial console.
+do_console() {
+	name=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot vm console [--name <name> | <name>]"
+			echo >&2
+			say "Attach the terminal to the serial console of a VM booted with --detach:"
+			say "type into it and see its output. ${BOLD}Ctrl-]${RESET} detaches and leaves the VM"
+			say "running. One attachment at a time; the console log keeps being written."
+			say "(If idiot is killed while attached, run reset to fix the terminal.)"
+			exit 0
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name requires an argument"
+			name="${2}"
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${name}" ] || die "usage: idiot vm console [--name <name> | <name>]"
+			name="${1}"
+			;;
+		esac
+		shift
+	done
+	name="$(vm_resolve "${name}")" || exit 1
+	vm_running "${name}" || die "VM '${name}' is not running — boot it: idiot vm boot --detach --name ${name}"
+	_dc_dir="$(vm_dir "${name}")"
+	[ -S "${_dc_dir}/console.sock" ] ||
+		die "VM '${name}' has no console socket: its console is on the terminal that booted it (or it was detached by an older idiot: stop it and boot it again with --detach)"
+	[ -t 0 ] && [ -t 1 ] || die "idiot vm console needs a terminal"
+	_dc_h="$(helper idiot-helper)" || exit 1
+	# one attachment at a time (qemu would queue a second one silently)
+	_dc_lock="${_dc_dir}/console.lock"
+	if ! mkdir "${_dc_lock}" 2>/dev/null; then
+		_dc_pid="$(cat "${_dc_lock}/pid" 2>/dev/null)" || _dc_pid=''
+		if [ -n "${_dc_pid}" ] && kill -0 "${_dc_pid}" 2>/dev/null; then
+			die "VM '${name}'s console is already attached (pid ${_dc_pid})"
+		fi
+		rm -rf "${_dc_lock:?}"
+		mkdir "${_dc_lock}" || die "can't lock ${_dc_lock}"
+	fi
+	printf '%s\n' "$$" >"${_dc_lock}/pid"
+	_dc_stty="$(stty -g)"
+	trap 'stty "${_dc_stty}"; rm -rf "${_dc_lock:?}"' EXIT
+	trap 'exit 130' INT TERM
+	say "${DIM}Attached to ${name}'s console — Ctrl-] detaches (the VM keeps running)${RESET}"
+	stty raw -echo
+	"${_dc_h}" console "${_dc_dir}/console.sock"
+	_dc_rc=$?
+	stty "${_dc_stty}"
+	echo >&2
+	say "${DIM}Detached from ${name}'s console${RESET}"
+	exit "${_dc_rc}"
+}
+
 do_ssh() {
 	port=''
 	name=''
@@ -522,6 +580,7 @@ do_run() {
 			help_command "install" "Install snaps (files or from the store) into a running VM"
 			help_command "logs" "Print a VM's journal, a snap's logs or the console log"
 			help_command "ssh" "SSH into a running VM"
+			help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
 			help_command "scp" "Copy files to/from a running VM"
 			help_command "vars" "Inspect a VM's UEFI SB variables"
 			help_command "tpm" "Inspect a VM's TPM state with tpm2-tools"
@@ -718,7 +777,9 @@ do_run() {
 	# refuses stdio when it daemonizes) it goes only to the log, and QMP is
 	# the only monitor.
 	if [ "${detach}" -eq 1 ]; then
-		con_chardev="file,id=con0,path=${workdir}/serial.log"
+		# a socket idiot vm console attaches to; still logged
+		rm -f "${workdir}/console.sock"
+		con_chardev="socket,id=con0,path=${workdir}/console.sock,server=on,wait=off,logfile=${workdir}/serial.log"
 		mon_flags=''
 		detach_flags='-daemonize'
 	else
@@ -774,7 +835,8 @@ do_run() {
 		# qemu runs on with the swtpm: leave it to --terminate
 		detached=1
 		say "VM ${BOLD}${name}${RESET} runs in the background"
-		say "${DIM}console: idiot vm logs --console -f --name ${name}; stop: idiot vm stop ${name}${RESET}"
+		say "${DIM}console: idiot vm console ${name} (watch: idiot vm logs --console -f --name ${name});" \
+			"stop: idiot vm stop ${name}${RESET}"
 		exit 0
 	fi
 	say "${DIM}VM ${name} stopped; its state is kept (boot again: idiot vm boot --name ${name})${RESET}"
@@ -1865,6 +1927,10 @@ main() {
 	ssh)
 		shift
 		do_ssh "$@"
+		;;
+	console)
+		shift
+		do_console "$@"
 		;;
 	scp)
 		shift

@@ -7,9 +7,9 @@
 
 ## 2. cmd/vm
 
-- [ ] 2.1 Detached boots: the socket chardev with `logfile`; the success message names `idiot vm console`
-- [ ] 2.2 `vm console [--name <n> | <n>]`: choose the VM like `ssh`; refuse not running / no socket (foreground, or detached by an older idiot) / already attached (a `console.lock` with a live pid) / no terminal; save the terminal with `stty -g`, `stty raw -echo`, restore in a trap; say `Ctrl-] to detach` first
-- [ ] 2.3 Help, `vm help`; `make check`; commit `feat(vm): vm console attaches to a detached VM`
+- [x] 2.1 Detached boots: the socket chardev with `logfile`; the success message names `idiot vm console`
+- [x] 2.2 `vm console [--name <n> | <n>]`: choose the VM like `ssh`; refuse not running / no socket (foreground, or detached by an older idiot) / already attached (a `console.lock` with a live pid) / no terminal; save the terminal with `stty -g`, `stty raw -echo`, restore in a trap; say `Ctrl-] to detach` first
+- [x] 2.3 Help, `vm help`; `make check`; commit `feat(vm): vm console attaches to a detached VM`
 
 ## 3. Docs and tests
 
