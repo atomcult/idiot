@@ -2,8 +2,8 @@
 
 ## 1. inspect changes as an alias
 
-- [ ] 1.1 Add `inspect changes|inspect state --local --view changes` to `IDIOT_ALIASES` in `share/aliases.sh`. Delete `cmd/inspect/changes`, its line in `cmd/inspect/help`, and its two rows in `cmd/doctor`'s tool table. Verify that `idiot inspect changes` notes the new name and opens the explorer on the Changes tab (as root in a container, or with sudo here), and that `idiot inspect help` no longer lists it.
-- [ ] 1.2 Run `make check`, then commit `refactor(inspect): changes is the state explorer's Changes tab`.
+- [x] 1.1 Add `inspect changes|inspect state --local --view changes` to `IDIOT_ALIASES` in `share/aliases.sh`. Delete `cmd/inspect/changes`, its line in `cmd/inspect/help`, and its two rows in `cmd/doctor`'s tool table. Verify that `idiot inspect changes` notes the new name and opens the explorer on the Changes tab (as root in a container, or with sudo here), and that `idiot inspect help` no longer lists it.
+- [x] 1.2 Run `make check`, then commit `refactor(inspect): changes is the state explorer's Changes tab`.
 
 ## 2. inspect image: the seed side
 

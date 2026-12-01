@@ -15,7 +15,8 @@ assertion repos|model
 auth login|auth use
 auth logout|auth unset
 clean all|clean
-store roles|store list --account'
+store roles|store list --account
+inspect changes|inspect state --local --view changes'
 
 # Print "<n>|<new words>" when the first one or two words ($1, $2) are an
 # old name, n being how many of them it is; fail otherwise.

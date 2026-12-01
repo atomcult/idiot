@@ -233,8 +233,6 @@ inspect diff|debugfs|e2fsprogs
 inspect diff|mcopy|mtools
 inspect diff|mdir|mtools
 inspect snap|unsquashfs|squashfs-tools
-inspect changes|snap|snapd
-inspect changes|fzf|fzf
 kernel|git|git
 kernel|fzf|fzf
 example|git|git

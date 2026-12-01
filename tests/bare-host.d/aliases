@@ -38,6 +38,7 @@ auth logout|auth unset
 clean all|clean
 store roles|store list --account
 vm console-log|vm logs --console
+inspect changes|inspect state --local --view changes
 EOF
 
 # the same stdout, the note only on stderr
