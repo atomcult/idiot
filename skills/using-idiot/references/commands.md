@@ -24,7 +24,7 @@ in the same shell (see SKILL.md). They run confined under the snap.
 | `idiot status` | Active store, credential (and expiry), arch, lp user, profile |
 | `idiot prompt [--format store,arch,cred,lp,profile] [--separator s]` | The same as one segment on stdout |
 | `idiot auth list` / `status` | Saved credentials with expiry and store; the active one's login status (`status` asks the store) |
-| `idiot auth add <name> [--permissions …] [--snaps …] [--channels …] [--expires …]` | Logs in (interactive: password and OTP) and saves a credential paired with the active store (`--any`: for any store). Doesn't activate it. **Leave to the user.** |
+| `idiot auth add <name> [--permissions …] [--snaps …] [--channels …] [--expires …]` | Logs in (interactive: an inline card on a terminal, with the permissions, snaps, channels and expiry editable, the password masked and the OTP asked only when needed; `IDIOT_UI=plain` or a terminal that can't hold it: line prompts) and saves a credential paired with the active store (`--any`: for any store). Doesn't activate it. **Leave to the user.** |
 | `idiot auth use <name>` / `unset` | Activate / clear a credential (sets `SNAPCRAFT_STORE_CREDENTIALS`, `UBUNTU_STORE_AUTH`, `IDIOT_ACTIVE_CRED`) |
 | `idiot auth import <name> <file>` | Save a credential exported by snapcraft |
 | `idiot auth export [<name>] [-f <file>]` | Credential on stdout, or to a file. **Never let it reach the transcript.** |

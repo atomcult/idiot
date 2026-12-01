@@ -59,7 +59,8 @@ command reference.
   stdout. Only run it with `--file <path>` or piped straight into the
   command that needs it, never so its output reaches the transcript.
 - **Leave logins to the user.** `idiot auth add` asks for the Ubuntu One
-  password and one-time code: ask the user to run it themselves.
+  password and one-time code (in its login card): ask the user to run it
+  themselves.
 - **Confirm before destroying anything.** `clean`, `vm reset`, `vm delete`,
   `auth remove`, `store remove` and `profile remove` delete data. Ask the
   user first, then pass `--yes` where the command needs a terminal to

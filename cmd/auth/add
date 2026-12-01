@@ -4,9 +4,10 @@
 # Usage: idiot auth add <name> [--permissions [<list>]] [--snaps <list>]
 #                              [--channels <list>] [--expires <when>]
 #
-# The login itself is idiot-store's (tools/idiot-store): it prompts on the
-# terminal and writes the credential to a new private file, which is then
-# renamed into place. Everything is checked before it prompts.
+# The login itself is idiot-store's (tools/idiot-store): it asks in its
+# login card on a terminal that can hold one (else with line prompts) and
+# writes the credential to a new private file, which is then renamed into
+# place. Everything is checked before it asks.
 
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
@@ -17,7 +18,7 @@ usage() {
 	help_heading "Usage:" "idiot auth add <name> [options]"
 	echo >&2
 	help_heading "Options:"
-	help_option "--permissions [<list>]" "Comma-separated permissions; no list: pick them"
+	help_option "--permissions [<list>]" "Comma-separated permissions; no list: none ticked, pick them"
 	help_option "--snaps <list>" "Only these snaps (default: any)"
 	help_option "--channels <list>" "Only these channels (default: any)"
 	help_option "--expires <when>" "ISO 8601 date/time, or <N>d from now (default: 365d)"
@@ -28,6 +29,13 @@ usage() {
 		help_option "${_p}" "${_d}"
 	done
 	say "${DIM}Default: the package_* permissions (as snapcraft export-login).${RESET}"
+	echo >&2
+	say "On a terminal the login is a card: the store, the permissions (Enter picks),"
+	say "snaps, channels and expiry, each editable, then your Ubuntu One email and"
+	say "password (shown as dots), and a one-time password if your account asks."
+	say "A refused password can be typed again. ↑↓ move, Enter on the password"
+	say "logs in, Esc cancels. IDIOT_UI=plain (or a small terminal) asks line by"
+	say "line instead."
 }
 
 # Pick permissions in fzf, print them comma-separated (nothing if cancelled).
@@ -52,6 +60,11 @@ expiry() {
 	[ "${_ex_epoch}" -gt "$(date -u +%s)" ] ||
 		die "expiry '${1}' is in the past"
 	date -u -d "@${_ex_epoch}" +%Y-%m-%dT%H:%M:%S+00:00
+}
+
+# $1 without its colour escapes (the card draws its own)
+_plain() {
+	printf '%s' "${1}" | sed "s/$(printf '\033')\[[0-9;]*m//g"
 }
 
 main() {
@@ -105,14 +118,19 @@ main() {
 	require_no_cred "${name}"
 	expires="$(expiry "${expires}")" || exit 1
 	helper="$(store_helper)" || exit 1
+	# the card when the terminal can hold it (idiot-store asks it): it
+	# offers the permissions itself, so no picker first
+	card=0
+	"${helper}" login --check-card 2>/dev/null && card=1
 
-	if [ -z "${permissions}" ]; then
+	if [ -z "${permissions}" ] && [ "${card}" -eq 0 ]; then
 		permissions="$(pick_permissions)" || :
 		[ -n "${permissions}" ] || die "no permissions picked"
 	fi
 	_old_ifs="${IFS}"
 	IFS=','
 	for _perm in ${permissions}; do
+		[ -n "${_perm}" ] || continue
 		is_store_permission "${_perm}" ||
 			die "unknown permission '${_perm}' (see: idiot auth add --help)"
 	done
@@ -122,27 +140,41 @@ main() {
 	# hidden, in the private auth dir so the rename keeps it there; the
 	# helper creates it (O_EXCL, 0600), so it must not exist yet
 	tmpfile="${IDIOT_AUTH_DIR}/.new.${name}.$$"
-	rm -f "${tmpfile}"
-	trap 'rm -f "${tmpfile}"' EXIT
+	# what the card settled on (the expiry, permissions…; no secret), and
+	# the permissions it offers
+	result="${IDIOT_AUTH_DIR}/.result.${name}.$$"
+	choices="$(mktemp)" || die "can't create a temporary file"
+	rm -f "${tmpfile}" "${result}"
+	trap 'rm -f "${tmpfile}" "${result}" "${choices}"' EXIT
 	trap 'exit 130' INT TERM
+	printf '%s\n' "${STORE_PERMISSIONS}" >"${choices}"
 
-	say "Logging in to the Snap Store for ${BOLD}${name}${RESET} ${DIM}(Ubuntu One account)${RESET}"
+	if [ "${any}" -eq 1 ]; then
+		for_store='any store'
+	else
+		for_store="$(store_label "${UBUNTU_STORE_ID:-}")"
+	fi
+	[ "${card}" -eq 1 ] ||
+		say "Logging in to the Snap Store for ${BOLD}${name}${RESET} ${DIM}(Ubuntu One account)${RESET}"
 	rc=0
 	"${helper}" login --output "${tmpfile}" \
 		--permissions "${permissions}" \
 		${snaps:+--snaps "${snaps}"} \
 		${channels:+--channels "${channels}"} \
 		--expires "${expires}" \
-		--description "idiot@$(uname -n)" >&2 || rc=$?
+		--description "idiot@$(uname -n)" \
+		--name "${name}" --store-label "$(_plain "${for_store}")" \
+		--choices "${choices}" --result "${result}" >&2 || rc=$?
 	[ "${rc}" -eq 0 ] || exit "${rc}"
+	# the card may have changed the expiry
+	_settled="$(sed -n 's/^expires=//p' "${result}" 2>/dev/null)"
+	[ -z "${_settled}" ] || expires="${_settled}"
 
 	mv "${tmpfile}" "${dest}"
 	if [ "${any}" -eq 1 ]; then
 		record_cred_store "${name}" "${CRED_ANY_STORE}"
-		for_store='any store'
 	else
 		record_cred_store "${name}" "${UBUNTU_STORE_ID:-}"
-		for_store="$(store_label "${UBUNTU_STORE_ID:-}")"
 	fi
 	record_expiry "${name}" "${expires}" || :
 	say "Added credentials '${BOLD}${name}${RESET}' for ${for_store} ${DIM}(expires ${expires%%T*})${RESET}"

@@ -36,7 +36,7 @@
 ## 4. auth add uses it
 
 - [ ] 4.1 In `cmd/auth/add`, run `idiot-store login --check-card`. When it passes, pass `--name`, `--store-label`, `--choices` (from `STORE_PERMISSIONS`) and `--result`, skip the fzf picker, and read the result for the expiry and the message. Otherwise keep today's flow with `--plain`. Verify by logging in on a real terminal, which needs the user's Ubuntu One account: ask the user to do it, and never enter their credentials. Verify `IDIOT_UI=plain` and a 50-column terminal give the plain prompts.
-- [ ] 4.2 Update `idiot auth add --help` (the card, `IDIOT_UI=plain`), the README's auth section and `skills/using-idiot`. Run `make check`, then commit `feat(auth): log in with the card`.
+- [x] 4.2 Update `idiot auth add --help` (the card, `IDIOT_UI=plain`), the README's auth section and `skills/using-idiot`. Run `make check`, then commit `feat(auth): log in with the card`.
 
 ## 5. bare-host
 

@@ -25,10 +25,15 @@ make install                   # installs to ~/.local by default
 make install PREFIX=/usr/local # optional: override install prefix
 ```
 
-This builds `idiot-store`, idiot's Snap Store client, so it needs a Rust
-toolchain (`cargo`). `idiot auth` doesn't need snapcraft: `idiot auth add`
-logs in itself and can scope the credential
-(`--permissions`, `--snaps`, `--channels`, `--expires`).
+This builds idiot's Rust helpers (one Cargo workspace in `tools/`:
+`idiot-store`, its Snap Store client, `idiot-helper` and `idiot-fetch`),
+so it needs a Rust toolchain (`cargo`). `idiot auth` doesn't need
+snapcraft: `idiot auth add` logs in itself, in a card on your terminal
+where the store, permissions, snaps, channels and expiry can be changed
+before you log in, and a mistyped password can be typed again
+(`IDIOT_UI=plain` asks line by line). It can scope the credential from
+the command line too (`--permissions`, `--snaps`, `--channels`,
+`--expires`).
 
 Or as a snap (strictly confined, no interfaces to connect; built for
 amd64, arm64, armhf and riscv64):
