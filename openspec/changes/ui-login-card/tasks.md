@@ -35,10 +35,10 @@
 
 ## 4. auth add uses it
 
-- [ ] 4.1 In `cmd/auth/add`, run `idiot-store login --check-card`. When it passes, pass `--name`, `--store-label`, `--choices` (from `STORE_PERMISSIONS`) and `--result`, skip the fzf picker, and read the result for the expiry and the message. Otherwise keep today's flow with `--plain`. Verify by logging in on a real terminal, which needs the user's Ubuntu One account: ask the user to do it, and never enter their credentials. Verify `IDIOT_UI=plain` and a 50-column terminal give the plain prompts.
+- [x] 4.1 In `cmd/auth/add`, run `idiot-store login --check-card`. When it passes, pass `--name`, `--store-label`, `--choices` (from `STORE_PERMISSIONS`) and `--result`, skip the fzf picker, and read the result for the expiry and the message. Otherwise keep today's flow with `--plain`. Verify by logging in on a real terminal, which needs the user's Ubuntu One account: ask the user to do it, and never enter their credentials. Verify `IDIOT_UI=plain` and a 50-column terminal give the plain prompts.
 - [x] 4.2 Update `idiot auth add --help` (the card, `IDIOT_UI=plain`), the README's auth section and `skills/using-idiot`. Run `make check`, then commit `feat(auth): log in with the card`.
 
 ## 5. bare-host
 
 - [x] 5.1 In bare-host, check that `auth add` under `script` (output to a file) draws no card, asks `Email:` on a line, and on end of input saves nothing. Check that `idiot-store login --check-card` fails there. Check that the snap's three helpers run (`--version` or usage) from `lib/idiot/libexec`. Run `make check`, then commit `test(bare-host): the login falls back to plain prompts`.
-- [ ] 5.2 Have the user build the snap (`snapcraft pack`, which checks the one `helpers` part) and run `tests/bare-host` (24.04 and 26.04). Check the helpers' sizes in the snap, and fix any failures.
+- [x] 5.2 Have the user build the snap (`snapcraft pack`, which checks the one `helpers` part) and run `tests/bare-host` (24.04 and 26.04). Check the helpers' sizes in the snap, and fix any failures.

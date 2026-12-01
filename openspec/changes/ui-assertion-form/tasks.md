@@ -31,4 +31,4 @@
   - `edit` raising the revision.
 
   Run `make check`, then commit `test(bare-host): the assertion draft sheet`.
-- [ ] 4.2 Have the user build the snap and run `tests/bare-host` (24.04 and 26.04), and fix any failures.
+- [x] 4.2 Have the user build the snap and run `tests/bare-host` (24.04 and 26.04), and fix any failures.
