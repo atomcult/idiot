@@ -2,9 +2,9 @@
 
 ## 1. The writer
 
-- [ ] 1.1 `share/assertion.sh`: the `base` header defaults to `core26`
-- [ ] 1.2 `as_model_snaps`: before proposing an essential gadget or kernel, `as_lookup` it and check `as_channel_field` for the architecture; without a revision, say so on stderr and ask with no default, or without a terminal fail through `as_not_released`
-- [ ] 1.3 `make check`; commit `feat(assertion): core26 by default, essentials only where the store has them`
+- [x] 1.1 `share/assertion.sh`: the `base` header defaults to `core26`
+- [x] 1.2 `as_model_snaps`: before proposing an essential gadget or kernel, `as_lookup` it and check `as_channel_field` for the architecture; without a revision, say so on stderr and ask with no default, or without a terminal fail through `as_not_released`
+- [x] 1.3 `make check`; commit `feat(assertion): core26 by default, essentials only where the store has them`
 
 ## 2. Docs and tests
 

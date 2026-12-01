@@ -454,6 +454,20 @@ as_model_snaps() {
                 "${as_rec}" && continue
             ;;
         esac
+        # a proposed gadget or kernel only where the store has it for this
+        # architecture (pi-kernel has no armhf revision in 26/stable)
+        case "${_role}" in
+        gadget | kernel)
+            if [ -n "${_name}" ] && as_lookup "${_name}" &&
+                [ -z "$(as_channel_field "${_name}" "${_chan}" 2)" ]; then
+                [ "${as_tty}" -eq 1 ] || as_not_released "${_name}" "${_chan}"
+                say "${YELLOW}!${RESET} ${_name} has no ${as_arch} revision in ${_chan} —" \
+                    "give the ${_role}"
+                _name=''
+                _chan=''
+            fi
+            ;;
+        esac
         if [ "${_opt}" -eq 1 ]; then
             # a kernel only with a gadget; without a terminal, only --snap's
             if [ "${_role}" = kernel ] &&
@@ -792,7 +806,7 @@ as_model_headers() {
     as_header architecture "Architecture" "${as_arch}" 1
     as_arch="$(as_get architecture)"
     as_model_kind
-    as_header base "Base" core24 1
+    as_header base "Base" core26 1
     as_header grade "Grade (dangerous, signed or secured)" signed 1
     # the global store has no store header
     if [ -n "${UBUNTU_STORE_ID:-}" ] || as_has store; then
