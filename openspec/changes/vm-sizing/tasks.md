@@ -2,11 +2,11 @@
 
 ## 1. cmd/vm
 
-- [ ] 1.1 `--memory <n[M|G]>` and `--cpus <n>` for `boot` and the bare form; help and usage line
-- [ ] 1.2 Checks before qemu: memory 256 MB to `MemTotal` (`/proc/meminfo`), CPUs 1 to `nproc`, each failure naming the limit
-- [ ] 1.3 `vm.conf` keys `memory` (MB) and `cpus`, recorded when given, read otherwise; defaults 2048 and `nproc`; the qemu command line uses them
-- [ ] 1.4 `vm list`: MEMORY and CPUS columns
-- [ ] 1.5 `make check`; commit `feat(vm): --memory and --cpus, remembered per VM`
+- [x] 1.1 `--memory <n[M|G]>` and `--cpus <n>` for `boot` and the bare form; help and usage line
+- [x] 1.2 Checks before qemu: memory 256 MB to `MemTotal` (`/proc/meminfo`), CPUs 1 to `nproc`, each failure naming the limit
+- [x] 1.3 `vm.conf` keys `memory` (MB) and `cpus`, recorded when given, read otherwise; defaults 2048 and `nproc`; the qemu command line uses them
+- [x] 1.4 `vm list`: MEMORY and CPUS columns
+- [x] 1.5 `make check`; commit `feat(vm): --memory and --cpus, remembered per VM`
 
 ## 2. Docs and tests
 

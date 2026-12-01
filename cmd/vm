@@ -500,6 +500,8 @@ do_run() {
 	gfx=''
 	ssh_port=''
 	ports=''
+	memory=''
+	cpus=''
 	detach=0
 
 	# Parse arguments
@@ -535,6 +537,8 @@ do_run() {
 			help_option "--port <host:guest>" "Additional port mapping (repeatable)"
 			help_option "--state-dir <dir>" "Keep the VM's state here"
 			help_option "--detach" "Run in the background (the console goes to its log)"
+			help_option "--memory <size>" "Guest memory: MB, or with M/G (default: 2G; remembered)"
+			help_option "--cpus <n>" "Guest CPUs (default: all the host's; remembered)"
 			echo >&2
 			say "Each VM keeps its disk overlay, UEFI variables and TPM state between runs,"
 			say "in ${DIM}${IDIOT_VM_DIR}/<name>${RESET}; the image is never written unless"
@@ -586,6 +590,21 @@ do_run() {
 			ports="${ports:+${ports} }${2}"
 			shift
 			;;
+		--memory)
+			[ -n "${2:-}" ] || die "--memory requires a size (e.g. 4G)"
+			memory="$(_memory_mb "${2}")" || exit 1
+			_check_size "${memory}" 1
+			shift
+			;;
+		--cpus)
+			[ -n "${2:-}" ] || die "--cpus requires a number"
+			case "${2}" in
+			*[!0-9]* | 0*) die "--cpus: expected a number of CPUs, got '${2}'" ;;
+			esac
+			cpus="${2}"
+			_check_size 256 "${cpus}"
+			shift
+			;;
 		--state-dir)
 			[ -n "${2:-}" ] || die "--state-dir requires a directory argument"
 			state_dir="${2}"
@@ -607,7 +626,7 @@ do_run() {
 
 	[ -n "${name}${image}" ] || die \
 		"usage: idiot vm [--name <name>] [--arch <arch>] [--sb] [--in-place] [--tpm] [--no-gfx] \
-[--ssh-port <port>] [--port <host:guest>] [--state-dir <dir>] [--detach] [<image>] [-- <qemu-args>]"
+[--ssh-port <port>] [--port <host:guest>] [--memory <size>] [--cpus <n>] [--state-dir <dir>] [--detach] [<image>] [-- <qemu-args>]"
 	if [ -n "${image}" ]; then
 		[ -f "${image}" ] || die "image not found: ${image}"
 		image="$(cd "$(dirname "${image}")" && pwd)/${image##*/}"
@@ -662,6 +681,15 @@ do_run() {
 	gfx="${gfx:-0}"
 	vm_conf_set "${name}" tpm "${tpm}"
 	vm_conf_set "${name}" gfx "${gfx}"
+	# size: given (recorded), else recorded, else 2 GB and every host CPU
+	[ -z "${memory}" ] || vm_conf_set "${name}" memory "${memory}"
+	[ -z "${cpus}" ] || vm_conf_set "${name}" cpus "${cpus}"
+	memory="$(vm_conf_get "${name}" memory)"
+	cpus="$(vm_conf_get "${name}" cpus)"
+	memory="${memory:-2048}"
+	cpus="${cpus:-$(nproc)}"
+	# recorded ones too: the host may have changed since
+	_check_size "${memory}" "${cpus}"
 	vm_conf_set "${name}" ports "${ports}"
 	[ -f "${image}" ] || die "image not found: ${image} (VM '${name}' was created from it)"
 
@@ -718,8 +746,8 @@ do_run() {
 	# shellcheck disable=SC2086,SC2154 # qemu_* from vm_find_qemu
 	${qemu_env} "${qemu_path}" \
 		${qemu_data_flags} \
-		-smp "$(nproc)" \
-		-m 2048 \
+		-smp "${cpus}" \
+		-m "${memory}" \
 		${machine_flags} \
 		${kvm_flags} \
 		-net nic,model=virtio \
@@ -753,13 +781,43 @@ do_run() {
 	exit "${qemu_rc}"
 }
 
+# Size $1 (a number of MB, or with M or G) in MB; dies on anything else.
+_memory_mb() {
+	case "${1}" in
+	*[!0-9MGmg]* | [!0-9]* | *[MGmg]?*) die "--memory: expected a size like 4096, 512M or 4G, got '${1}'" ;;
+	*[Gg]) printf '%s' "$((${1%[Gg]} * 1024))" ;;
+	*[Mm]) printf '%s' "${1%[Mm]}" ;;
+	*) printf '%s' "${1}" ;;
+	esac
+}
+
+# MB $1 as vm list shows it: whole gigabytes as G, else M.
+_memory_shown() {
+	if [ "$((${1} % 1024))" -eq 0 ]; then
+		printf '%sG' "$((${1} / 1024))"
+	else
+		printf '%sM' "${1}"
+	fi
+}
+
+# Refuse memory $1 (MB) or CPUs $2 the host can't give, before qemu starts.
+_check_size() {
+	_cs_total="$(awk '/^MemTotal:/ { print int($2 / 1024); exit }' /proc/meminfo 2>/dev/null)"
+	[ "${1}" -ge 256 ] || die "--memory: at least 256M, got ${1}M"
+	[ -z "${_cs_total}" ] || [ "${1}" -le "${_cs_total}" ] ||
+		die "--memory: $(_memory_shown "${1}") is more than this host has ($(_memory_shown "${_cs_total}"))"
+	_cs_n="$(nproc)"
+	[ "${2}" -le "${_cs_n}" ] ||
+		die "--cpus: ${2} is more than this host has (${_cs_n})"
+}
+
 do_list() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot vm list"
 		echo >&2
-		say "Prints each VM's name, architecture, state, ssh port, --port forwards"
-		say "and image."
+		say "Prints each VM's name, architecture, state, ssh port, --port forwards,"
+		say "memory, CPUs and image."
 		exit 0
 		;;
 	esac
@@ -770,12 +828,15 @@ do_list() {
 		exit 0
 	}
 	printf '%s\n' "${_names}" | {
-		printf '%-20s %-8s %-8s %-6s %-16s %s\n' NAME ARCH STATE PORT FORWARDS IMAGE
+		printf '%-20s %-8s %-8s %-6s %-16s %-7s %-5s %s\n' NAME ARCH STATE PORT FORWARDS MEMORY CPUS IMAGE
 		while IFS= read -r _n; do
 			vm_running "${_n}" && _state=running || _state=stopped
 			_fw="$(vm_conf_get "${_n}" ports | tr ' ' ',')"
-			printf '%-20s %-8s %-8s %-6s %-16s %s\n' "${_n}" "$(vm_conf_get "${_n}" arch)" \
-				"${_state}" "$(vm_conf_get "${_n}" ssh_port)" "${_fw:--}" "$(vm_conf_get "${_n}" image)"
+			_mem="$(vm_conf_get "${_n}" memory)"
+			_cpu="$(vm_conf_get "${_n}" cpus)"
+			printf '%-20s %-8s %-8s %-6s %-16s %-7s %-5s %s\n' "${_n}" "$(vm_conf_get "${_n}" arch)" \
+				"${_state}" "$(vm_conf_get "${_n}" ssh_port)" "${_fw:--}" \
+				"$(_memory_shown "${_mem:-2048}")" "${_cpu:-$(nproc)}" "$(vm_conf_get "${_n}" image)"
 		done
 	}
 }
