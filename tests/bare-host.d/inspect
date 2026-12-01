@@ -178,4 +178,32 @@ fails "-o refuses an existing file" '\-\-force' -o "${work}/saved.json" "${fixtu
 	ok "inspect state -o --force: overwrites" ||
 	fail "inspect state -o --force"
 
+# the explorer (idiot-helper's terminal UI) under script: switch view,
+# filter, open the tree at a connection, back, quit; the terminal is
+# restored and nothing unredacted is drawn. script's shell has no idiot
+# function: load the integration in it.
+explore="bash -c 'eval \"\$(idiot init bash)\" && stty cols 100 rows 30 && idiot inspect state ${fixture}'"
+(
+	sleep 3
+	printf '2'
+	sleep 0.5
+	printf '/camera'
+	sleep 0.5
+	printf '\r\r'
+	sleep 0.5
+	printf '\177'
+	sleep 0.5
+	printf 'q'
+) | script -qfec "${explore}" /dev/null >"${work}/ui.tty" 2>&1
+rc=$?
+[ "${rc}" -eq 0 ] && grep -aq $'\e\\[?1049l' "${work}/ui.tty" && grep -aq 'Connections' "${work}/ui.tty" &&
+	! leaks "${work}/ui.tty" &&
+	ok "inspect state: the explorer opens, filters, goes back and quits, the terminal restored" ||
+	fail "inspect state: explorer: rc ${rc}, $(tr -d '\r' <"${work}/ui.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+small="bash -c 'eval \"\$(idiot init bash)\" && stty cols 50 rows 12 && idiot inspect state ${fixture}'"
+out="$(script -qfec "${small}" /dev/null </dev/null 2>&1)"
+printf '%s\n' "${out}" | grep -q 'at least 60×16 .*--json or -o' &&
+	ok "inspect state: a 50×12 terminal is refused, pointing at --json" ||
+	fail "inspect state: small terminal: $(printf '%s' "${out}" | tr -d '\r' | tail -c 200)"
+
 rm -rf "${work}"

@@ -38,5 +38,5 @@
 
 ## 4. bare-host
 
-- [ ] 4.1 In `tests/bare-host.d/inspect`, run the explorer under `script` on the booted image's state. Send `2`, `/`, a filter, Enter, Backspace and `q`, then check for exit 0, nothing on stdout, and that the alternate screen was left. Also check that a 50×12 `stty` size fails with the `--json` hint. Run `make check`, then commit `test(bare-host): the state explorer`.
+- [x] 4.1 In `tests/bare-host.d/inspect`, run the explorer under `script` on the booted image's state. Send `2`, `/`, a filter, Enter, Backspace and `q`, then check for exit 0, nothing on stdout, and that the alternate screen was left. Also check that a 50×12 `stty` size fails with the `--json` hint. Run `make check`, then commit `test(bare-host): the state explorer`.
 - [ ] 4.2 Have the user build the snap and run `tests/bare-host` (24.04 and 26.04). Check the idiot-helper size in the snap, and fix any failures.
