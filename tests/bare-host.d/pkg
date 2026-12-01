@@ -104,6 +104,18 @@ o="$(idiot pkg upgrade 2>&1)"
 	ok "pkg: upgrade moves a noble prefix to resolute" || fail "pkg: series upgrade: ${o}"
 rm -f "${prefix}/state/series.saved"
 
+# which package has a command
+idiot pkg provides rg 2>/dev/null | grep -q '^ripgrep	installed$' &&
+	idiot pkg provides fdfind 2>/dev/null | grep -q '^fd-find	' &&
+	ok "pkg: provides rg and fdfind" || fail "pkg: provides"
+o="$(idiot pkg install fdfind 2>&1)" && fail "pkg: installed a command name" ||
+	{ printf '%s' "${o}" | grep -q "'fdfind' is a command in fd-find" &&
+		ok "pkg: install <command> names its package" || fail "pkg: install fdfind: ${o}"; }
+o="$(idiot pkg provides no-such-command 2>/dev/null)"
+rc=$?
+[ "${rc}" -eq 1 ] && [ -z "${o}" ] && ok "pkg: provides a missing command, exit 1" ||
+	fail "pkg: provides no-such-command: rc ${rc}, ${o}"
+
 # a multiverse package installs like any other
 idiot pkg install unrar >/dev/null 2>&1 && idiot run unrar 2>&1 </dev/null | grep -q UNRAR &&
 	ok "pkg: a multiverse package (unrar)" || fail "pkg: unrar"

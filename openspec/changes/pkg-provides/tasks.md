@@ -15,6 +15,6 @@
 
 ## 3. Docs and tests
 
-- [ ] 3.1 README, the using-idiot skill
-- [ ] 3.2 `tests/bare-host.d/pkg`: `provides rg` → ripgrep, `provides fdfind` → fd-find, `install rg` suggests ripgrep, a missing command exits 1
-- [ ] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
+- [x] 3.1 README, the using-idiot skill
+- [x] 3.2 `tests/bare-host.d/pkg`: `provides rg` → ripgrep, `provides fdfind` → fd-find, `install rg` suggests ripgrep, a missing command exits 1 — the pkg check passed 36/36 locally against a core26 stand-in
+- [x] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
