@@ -11,4 +11,4 @@
 - [x] 2.1 README's assertion examples (`core26`, `26/stable`); `skills/using-idiot` if it names the default base
 - [x] 2.2 `tests/bare-host.d/assertion-writer`: the kiosk model sets `--set base=core24` (keeping its 24-track snaps) or moves to 26; the classic check expects `core26`; new: an amd64 model with no base gets `core26` and `26/stable`; an armhf `--no-edit` model without a kernel fails naming `pi-kernel`
 - [x] 2.3 `make check`; commit `docs: core26 models` and `test(bare-host): core26 models`
-- [ ] 2.4 `tests/bare-host` on `local:` after `snapcraft pack`
+- [ ] 2.4 `tests/bare-host` on `local:` after `snapcraft pack` — archived with this open: the bare-host run was still to do

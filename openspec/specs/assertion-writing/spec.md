@@ -127,7 +127,7 @@ A validation-set snap's `presence` SHALL default to `required`, and
 - **THEN** the writer fails listing the channels where `pc` has an amd64 revision
 
 ### Requirement: Model essentials
-For a model, the writer SHALL ask for `model`, `base` (default `core24`),
+For a model, the writer SHALL ask for `model`, `base` (default `core26`),
 `grade` (`dangerous`, `signed` or `secured`; default `signed`) and an
 optional `display-name`. For an Ubuntu Core model (see "Classic models"),
 before asking for other snaps, it SHALL propose the essential snaps for
@@ -135,10 +135,15 @@ that base and architecture:
 - `snapd` in `latest/stable`;
 - the base in `latest/stable`;
 - for amd64, `pc` and `pc-kernel`, and for arm64 and armhf, `pi` and
-  `pi-kernel`, each in the base's track (`24/stable` for `core24`).
+  `pi-kernel`, each in the base's track (`26/stable` for `core26`), each
+  only when the store has a revision for the model's architecture in that
+  channel.
 
-For any other architecture, it SHALL ask for the gadget and kernel with no
-default. The user SHALL be able to replace each essential snap.
+For any other architecture, and for a proposed gadget or kernel the store
+has no revision of for the architecture in that channel, it SHALL ask for
+the gadget or kernel with no default, saying on stderr which proposal had
+no revision; without a terminal it SHALL fail naming the snap and the
+channels that have a revision for the architecture, and write nothing. The user SHALL be able to replace each essential snap.
 Essential snaps SHALL carry no `presence` or `modes`. Other snaps SHALL
 default to `presence` `required`. A model SHALL be able to list validation
 sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
@@ -155,6 +160,18 @@ sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 #### Scenario: Other architecture
 - **WHEN** the target architecture is `riscv64`
 - **THEN** the writer asks for the gadget and the kernel without proposing one
+
+#### Scenario: core26 by default
+- **WHEN** the user writes an amd64 model without giving a base and accepts the proposed essentials
+- **THEN** `base` is `core26`, and `snaps` holds `pc` and `pc-kernel` with `default-channel` `26/stable` and `core26` and `snapd` with `latest/stable`
+
+#### Scenario: No revision for the architecture
+- **WHEN** the user writes an armhf model with base `core26` on a terminal, and `pi-kernel` has no armhf revision in `26/stable`
+- **THEN** stderr says `pi-kernel` has no armhf revision in `26/stable`, and the writer asks for the kernel with no default
+
+#### Scenario: No revision without a terminal
+- **WHEN** the same armhf model is written with `--no-edit` and no `--snap` for the kernel, without a terminal
+- **THEN** the command fails naming `pi-kernel` and the channels where it has an armhf revision, and writes nothing
 
 ### Requirement: System users
 For a system-user, the writer SHALL ask for `email`, `username` (a
@@ -458,7 +475,7 @@ device can't install it.
 
 #### Scenario: Classic without a terminal
 - **WHEN** the user runs `idiot assertion new model --classic --set model=desk --no-edit -o -` without a terminal
-- **THEN** the draft has `classic` `true`, `distribution` `ubuntu`, and `snaps` holding `snapd` and `core24` but no gadget or kernel, and `idiot assertion check` passes it
+- **THEN** the draft has `classic` `true`, `distribution` `ubuntu`, and `snaps` holding `snapd` and `core26` but no gadget or kernel, and `idiot assertion check` passes it
 
 #### Scenario: Asked on a terminal
 - **WHEN** the user runs `idiot assertion new model` on a terminal and answers `classic`

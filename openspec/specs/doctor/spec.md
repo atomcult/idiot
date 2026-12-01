@@ -4,14 +4,15 @@
 
 One command that checks everything idiot depends on in the user's
 environment (shell integration, install, tools, VM support, credentials,
-data directories) and says what is broken and how to fix it.
+data directories, idiot pkg's packages) and says what is broken and how
+to fix it.
 
 ## Requirements
 
 ### Requirement: Doctor report
 `idiot doctor` SHALL print a report on stderr, grouped into sections
 (shell integration, install, tools, VMs, credentials and stores, data
-directories), with one line per check starting with `✓` (fine), `!`
+directories, packages), with one line per check starting with `✓` (fine), `!`
 (degraded or optional: something some commands need is missing, or a
 setting is unusual) or `✗` (broken: something idiot needs is missing or
 misconfigured, or a credential is exposed). Every `!` and `✗` line SHALL
@@ -73,7 +74,9 @@ when every check is `✓`. Its exit status SHALL be the same as without
   and `auth status` need it);
 - `✗` when the `idiot-helper` binary is missing or does not run (`inspect
   image`, `inspect diff`, `assertion show`, `vm vars` and `vm` need
-  it).
+  it);
+- `✗` when the `idiot-fetch` binary is missing or does not run (`pkg
+  install`, `pkg upgrade`, `pkg refresh` and `pkg source add` need it).
 When the integration is missing or outdated the command SHALL still run,
 directly (confined under the snap), report those checks, and mark the
 checks that need the host as skipped with `!`.
@@ -93,6 +96,10 @@ checks that need the host as skipped with `!`.
 #### Scenario: idiot-helper missing
 - **WHEN** a source install's `lib/idiot/libexec/idiot-helper` was removed and the user runs `idiot doctor`
 - **THEN** an install line is `✗` naming `idiot-helper` and the commands that need it, with `make install` to rebuild it, and the exit status is 1
+
+#### Scenario: idiot-fetch missing
+- **WHEN** a source install's `lib/idiot/libexec/idiot-fetch` was removed and the user runs `idiot doctor`
+- **THEN** an install line is `✗` naming `idiot-fetch` and the pkg commands that need it, with `make install` to rebuild it, and the exit status is 1
 
 ### Requirement: Tool and component checks
 For each command that needs host tools (`vm`, `vm --tpm`, `inspect image`,
@@ -189,3 +196,45 @@ directory, with how to delete them.
 #### Scenario: Stale eval files
 - **WHEN** three `idiot.*` eval files older than a day are in the eval-file directory
 - **THEN** a `!` line reports three stale eval files and how to remove them
+
+### Requirement: Package checks
+Under the snap, when idiot pkg has installed packages or has a source,
+`idiot doctor` SHALL report a packages section:
+- `✓` with the number of installed packages, from Ubuntu and from each
+  source;
+- `!` when they were installed for an earlier series than the snap's
+  (for example noble under the core26 build), and `!` when the base's
+  revision differs from the one they were resolved against, each with
+  `idiot pkg upgrade`;
+- `✗` for each command whose launcher points at a missing file or one of
+  whose libraries isn't found, naming the command and suggesting
+  `idiot pkg upgrade` or reinstalling its package;
+- `!` for each command with a library found outside the package prefix
+  and the base, naming the command and the library;
+- `!` for each source with no verified index, with `idiot pkg refresh`;
+- `!` when the last verified `-security` index is more than 7 days old,
+  with `idiot pkg upgrade`.
+With nothing installed and no source, the section SHALL be left out. It
+SHALL be skipped, like the other host-side sections, when doctor runs
+confined. These checks SHALL be as read-only and offline as the rest of
+the report.
+
+#### Scenario: Healthy packages
+- **WHEN** ripgrep and tmux are installed, the indexes were refreshed today, and the user runs `idiot doctor`
+- **THEN** the packages section has a `✓` line counting them, and nothing else
+
+#### Scenario: Earlier series
+- **WHEN** packages installed by the core24 build are still there under the core26 build
+- **THEN** a `!` line says they were installed for noble and suggests `idiot pkg upgrade`
+
+#### Scenario: Broken command
+- **WHEN** a library file in the package prefix was deleted by hand
+- **THEN** the command that needs it is reported `✗`, naming it, and the exit status is 1
+
+#### Scenario: Stale security index
+- **WHEN** the last verified `resolute-security` index is ten days old
+- **THEN** a `!` line says so and suggests `idiot pkg upgrade`
+
+#### Scenario: No packages
+- **WHEN** idiot pkg was never used
+- **THEN** the report has no packages section
