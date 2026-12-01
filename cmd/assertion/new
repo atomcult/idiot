@@ -24,13 +24,24 @@ usage() {
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 	help_option "--from <file|->" "Start from another assertion of this type (draft or signed)"
 	help_option "--from-store <key>" "...fetched from the store: <brand>/<model>, <account>/<name>[=<seq>]"
-	help_option "--no-edit" "Don't open the draft in an editor"
+	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
 	echo >&2
-	say "Asks for each header on the terminal, with defaults from your credential,"
-	say "the active store and the target architecture, and fills in each snap's ID,"
-	say "type and channel (model) or revision (validation set) from the store."
-	say "The draft opens in \$VISUAL/\$EDITOR and is checked against snapd's rules."
+	say "On a terminal the whole draft opens in a sheet, with defaults from your"
+	say "credential, the active store and the target architecture, checked against"
+	say "snapd's rules as you edit. Each snap's ID, type and channel (model) or"
+	say "revision (validation set) is filled in from the store when writing."
+	echo >&2
+	help_heading "Sheet keys:"
+	help_option "Enter" "Edit the value, or pick from its choices"
+	help_option "a / d" "Add a snap (Enter on one picks its channel) / remove"
+	help_option "e" "Open the draft in \$VISUAL/\$EDITOR, then back"
+	help_option "w" "Write (not while there are errors)"
+	help_option "Esc" "Cancel: nothing is written"
+	echo >&2
+	say "With --no-edit, IDIOT_UI=plain, or a terminal too small for the sheet, it"
+	say "asks for each header line by line instead (--no-edit also skips the editor)."
+	say "Without a terminal it takes the options and defaults, asking nothing."
 	echo >&2
 	say "With --from or --from-store, another assertion's snaps and headers are"
 	say "the defaults; its identity (authority, brand or account, name, revision,"
@@ -149,6 +160,7 @@ main() {
 	else
 		as_arch="${arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
 	fi
+	as_choose_ui
 	_require_offline
 	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 	helper idiot-helper >/dev/null || exit 1
@@ -163,12 +175,16 @@ main() {
 	validation-set)
 		as_vs_headers
 		as_vs_snaps
-		[ -n "$(as_snap_names)" ] ||
+		[ "${as_ui}" = sheet ] || [ -n "$(as_snap_names)" ] ||
 			die "a validation set needs at least one snap — pass --snap <name>[=<channel>]"
 		;;
 	esac
 
-	as_build "${type}"
+	if [ "${as_ui}" = sheet ]; then
+		as_sheet
+	else
+		as_build "${type}"
+	fi
 	[ -n "${out}" ] || out="$(as_default_name "${work}/draft.json")"
 	as_write "${work}/draft.json" "${out}"
 }

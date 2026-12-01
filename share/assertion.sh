@@ -32,6 +32,7 @@ as_init() {
     as_ui=plain
     as_asking="${as_tty}"
     : >"${work}/store.tsv"
+    : >"${work}/pending"
     as_account_done=0
     as_account=''
 }
@@ -476,11 +477,25 @@ as_given_snaps() {
         if [ "${as_mode:-new}" = edit ] && as_snap_names | grep -qx -- "${_ags_n}"; then
             as_refresh_snap "${_ags_n}" "${_ags_c}"
         else
-            "${1}" "${_ags_n}" "${_ags_c}"
+            "${1}" "${_ags_n}" "${_ags_c}" || as_keep_snap "${_ags_n}" "${_ags_c}"
         fi
     done <<EOF
 ${as_snaps_given}
 EOF
+}
+
+# In sheet mode, keep snap $1 (channel $2), which the store couldn't fill
+# in, as a row of the sheet: its problem is marked there, and it waits to
+# be looked up again (or removed).
+as_keep_snap() {
+    [ "${as_ui}" = sheet ] || return 0
+    as_snap_names | grep -qx -- "${1}" && return 0
+    as_put s "${1}"
+    if [ "${as_type}" = model ]; then
+        as_put f default-channel "$(as_track "${2:-latest/stable}")"
+    else
+        printf '%s\t%s\n' "${1}" "${2:-}" >>"${work}/pending"
+    fi
 }
 
 # The model's snaps: the --snap ones, then each essential snap not yet
@@ -564,7 +579,7 @@ as_model_essentials() {
             *) as_model_snap "${answer}" "$([ "${answer}" = "${_name}" ] && printf '%s' "${_chan}")" "${_role}" ;;
             esac
         elif [ -n "${_name}" ]; then
-            as_model_snap "${_name}" "${_chan}" "${_role}"
+            as_model_snap "${_name}" "${_chan}" "${_role}" || as_keep_snap "${_name}" "${_chan}"
         elif [ "${as_ui}" != sheet ]; then
             die "no default ${_role} for ${as_arch} — pass --snap <${_role}>=<channel>"
         fi
@@ -889,6 +904,8 @@ as_model_headers() {
         case "${_amh_rev}" in
         '' | *[!0-9]*) _amh_rev=0 ;;
         esac
+        # shellcheck disable=SC2034 # read by as_sheet_choices
+        as_was_revision="${_amh_rev}"
         _amh_yes=y
         if [ "${as_asking}" -eq 1 ]; then
             as_ask "Raise the model's revision to $((_amh_rev + 1))? [Y/n]" ''
@@ -1007,7 +1024,6 @@ as_vs_headers() {
         _avh_latest="$(as_latest_sequence "${_avh_acct}" "${_avh_name}")" || _avh_latest=0
         [ "${_avh_latest}" -ge "${_avh_seq}" ] 2>/dev/null || _avh_latest="${_avh_seq}"
         # the sheet offers both (as_sheet_choices)
-        # shellcheck disable=SC2034 # read by as_sheet_choices
         as_vs_next="r	${_avh_seq}	$((_avh_rev + 1))
 s	$((_avh_latest + 1))	"
         _avh_pick=r
@@ -1100,4 +1116,172 @@ as_template_strip() {
     system-user) _ats='authority-id brand-id username email name password since until revision timestamp' ;;
     esac
     for _ats_h in ${_ats}; do as_unset "${_ats_h}"; done
+}
+
+# ---- the draft sheet --------------------------------------------------------
+
+# Use the draft sheet when stdin and stderr are a terminal it fits, unless
+# no_edit is 1 or IDIOT_UI is plain.
+as_choose_ui() {
+    [ "${as_tty}" -eq 1 ] && [ "${no_edit:-0}" -eq 0 ] && [ "${IDIOT_UI:-}" != plain ] ||
+        return 0
+    _acu_h="$(helper idiot-helper)" || exit 1
+    "${_acu_h}" ui check-size 2>/dev/null || return 0
+    as_use_sheet
+}
+
+# The headers given on the command line, comma-separated.
+as_given_list() {
+    printf '%s' "${as_given}" | tr -s ' ' '\n' | sed '/^$/d' | paste -sd , -
+}
+
+# The headers read from the file being edited, comma-separated.
+as_kept_list() {
+    [ "${as_mode}" = edit ] && [ -f "${work}/source.records" ] || return 0
+    awk -F '\t' '$1 == "h" || $1 == "l" || $1 == "x" { print $2 }' "${work}/source.records" |
+        sort -u | paste -sd , -
+}
+
+# The fixed choices the sheet offers, as files in ${work}/choices.
+as_sheet_choices() {
+    _asc="${work}/choices"
+    mkdir -p "${_asc}"
+    case "${as_type}" in
+    system-user)
+        as_saved_models "$(as_get brand-id || :)" >"${_asc}/models"
+        : >"${_asc}/ssh-keys"
+        for _asc_k in "${HOME}"/.ssh/*.pub; do
+            [ -f "${_asc_k}" ] || continue
+            printf '%s\t%s\t%s\n' "${_asc_k##*/}" "$(head -n 1 "${_asc_k}" | cut -d ' ' -f 3-)" \
+                "$(head -n 1 "${_asc_k}")" >>"${_asc}/ssh-keys"
+        done
+        ;;
+    model)
+        [ -z "${as_was_revision:-}" ] || printf 'revision\t%s\n' "${as_was_revision}" >"${_asc}/was"
+        ;;
+    validation-set)
+        [ -z "${as_vs_next:-}" ] || printf '%s\n' "${as_vs_next}" >"${_asc}/next"
+        ;;
+    esac
+}
+
+# Look up in the store what the sheet left to look up (its result file's
+# snap lines); a snap whose lookup fails stays waiting (${work}/pending).
+as_sheet_fill() {
+    grep "^snap${AS_TAB}" "${work}/result" >"${work}/fill" || :
+    while IFS="${AS_TAB}" read -r _ _asf_n _asf_c _asf_k; do
+        _asf_rc=0
+        if [ "${_asf_k}" = changed ]; then
+            as_refresh_snap "${_asf_n}" "${_asf_c}" || _asf_rc=1
+        elif [ "${as_type}" = model ]; then
+            as_model_snap "${_asf_n}" "${_asf_c}" "$(as_snap_field "${_asf_n}" type)" || _asf_rc=1
+        else
+            as_vs_snap "${_asf_n}" "${_asf_c}" || _asf_rc=1
+        fi
+        [ "${_asf_rc}" -eq 0 ] || printf '%s\t%s\n' "${_asf_n}" "${_asf_c}" >>"${work}/pending"
+    done <"${work}/fill"
+}
+
+# What depends on other headers, again after the sheet: the model's kind,
+# architecture and essential snaps (a changed base's snap is replaced), a
+# system-user's format, a new validation set's sequence; the timestamp.
+as_sheet_derive() {
+    case "${as_type}" in
+    model)
+        as_arch="$(as_get architecture || printf '%s' "${as_arch}")"
+        as_model_kind
+        _asd_base="$(as_get base || :)"
+        if [ -n "${as_sheet_base:-}" ] && [ "${_asd_base}" != "${as_sheet_base}" ] &&
+            as_snap_names | grep -qx -- "${as_sheet_base}"; then
+            as_drop_snap "${as_sheet_base}"
+        fi
+        as_sheet_base="${_asd_base}"
+        as_model_essentials
+        ;;
+    system-user) as_su_format ;;
+    validation-set)
+        if [ "${as_mode}" = new ] && ! as_is_given sequence; then
+            _asd_seq="$(as_vs_next_sequence)"
+            as_unset sequence
+            as_set sequence "${_asd_seq}"
+        fi
+        ;;
+    esac
+    case "${as_type}" in
+    model | validation-set)
+        if ! as_is_given timestamp; then
+            as_unset timestamp
+            as_set timestamp "$(as_now)"
+        fi
+        ;;
+    esac
+}
+
+# Say the warnings the store gave (collected while the sheet was open).
+as_sheet_warnings() {
+    while IFS="${AS_TAB}" read -r _asw_l _ _asw_m; do
+        [ "${_asw_l}" != warning ] || say "${YELLOW}!${RESET} ${_asw_m}"
+    done <"${work}/store.tsv"
+}
+
+# The draft sheet (as_ui=sheet), once the header and snap functions have
+# filled in what they can: open it on the draft, take back what it
+# returns, look up what changed, derive, and open it again while the store
+# or the check finds an error. Then the password, if it is to be set, and
+# ${work}/draft.json as as_build leaves it.
+as_sheet() {
+    _as_h="$(helper idiot-helper)" || exit 1
+    as_sheet_choices
+    as_sheet_base="$(as_get base || :)"
+    # shellcheck disable=SC2016 # the cred's quoting is shell_quote's
+    _as_snaps="$(shell_quote "${IDIOT_ROOT}/cmd/store/snaps") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
+    _as_channels="$(shell_quote "${IDIOT_ROOT}/cmd/store/channels") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
+    _as_kept="$(as_kept_list)"
+    while :; do
+        "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
+            die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        _as_rc=0
+        "${_as_h}" ui draft "${work}/draft.json" --type "${as_type}" --mode "${as_mode}" \
+            --arch "${as_arch}" --choices "${work}/choices" \
+            --given "$(as_given_list)" --kept "${_as_kept}" \
+            --problems "${work}/store.tsv" --pending "${work}/pending" \
+            --snaps-cmd "${_as_snaps}" --channels-cmd "${_as_channels}" \
+            --result "${work}/result" >"${work}/sheet.json" 2>"${work}/sheet.err" || _as_rc=$?
+        case "${_as_rc}" in
+        0) ;;
+        1) as_cancel ;;
+        3)
+            _as_why="$(sed -n 's/^idiot-helper ui: //p' "${work}/sheet.err" | head -n 1)"
+            die "the draft sheet ${_as_why:-needs a terminal it can use} — IDIOT_UI=plain asks line by line"
+            ;;
+        *)
+            cat "${work}/sheet.err" >&2
+            exit "${_as_rc}"
+            ;;
+        esac
+        "${_as_h}" draft read "${work}/sheet.json" >"${work}/sheet.read" 2>"${work}/write.err" ||
+            die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        sed '/^[to]\t/d' "${work}/sheet.read" >"${as_rec}"
+        : >"${work}/store.tsv"
+        : >"${work}/pending"
+        as_sheet_fill
+        as_sheet_derive
+        "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
+            die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        if ! grep -q '^error' "${work}/store.tsv" &&
+            "${_as_h}" draft check "${work}/draft.json" >/dev/null 2>&1; then
+            break
+        fi
+    done
+    case "$(sed -n 's/^password=//p' "${work}/result")" in
+    ask)
+        as_unset password
+        as_password
+        ;;
+    none) as_unset password ;;
+    esac
+    as_sheet_warnings
+    "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
+        die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+    as_check "${work}/draft.json" || die "the draft has errors — nothing written"
 }

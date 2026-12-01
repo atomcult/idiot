@@ -402,11 +402,12 @@ $ sudo snap ack hello.assert && sudo snap install ./hello-world_29.snap
 ## Writing assertions
 
 ```
-$ idiot assertion new model                    # asks for each header, then opens $EDITOR
+$ idiot assertion new model                    # the whole draft in one sheet, checked as you go
 $ idiot assertion new model --classic          # a classic model: distribution, optional gadget/kernel
 $ idiot assertion new validation-set --snap core26=latest/stable --no-edit
 $ idiot assertion new system-user              # SSH keys from ~/.ssh, an optional password
 $ idiot assertion edit kiosk.json --refresh    # bump the revision, look the snaps up again
+$ IDIOT_UI=plain idiot assertion new model     # one header at a time, then $EDITOR
 $ idiot assertion edit model my-brand/kiosk    # the published model's next revision, as kiosk.json
 $ idiot assertion edit kiosk.model             # ...or from a signed file (or - for stdin)
 $ idiot assertion new model --from-store canonical/ubuntu-core-26-amd64   # Canonical's snaps, your model
@@ -424,10 +425,27 @@ architecture: none for armhf in 26), and each snap's ID,
 type and channel, or a validation set's revision, from the store as your
 credential sees it. The draft is checked against snapd's rules (missing
 tracks, essential snaps with `presence`, IDs in a `signed` model, a
-system-user's 365 days…) before it is written, and reopened in the editor
-until it passes. A system-user's password is read twice without echo and
-only its SHA-512 crypt hash (from `openssl passwd -6`) is written, mode
-0600. `--set`, `--add` and `--snap` answer without prompts, for scripts.
+system-user's 365 days…) before it is written.
+
+On a terminal the draft opens in a sheet: every header and snap on one
+screen, each problem marked beside its row (✗ an error, ! a warning) as
+you edit, the counts in the top line. Enter edits a value in place, or
+offers its choices (the grade, the kind of model, a system-user's saved
+models and `~/.ssh` keys, a validation set's next revision or a new
+sequence); `a` adds a snap from the ones your credential sees in the
+store (or a name you type) and Enter on one picks among the channels
+with a revision for the architecture; `d` removes it; `e` opens the
+draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no
+errors; Escape cancels. What the store fills in is looked up when you
+write, and the sheet opens again if the store has a problem with a snap.
+With `--no-edit`, `IDIOT_UI=plain` or a terminal under 60×16, idiot asks
+one header at a time instead, then opens the editor until the draft
+passes (not with `--no-edit`).
+
+A system-user's password is read twice without echo after the sheet (or
+the prompts), and only its SHA-512 crypt hash (from `openssl passwd -6`)
+is written, mode 0600. `--set`, `--add` and `--snap` answer without
+prompts, for scripts, and are marked as given in the sheet.
 
 A model is an Ubuntu Core model or a classic one (`classic: true`), and
 the two take different headers: idiot asks which on a terminal (Ubuntu

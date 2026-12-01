@@ -104,7 +104,7 @@ command reference.
 | Fetch what a channel has | `idiot assertion fetch snap-revision <snap> [<channel>]` (default stable, the target arch) |
 | Is an assertion valid | `idiot assertion show pc.model` (exit 1 on a bad signature) |
 | What snapd did (changes, kept revisions) | `idiot inspect state --name a` (or a state.json, an image, `--local`; secrets always redacted; `--json` for scripts) |
-| Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (`--set`/`--snap`/`--no-edit` without a terminal) |
+| Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (a full-screen sheet on a terminal; agents: `--set`/`--snap`/`--no-edit` without a terminal, or `IDIOT_UI=plain`) |
 | A bundled tool | `idiot run <tool>`, `idiot run --sudo <tool>`, `idiot run --list` |
 | Any other Ubuntu tool (rg, tmux, vim; Core has no apt) | `idiot pkg search <term>`, `idiot pkg install <pkg>`, then `idiot run <command>` |
 

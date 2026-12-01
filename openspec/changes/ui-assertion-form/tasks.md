@@ -18,9 +18,9 @@
 
 ## 3. The writer uses the sheet
 
-- [ ] 3.1 In `cmd/assertion/new` and `cmd/assertion/edit`, choose `as_ui=sheet` or `plain` (terminal, no `--no-edit`, `IDIOT_UI` not `plain`, `ui check-size`). In sheet mode, run the header functions without prompts, write the choices directory, and run the loop: sheet, read back, derive, store fill-ins, then reopen with `--problems` or finish. Then the password prompt if asked, and `as_write`. Verify by writing a model, a system-user and a validation set on a real terminal against the store.
-- [ ] 3.2 For edit mode, pre-raise a model's `revision` and show the file's revision beside it, and add the validation set's next-revision/new-sequence choice. Verify with `idiot assertion edit kiosk.json` on revision 2: writing without changes gives revision 3.
-- [ ] 3.3 Update the README, `assertion new --help` and `assertion edit --help` (the sheet's keys, and `IDIOT_UI=plain`), and `skills/using-idiot`. Run `make check`, then commit `feat(assertion): write and edit assertions in a draft sheet`.
+- [x] 3.1 In `cmd/assertion/new` and `cmd/assertion/edit`, choose `as_ui=sheet` or `plain` (terminal, no `--no-edit`, `IDIOT_UI` not `plain`, `ui check-size`). In sheet mode, run the header functions without prompts, write the choices directory, and run the loop: sheet, read back, derive, store fill-ins, then reopen with `--problems` or finish. Then the password prompt if asked, and `as_write`. Verify by writing a model, a system-user and a validation set on a real terminal against the store.
+- [x] 3.2 For edit mode, pre-raise a model's `revision` and show the file's revision beside it, and add the validation set's next-revision/new-sequence choice. Verify with `idiot assertion edit kiosk.json` on revision 2: writing without changes gives revision 3.
+- [x] 3.3 Update the README, `assertion new --help` and `assertion edit --help` (the sheet's keys, and `IDIOT_UI=plain`), and `skills/using-idiot`. Run `make check`, then commit `feat(assertion): write and edit assertions in a draft sheet`.
 
 ## 4. bare-host
 

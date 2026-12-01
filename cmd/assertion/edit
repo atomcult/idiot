@@ -25,13 +25,14 @@ usage() {
 	help_option "--add <header>=<value>" "Add to a list header"
 	help_option "--arch <arch>" "Target architecture (default: the model's, else UBUNTU_STORE_ARCH or the host's)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
-	help_option "--no-edit" "Don't open the draft in an editor"
+	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here instead of back to <file.json> (- for stdout)"
 	echo >&2
-	say "Asks for the headers as idiot assertion new does, the assertion's values"
-	say "as defaults, offers to raise a model's revision (or a validation set's"
-	say "revision or sequence), and moves the timestamp on. Fields idiot doesn't"
-	say "know (modes, components…) are kept as they are."
+	say "Opens the draft sheet as idiot assertion new does, with the assertion's"
+	say "values: a model's revision already raised by one (the file's shown beside"
+	say "it), a validation set's next revision or a new sequence to choose, and the"
+	say "timestamp moved on. Fields idiot doesn't know (modes, components…) are kept"
+	say "as they are. With --no-edit or IDIOT_UI=plain it asks line by line."
 	echo >&2
 	say "The input can be a JSON draft or a signed assertion (a .model, or a"
 	say "stream such as idiot assertion fetch --chain --raw gives); with a type"
@@ -142,6 +143,7 @@ main() {
 		as_arch="$(as_get architecture)"
 	fi
 	as_arch="${arch:-${as_arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}}"
+	as_choose_ui
 	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 
 	as_mode=edit as_type="${type}"
@@ -164,7 +166,11 @@ main() {
 		done <"${work}/names"
 	fi
 
-	as_build "${type}"
+	if [ "${as_ui}" = sheet ]; then
+		as_sheet
+	else
+		as_build "${type}"
+	fi
 	if [ -n "${out}" ]; then
 		as_write "${work}/draft.json" "${out}"
 	elif [ "${writeback}" -eq 1 ]; then
