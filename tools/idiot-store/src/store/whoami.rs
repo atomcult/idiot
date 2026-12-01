@@ -2,6 +2,7 @@
 
 use super::{client, credential, error_message};
 use crate::error::StoreError;
+use crate::store::SendRetrying;
 use reqwest::StatusCode;
 use serde_json::Value;
 
@@ -47,7 +48,7 @@ pub fn whoami(credential: &str) -> Result<WhoAmI, StoreError> {
         .get(WHOAMI_ENDPOINT)
         .header("Authorization", header)
         .header("Accept", "application/json")
-        .send()?;
+        .send_retrying()?;
     match resp.status() {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(StoreError::Rejected),
         s if s.is_success() => parse(&resp.json()?),

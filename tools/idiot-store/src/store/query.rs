@@ -10,6 +10,7 @@
 
 use super::{credential, error_message, USER_AGENT};
 use crate::error::StoreError;
+use crate::store::SendRetrying;
 use reqwest::blocking::{Client, RequestBuilder};
 use reqwest::redirect::Policy;
 use reqwest::StatusCode;
@@ -106,7 +107,7 @@ pub(crate) fn send(
         if let Some(c) = cred {
             rq = rq.header("Authorization", credential::auth_header(c)?);
         }
-        Ok(reply(rq.send()?))
+        Ok(reply(rq.send_retrying()?))
     };
     let Some(auth) = auth else {
         return attempt(None);
@@ -135,7 +136,7 @@ pub(crate) fn refresh_at(
         .post(endpoint)
         .header("Accept", "application/json")
         .json(&json!({ "discharge_macaroon": discharge }))
-        .send()?;
+        .send_retrying()?;
     let status = resp.status();
     let body: Value = resp.json().unwrap_or(Value::Null);
     if !status.is_success() {
@@ -529,7 +530,7 @@ pub fn download_status(auth: Option<&mut Auth>, url: &str) -> Result<StatusCode,
         if let Some(cr) = cred {
             rq = rq.header("Authorization", credential::auth_header(cr)?);
         }
-        Ok(rq.send()?)
+        rq.send_retrying()
     };
     let Some(auth) = auth else {
         return Ok(attempt(None)?.status());

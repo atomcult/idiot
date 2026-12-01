@@ -11,6 +11,7 @@ use super::query::{
     self, client, error_codes, parse_info, rejected_or, reply, strings, text, Channel, Reply,
 };
 use crate::error::StoreError;
+use crate::store::SendRetrying;
 use reqwest::blocking::{Client, RequestBuilder};
 use reqwest::{StatusCode, Url};
 use serde_json::Value;
@@ -77,7 +78,7 @@ fn send_shared(
         if let Some(cr) = cred {
             rq = rq.header("Authorization", super::credential::auth_header(cr)?);
         }
-        Ok(reply(rq.send()?))
+        Ok(reply(rq.send_retrying()?))
     };
     let Some(auth) = auth else {
         return attempt(None);

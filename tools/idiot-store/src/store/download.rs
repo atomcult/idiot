@@ -11,6 +11,7 @@ use super::assertion::{self, Fetcher};
 use super::query::{self, Auth};
 use super::{credential, USER_AGENT};
 use crate::error::StoreError;
+use crate::store::SendRetrying;
 use reqwest::blocking::{Client, Response};
 use reqwest::redirect::Policy;
 use reqwest::StatusCode;
@@ -300,7 +301,7 @@ fn get(auth: Option<&mut Auth>, url: &str) -> Result<Result<Response, u16>, Stor
         if let Some(cr) = cred {
             rq = rq.header("Authorization", credential::auth_header(cr)?);
         }
-        Ok(rq.send()?)
+        rq.send_retrying()
     };
     let mut resp = match auth {
         None => attempt(None)?,
@@ -330,7 +331,7 @@ fn get(auth: Option<&mut Auth>, url: &str) -> Result<Result<Response, u16>, Stor
             .join(location)
             .map_err(|e| StoreError::Store(format!("bad redirect {location}: {e}")))?;
         // a fresh request: the CDN's URL carries its own token
-        resp = c.get(target).send()?;
+        resp = c.get(target).send_retrying()?;
     }
     match resp.status() {
         s if s.is_success() => Ok(Ok(resp)),

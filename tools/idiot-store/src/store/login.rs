@@ -5,6 +5,7 @@
 
 use super::{client, credential, error_message};
 use crate::error::StoreError;
+use crate::store::SendRetrying;
 use base64::prelude::*;
 use macaroon::{Caveat, Macaroon};
 use reqwest::blocking::Client;
@@ -68,7 +69,7 @@ impl Login {
             .post(ACL_ENDPOINT)
             .header("Accept", "application/json")
             .json(restrictions)
-            .send()?;
+            .send_retrying()?;
         let status = resp.status();
         let json: Value = resp.json()?;
         if !status.is_success() {
@@ -105,7 +106,7 @@ impl Login {
                 caveat_id: &self.caveat_id,
                 otp,
             })
-            .send()?;
+            .send_retrying()?;
         let status = resp.status();
         let json: Value = resp.json()?;
         if !status.is_success() {
