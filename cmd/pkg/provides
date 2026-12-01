@@ -1,0 +1,43 @@
+#!/usr/bin/env sh
+# cmd/pkg/provides - which package ships a command
+# idiot: host
+# Outputs: package and installed|core26|- per line, tab-separated, on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg provides <command>"
+		echo >&2
+		say "The Ubuntu packages that ship <command> (in usr/bin, usr/sbin, bin,"
+		say "sbin or usr/games), each marked installed (with idiot pkg), ${IDIOT_BASE}"
+		say "(comes with it) or -. Offline, from the release pocket's index; PPAs"
+		say "aren't covered."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] || die "usage: idiot pkg provides <command>"
+	idx="${PKG_SHARE}/commands.idx.xz"
+	[ -f "${idx}" ] || die "this idiot has no commands index (an older snap build)"
+	h="$(helper idiot-helper)" || exit 1
+	pkgs="$("${h}" pkg-provides "${idx}" "${1}")" || {
+		say "No Ubuntu package ships a command called ${1}"
+		exit 1
+	}
+	base="$(pkg_base_list)"
+	for p in ${pkgs}; do
+		if awk -F'\t' -v n="${p}" '$1 == n { f = 1 } END { exit !f }' \
+			"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null; then
+			mark=installed
+		elif grep -qE "^(- )?${p}=|^ii +${p}(:[a-z0-9]+)? " "${base}" 2>/dev/null; then
+			mark="${IDIOT_BASE}"
+		else
+			mark=-
+		fi
+		printf '%s\t%s\n' "${p}" "${mark}"
+	done
+}
+main "$@"

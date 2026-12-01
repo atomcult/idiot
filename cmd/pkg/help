@@ -21,6 +21,7 @@ main() {
 	help_command "refresh" "Fetch the archive's update and security indexes"
 	help_command "list" "List installed packages"
 	help_command "search" "Search package names and descriptions"
+	help_command "provides" "Which package ships a command (rg: ripgrep)"
 	help_command "show" "Show a package and what installing it would fetch"
 	help_command "source" "Add, list and remove PPAs and other apt repositories"
 }

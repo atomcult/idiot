@@ -134,6 +134,15 @@ pkg_series_refuse() {
         "idiot pkg upgrade (it reinstalls them for $(pkg_suite)) before idiot pkg ${1}"
 }
 
+# The base's package list (core26: dpkg.yaml; core24: dpkg.list).
+pkg_base_list() {
+    if [ -f "${PKG_BASE}/usr/share/snappy/dpkg.yaml" ]; then
+        printf '%s' "${PKG_BASE}/usr/share/snappy/dpkg.yaml"
+    else
+        printf '%s' "${PKG_BASE}/usr/share/snappy/dpkg.list"
+    fi
+}
+
 # The arch triplet for the snap arch in share/pkg/source.
 pkg_triplet() {
     case "$(pkg_source arch)" in
@@ -424,8 +433,8 @@ pkg_resolve() {
     _prs_err="$(mktemp)"
     mkdir -p "${IDIOT_PKG_DIR}/state"
     : >>"${IDIOT_PKG_DIR}/state/installed"
-    _prs_base="${PKG_BASE}/usr/share/snappy/dpkg.yaml"
-    [ -f "${_prs_base}" ] || _prs_base="${PKG_BASE}/usr/share/snappy/dpkg.list"
+    _prs_base="$(pkg_base_list)"
+    [ ! -f "${PKG_SHARE}/commands.idx.xz" ] || set -- "$@" --commands "${PKG_SHARE}/commands.idx.xz"
     if "${_prs_helper}" pkg-resolve --index "$(pkg_index)" \
         --base "${_prs_base}" --base-name "${IDIOT_BASE}" \
         --installed "${PKG_INSTALLED:-${IDIOT_PKG_DIR}/state/installed}" \

@@ -9,9 +9,9 @@
 
 ## 2. idiot pkg
 
-- [ ] 2.1 `cmd/pkg/provides` (host): lines `package\tinstalled|core26|-`; exit 1 with a message when none
-- [ ] 2.2 `pkg_resolve` passes `--commands` when the index is there; `cmd/pkg/help` lists `provides`
-- [ ] 2.3 `make check`; commit `feat(pkg): idiot pkg provides <command>`
+- [x] 2.1 `cmd/pkg/provides` (host): lines `package\tinstalled|core26|-`; exit 1 with a message when none
+- [x] 2.2 `pkg_resolve` passes `--commands` when the index is there; `cmd/pkg/help` lists `provides`
+- [x] 2.3 `make check`; commit `feat(pkg): idiot pkg provides <command>`
 
 ## 3. Docs and tests
 
