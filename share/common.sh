@@ -483,7 +483,7 @@ tool_path() {
 # printing nothing, when there's none.
 helper_path() {
     for _hp in "${IDIOT_ROOT}/libexec/${1}" \
-        "${IDIOT_ROOT}/tools/${1}/target/release/${1}"; do
+        "${IDIOT_ROOT}/tools/target/release/${1}"; do
         if [ -x "${_hp}" ]; then
             printf '%s' "${_hp}"
             return 0

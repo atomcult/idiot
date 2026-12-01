@@ -2,9 +2,9 @@
 
 ## 1. One workspace
 
-- [ ] 1.1 Add `tools/Cargo.toml` (a virtual workspace: the three helpers, `resolver = "2"`, the release profile moved there) and merge the three lockfiles into `tools/Cargo.lock`, keeping their pinned versions. Remove the members' lockfiles and profiles, and ignore `tools/target/`. Verify: `cargo test --workspace` and `cargo clippy --workspace --all-targets` pass from `tools/`, and `cargo tree -p idiot-helper` has no reqwest, rustls or hyper.
-- [ ] 1.2 Move the Makefile's `check`, `fmt` and `install` to the workspace (one clippy and fmt run, `cargo build --release --locked --workspace`, install from `tools/target/release`). Point `helper_path`'s development path at `tools/target/release/<name>`. Verify with `make check`, and `make install PREFIX=<scratch dir>` giving the three binaries.
-- [ ] 1.3 Replace the three snap parts with one `helpers` part (`pull-tracked tools`, `rust-path` for the three, patchelf, organize to `lib/idiot/libexec`), and update CLAUDE.md's layout. Run `make check`, then commit `build: one Cargo workspace for idiot's helpers`. The user's `snapcraft pack` checks the part, in group 5.
+- [x] 1.1 Add `tools/Cargo.toml` (a virtual workspace: the three helpers, `resolver = "2"`, the release profile moved there) and merge the three lockfiles into `tools/Cargo.lock`, keeping their pinned versions. Remove the members' lockfiles and profiles, and ignore `tools/target/`. Verify: `cargo test --workspace` and `cargo clippy --workspace --all-targets` pass from `tools/`, and `cargo tree -p idiot-helper` has no reqwest, rustls or hyper.
+- [x] 1.2 Move the Makefile's `check`, `fmt` and `install` to the workspace (one clippy and fmt run, `cargo build --release --locked --workspace`, install from `tools/target/release`). Point `helper_path`'s development path at `tools/target/release/<name>`. Verify with `make check`, and `make install PREFIX=<scratch dir>` giving the three binaries.
+- [x] 1.3 Replace the three snap parts with one `helpers` part (`pull-tracked tools`, `rust-path` for the three, patchelf, organize to `lib/idiot/libexec`), and update CLAUDE.md's layout. Run `make check`, then commit `build: one Cargo workspace for idiot's helpers`. The user's `snapcraft pack` checks the part, in group 5.
 
 ## 2. The idiot-ui crate
 

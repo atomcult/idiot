@@ -112,7 +112,7 @@ parts:
     plugin: nil
     # the source is only for change detection (an outdated pull reruns
     # override-pull); the default pull would copy build output too
-    # (tools/idiot-store/target), so override-pull replaces it
+    # (tools/target), so override-pull replaces it
     source: .
     override-pull: |
       "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked"
@@ -126,54 +126,36 @@ parts:
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
       # the store helper is built by its own part
       make VERSION="$VERSION" PREFIX="${CRAFT_PART_INSTALL}" install-sh
-  idiot-store:
+  # idiot's Rust helpers, one Cargo workspace (tools/Cargo.toml, one
+  # Cargo.lock): idiot-store (the store client), idiot-helper (parsing,
+  # hashing, sockets and the terminal UI for host commands; no network, no
+  # credentials) and idiot-fetch (idiot pkg's downloader: Ubuntu Core has
+  # no curl). Three binaries, built together.
+  helpers:
     plugin: rust
     # pinned like everything else (keep in step with override-pull)
     rust-channel: "1.91.1"
     # the rust plugin requires a source, but the override-pull replaces the
     # default pull, which would copy target/ too: nothing is copied from it
-    source: tools/idiot-store
+    source: tools
     override-pull: |
-      "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools/idiot-store
+      "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools
       # the plugin installs its toolchain in the default pull, which this
       # replaces: install the rust-channel version here
       rustup toolchain install 1.91.1 --profile minimal
+    rust-path:
+      - idiot-store
+      - idiot-helper
+      - idiot-fetch
     build-packages:
       - git
-    # runs host-side only (auth add/status are host commands): load core26's
-    # loader and libc there, like the other host binaries
+    # they run host-side only: load core26's loader and libc there, like
+    # the other host binaries
     build-attributes:
       - enable-patchelf
     organize:
       bin/idiot-store: lib/idiot/libexec/idiot-store
-  # parsing, hashing and sockets for host commands (no python3 needed on
-  # the host); built exactly like idiot-store
-  idiot-helper:
-    plugin: rust
-    rust-channel: "1.91.1"
-    source: tools/idiot-helper
-    override-pull: |
-      "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools/idiot-helper
-      rustup toolchain install 1.91.1 --profile minimal
-    build-packages:
-      - git
-    build-attributes:
-      - enable-patchelf
-    organize:
       bin/idiot-helper: lib/idiot/libexec/idiot-helper
-  # idiot pkg's downloader (Ubuntu Core has no curl); built like idiot-store
-  idiot-fetch:
-    plugin: rust
-    rust-channel: "1.91.1"
-    source: tools/idiot-fetch
-    override-pull: |
-      "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools/idiot-fetch
-      rustup toolchain install 1.91.1 --profile minimal
-    build-packages:
-      - git
-    build-attributes:
-      - enable-patchelf
-    organize:
       bin/idiot-fetch: lib/idiot/libexec/idiot-fetch
   packages:
     plugin: nil
@@ -218,7 +200,7 @@ parts:
   pkg-index:
     plugin: nil
     after:
-      - idiot-helper
+      - helpers
     build-packages:
       - curl
       - gpgv

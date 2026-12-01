@@ -15,9 +15,10 @@ SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink s
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
 # client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
-# (idiot pkg's downloader)
+# (idiot pkg's downloader), one Cargo workspace in tools/
 HELPERS     = idiot-store idiot-helper idiot-fetch
 CARGO      ?= cargo
+WORKSPACE   = --manifest-path tools/Cargo.toml
 
 LOG := printf '  \033[1;36m%-12s\033[0m %s\n'
 
@@ -34,27 +35,21 @@ check: fmt-check
 	find tests/bare-host.d -type f ! -name '*.model' | xargs shellcheck -x || rc=1; \
 	find cmd -type f | xargs shellcheck -x || rc=1; \
 	exit $$rc
-	@for h in $(HELPERS); do \
-	    $(LOG) "CLIPPY" "tools/$$h"; \
-	    $(CARGO) clippy --quiet --locked --all-targets --manifest-path "tools/$$h/Cargo.toml" -- -D warnings || exit 1; \
-	done
+	@$(LOG) "CLIPPY" "tools (workspace)"
+	@$(CARGO) clippy --quiet --locked --workspace --all-targets $(WORKSPACE) -- -D warnings
 
 fmt:
 	@$(LOG) "SHFMT" "(writing)"
 	@shfmt -w $(SHELL_FILES)
-	@for h in $(HELPERS); do \
-	    $(LOG) "CARGO FMT" "tools/$$h"; \
-	    $(CARGO) fmt --manifest-path "tools/$$h/Cargo.toml" || exit 1; \
-	done
+	@$(LOG) "CARGO FMT" "tools (workspace)"
+	@$(CARGO) fmt --all $(WORKSPACE)
 
 fmt-check:
 	@$(LOG) "SHFMT" "(checking)"
 	@shfmt -d $(SHELL_FILES) || { printf '  \033[1;33m%-12s\033[0m %s\n' "HINT" "run: make fmt"; exit 1; }
-	@for h in $(HELPERS); do \
-	    $(CARGO) fmt --check --manifest-path "tools/$$h/Cargo.toml" || { printf '  \033[1;33m%-12s\033[0m %s\n' "HINT" "run: make fmt"; exit 1; }; \
-	done
+	@$(CARGO) fmt --all --check $(WORKSPACE) || { printf '  \033[1;33m%-12s\033[0m %s\n' "HINT" "run: make fmt"; exit 1; }
 
-# the shell tree and the Rust helpers; the snap builds each helper in its
+# the shell tree and the Rust helpers; the snap builds the helpers in its
 # own part and runs install-sh only
 install: install-sh install-helper
 
@@ -79,16 +74,14 @@ install-sh:
 helper:
 	@command -v '$(CARGO)' >/dev/null 2>&1 || { \
 	    printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR" "cargo not found: idiot-store, idiot-helper and idiot-fetch need a Rust toolchain"; exit 1; }
-	@for h in $(HELPERS); do \
-	    $(LOG) "CARGO" "build --release tools/$$h"; \
-	    $(CARGO) build --quiet --release --locked --manifest-path "tools/$$h/Cargo.toml" || exit 1; \
-	done
+	@$(LOG) "CARGO" "build --release tools (workspace)"
+	@$(CARGO) build --quiet --release --locked --workspace $(WORKSPACE)
 
 install-helper: helper
 	@install -d '$(LIBDIR)/libexec'
 	@for h in $(HELPERS); do \
 	    $(LOG) "INSTALL" "$(LIBDIR)/libexec/$$h"; \
-	    install -m755 "tools/$$h/target/release/$$h" '$(LIBDIR)/libexec/'"$$h" || exit 1; \
+	    install -m755 "tools/target/release/$$h" '$(LIBDIR)/libexec/'"$$h" || exit 1; \
 	done
 
 uninstall:

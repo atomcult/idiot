@@ -46,7 +46,7 @@ make check      # shfmt + shellcheck, cargo fmt --check + clippy (before every c
 make fmt        # rewrite files to match shfmt / rustfmt style
 make install    # install to $PREFIX (default: ~/.local); builds idiot-store,
                 #   idiot-helper and idiot-fetch (needs cargo)
-make install-sh # the shell tree only (the snap builds each helper in its own part)
+make install-sh # the shell tree only (the snap builds the helpers in its own part)
 make uninstall
 make purge      # uninstall + delete user data dirs
 snap/local/check-components <snap>   # after snapcraft pack: promised tools in each index
@@ -136,6 +136,9 @@ share/           # sourced helper modules (never executed directly)
   assertions/    # bundled public account-keys: canonical/root, canonical/models
   examples/      # bundled static example alias files
   kernels/       # bundled static kernel data files
+tools/           # one Cargo workspace (Cargo.toml, Cargo.lock, target/) for
+                 #   the helpers below: three binaries, each linking only what
+                 #   it needs (no network or credentials in idiot-helper)
 tools/idiot-store/ # Rust helper: Snap Store login and whoami (no snapcraft
                  #   needed for `idiot auth`); installed to lib/idiot/libexec/.
                  #   A leaf tool: sh owns the UX, it only talks to the store.

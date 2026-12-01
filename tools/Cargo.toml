@@ -1,0 +1,11 @@
+# idiot's Rust helpers: one workspace, one lockfile, one target/. They stay
+# separate binaries, each linking only what it needs: idiot-helper has no
+# network code and never sees a credential; idiot-fetch handles none.
+[workspace]
+members = ["idiot-store", "idiot-helper", "idiot-fetch"]
+resolver = "2"
+
+[profile.release]
+strip = true
+lto = true
+panic = "abort"

@@ -3,7 +3,7 @@
 # Usage: pull-tracked [<subdir>]   (an override-pull, instead of `source:`)
 #
 # A local `source:` copies the whole directory, ignored files included, and
-# craft-parts has no way to exclude any: tools/idiot-store/target alone is
+# craft-parts has no way to exclude any: tools/target alone is
 # over a gigabyte. Copy what git would commit instead: tracked files as
 # they are in the working tree, plus untracked files that aren't ignored,
 # so uncommitted edits are still built.
