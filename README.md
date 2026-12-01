@@ -135,6 +135,22 @@ Ubuntu when it has them, a plain `idiot pkg install tmux` is always
 Ubuntu's, and `upgrade` keeps each package on the source it came from.
 Private PPAs and repositories that need credentials aren't supported.
 
+#### Your own .debs and programs
+
+```sh
+idiot pkg install ./vendor-tool_2.1_amd64.deb   # dependencies from Ubuntu
+mkdir -p ~/snap/idiot/common/bin && cp ~/Downloads/hx ~/snap/idiot/common/bin/
+idiot run hx --version                           # found there, run as is
+```
+
+A local `.deb` is installed unverified (it's your file), listed with the
+source `local`, and left as it is by `idiot pkg upgrade`, which still
+updates its dependencies. Anything executable in `~/snap/idiot/common/bin`
+is found by `idiot run` and idiot's own commands, after the host's tools
+and before idiot pkg's; idiot never changes what's there, so it suits
+static binaries from a project's releases (`idiot run --which` shows them
+as `own`).
+
 Upgrading: tpm2-tools moved from `core` to `tpm`; if you used them, run
 `snap install idiot+tpm`.
 
