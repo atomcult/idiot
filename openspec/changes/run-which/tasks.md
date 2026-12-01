@@ -7,6 +7,6 @@
 
 ## 2. Docs and tests
 
-- [ ] 2.1 README and the using-idiot skill
-- [ ] 2.2 `tests/bare-host.d/run`: `--which` for a component tool, a missing one (exit 1, its component), `--all` with the host's copy too
-- [ ] 2.3 `make check`; commit `docs: idiot run --which` and `test(bare-host): idiot run --which`
+- [x] 2.1 README and the using-idiot skill
+- [x] 2.2 `tests/bare-host.d/run`: `--which` for a component tool, a missing one (exit 1, its component), `--all` with the host's copy too
+- [x] 2.3 `make check`; commit `docs: idiot run --which` and `test(bare-host): idiot run --which`

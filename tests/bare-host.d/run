@@ -83,3 +83,15 @@ if [ -n "${first}" ]; then
 fi
 [ "${PATH}" = "${before}" ] && ok "run: caller's PATH unchanged" || fail "run: PATH changed"
 [ -z "${LD_LIBRARY_PATH:-}" ] && ok "run: caller's LD_LIBRARY_PATH unset" || fail "run: LD_LIBRARY_PATH set"
+
+# --which: a component's tool, a missing one, every copy
+out="$(idiot run --which lspci 2>/dev/null)"
+printf '%s' "${out}" | grep -q "^lspci	/snap/idiot/components/.*/hardware/.*	component:hardware$" &&
+	ok "run --which: a component's tool" || fail "run --which lspci: ${out}"
+out="$(idiot run --which no-such-tool 2>/dev/null)"
+rc=$?
+[ "${rc}" -eq 1 ] && [ "${out}" = "no-such-tool	missing	-" ] &&
+	ok "run --which: a missing tool, exit 1" || fail "run --which no-such-tool: rc ${rc}, ${out}"
+out="$(idiot run --which --all sh 2>/dev/null)"
+printf '%s\n' "${out}" | grep -q '	host$' && [ "$(printf '%s\n' "${out}" | wc -l)" -ge 1 ] &&
+	ok "run --which --all: the host's copy" || fail "run --which --all sh: ${out}"
