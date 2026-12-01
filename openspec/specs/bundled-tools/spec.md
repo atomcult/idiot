@@ -56,8 +56,10 @@ installed, including on Ubuntu Core.
 
 ### Requirement: Finding a tool
 When a host command needs a tool, idiot SHALL use the host's copy if it is
-on `PATH`, otherwise the command installed with `idiot pkg`, and otherwise
-the copy in any installed component.
+on `PATH`, otherwise an executable of that name in the user's own directory
+(`${IDIOT_DATA_HOME}/bin`, which idiot never changes), otherwise the
+command installed with `idiot pkg`, and otherwise the copy in any installed
+component.
 If none exists it SHALL fail naming the component that provides the tool
 (`install it with: snap install idiot+<component>`), or, for a tool no
 component provides, saying it is not bundled. Tool names that are not shell
@@ -86,6 +88,10 @@ install SHALL use only the host's tools.
 - **WHEN** the user runs any bundled tool through idiot
 - **THEN** `PATH` and `LD_LIBRARY_PATH` in the user's shell are the same afterwards
 
+#### Scenario: A static binary of the user's
+- **WHEN** the user copies a static `hx` into `~/snap/idiot/common/bin` and runs `idiot run hx --version`
+- **THEN** that `hx` runs, unchanged by idiot
+
 ### Requirement: Running bundled tools
 `idiot run <tool> [args...]` SHALL run the bundled copy of a tool (the
 snap's, one installed with `idiot pkg`, or an installed component's, in
@@ -97,7 +103,12 @@ missing tool fails as in "Finding a tool". `idiot run --sudo <tool>
 with `idiot pkg` and then the bundled tool directories of every installed
 component. `idiot run --list` SHALL print to stdout every component, whether
 it is installed, and the tools it provides, and SHALL work without any
-component installed.
+component installed. `idiot run --which <tool>...` SHALL print to stdout,
+per tool, a tab-separated line: the tool, the path `idiot run` would run,
+and where it comes from (`host`, `snap`, `pkg:<package>` or
+`component:<name>`); with `--all`, every copy found, in the order they are
+looked at. For a tool found nowhere the line SHALL say `missing` and the
+component that provides it, or `-`, and the exit status SHALL be 1.
 
 #### Scenario: Exit status passed through
 - **WHEN** the user runs `idiot run dig nonexistent.invalid +short; echo $?`
@@ -122,3 +133,11 @@ component installed.
 #### Scenario: Source install
 - **WHEN** idiot is installed from source and the user runs `idiot run --list`
 - **THEN** it says the components are only available with the snap and exits zero
+
+#### Scenario: Which copy
+- **WHEN** the host has jq, `idiot+debug` is installed, and the user runs `idiot run --which jq lspci`
+- **THEN** stdout has `jq`, the bundled jq's path and `component:debug` (bundled copies come first for `idiot run`), and a `lspci` line saying `missing` with `hardware`, and the exit status is 1
+
+#### Scenario: Every copy
+- **WHEN** the user installed jq with `idiot pkg` and `idiot+debug` is installed and runs `idiot run --which --all jq`
+- **THEN** stdout has the pkg copy (`pkg:jq`) first, then the debug component's, then the host's
