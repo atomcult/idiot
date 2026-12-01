@@ -11,6 +11,8 @@
 //!
 //! `ui state <file> [--view v] [--source <label>] [--redacted <n>]`: the
 //! state explorer (see [`state`]).
+//! `ui draft <draft.json> --type <t> …`: the assertion draft sheet (see
+//! [`draft`]).
 //! `ui check-size`: exit 0 when a screen can open on this terminal.
 //!
 //! Exit status: 0 done, 1 cancelled (a screen that edits), 2 usage or an
@@ -18,6 +20,7 @@
 //! 129/130/143 SIGHUP/Ctrl-C or SIGINT/SIGTERM.
 
 pub mod ansi;
+mod draft;
 mod state;
 pub mod theme;
 pub mod widgets;
@@ -40,6 +43,7 @@ pub const MIN_W: u16 = 60;
 pub const MIN_H: u16 = 16;
 
 const USAGE: &str = "usage: idiot-helper ui state <file> [--view snaps|connections|changes|tree] [--source <label>] [--redacted <n>]
+       idiot-helper ui draft <draft.json> --type <type> --result <file> [options]
        idiot-helper ui check-size";
 
 /// What a screen wants after a key.
@@ -47,17 +51,27 @@ const USAGE: &str = "usage: idiot-helper ui state <file> [--view snaps|connectio
 pub enum Flow {
     Continue,
     Quit(u8),
+    /// Give the terminal back for a while: `Screen::suspended` runs with
+    /// the terminal as the shell had it (an editor, say), then the screen
+    /// comes back.
+    Suspend,
 }
 
 /// A full-screen screen: drawn into a frame, driven by keys.
 pub trait Screen {
     fn draw(&mut self, f: &mut Frame);
     fn key(&mut self, k: KeyEvent) -> Flow;
+    /// Called between keys, about ten times a second (work in the
+    /// background, a spinner).
+    fn tick(&mut self) {}
+    /// Run with the terminal given back (after `Flow::Suspend`).
+    fn suspended(&mut self) {}
 }
 
 pub fn run(args: &[String]) -> u8 {
     match args.first().map(String::as_str) {
         Some("state") => state::run(&args[1..]),
+        Some("draft") => draft::run(&args[1..]),
         Some("check-size") if args.len() == 1 => match usable() {
             Ok(()) => 0,
             Err(e) => {
@@ -105,12 +119,26 @@ struct Guard<W: Write> {
 
 impl<W: Write> Guard<W> {
     fn enter(mut out: W) -> std::io::Result<Self> {
+        Self::setup(&mut out)?;
+        Ok(Guard { out })
+    }
+
+    fn setup(out: &mut W) -> std::io::Result<()> {
         enable_raw_mode()?;
         if let Err(e) = execute!(out, EnterAlternateScreen, Hide) {
             let _ = disable_raw_mode();
             return Err(e);
         }
-        Ok(Guard { out })
+        Ok(())
+    }
+
+    /// The terminal as it was, until `resume`.
+    fn suspend(&mut self) {
+        restore(&mut self.out);
+    }
+
+    fn resume(&mut self) -> std::io::Result<()> {
+        Self::setup(&mut self.out)
     }
 }
 
@@ -149,7 +177,7 @@ pub fn run_screen<S: Screen>(screen: &mut S) -> u8 {
         eprintln!("idiot-helper ui: needs a terminal (can't open /dev/tty)");
         return 3;
     };
-    let _guard = match Guard::enter(guard_tty) {
+    let mut guard = match Guard::enter(guard_tty) {
         Ok(g) => g,
         Err(e) => {
             eprintln!("idiot-helper ui: can't set up the terminal: {e}");
@@ -168,24 +196,45 @@ pub fn run_screen<S: Screen>(screen: &mut S) -> u8 {
             0 => {}
             s => return 128 + s as u8,
         }
-        if term.draw(|f| frame(screen, f)).is_err() {
-            return 3;
+        if let Err(e) = term.draw(|f| frame(screen, f)) {
+            return lost(&e);
         }
-        match event::poll(Duration::from_millis(200)) {
+        let ready = event::poll(Duration::from_millis(100));
+        screen.tick();
+        match ready {
             Ok(false) => continue,
             Ok(true) => {}
-            Err(_) => return 3,
+            Err(e) => return lost(&e),
         }
         match event::read() {
-            Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => {
-                if let Flow::Quit(code) = dispatch(screen, k) {
-                    return code;
+            Ok(Event::Key(k)) if k.kind != KeyEventKind::Release => match dispatch(screen, k) {
+                Flow::Quit(code) => return code,
+                Flow::Suspend => {
+                    guard.suspend();
+                    screen.suspended();
+                    // a new terminal draws everything again (clear() would
+                    // ask the terminal where its cursor is)
+                    match guard
+                        .resume()
+                        .and_then(|()| tty())
+                        .and_then(|t| Terminal::new(CrosstermBackend::new(t)))
+                    {
+                        Ok(t) => term = t,
+                        Err(e) => return lost(&e),
+                    }
                 }
-            }
+                Flow::Continue => {}
+            },
             Ok(_) => {}
-            Err(_) => return 3,
+            Err(e) => return lost(&e),
         }
     }
+}
+
+/// Say the terminal can't be used any more; exit status 3.
+fn lost(e: &std::io::Error) -> u8 {
+    eprintln!("idiot-helper ui: lost the terminal: {e}");
+    3
 }
 
 /// Draw `screen`, or only the request for more room.

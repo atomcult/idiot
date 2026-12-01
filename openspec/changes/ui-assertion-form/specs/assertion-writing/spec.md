@@ -119,8 +119,8 @@ When editing (`idiot assertion edit`):
 - **THEN** the sheet shows `model` as required, `base` as `core26`, `grade` as `signed`, and the gadget and kernel snap rows to fill in, with the error count in the top line
 
 #### Scenario: Live problem marks
-- **WHEN** the user sets `grade` to `secured` in a model whose `pc-kernel` row has no channel
-- **THEN** the `pc-kernel` row is marked ✗ straight away, and highlighting it shows the problem in full
+- **WHEN** the user sets `grade` to `secured` in a model whose `storage-safety` is `prefer-encrypted`
+- **THEN** the `storage-safety` row is marked ✗ straight away, the error count in the top line goes up, and highlighting the row shows the problem in full
 
 #### Scenario: Only released channels
 - **WHEN** the user opens the channel menu for `pc` in an arm64 model

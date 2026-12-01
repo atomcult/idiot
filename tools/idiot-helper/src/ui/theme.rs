@@ -43,6 +43,16 @@ impl Theme {
         self.fg(Color::Yellow)
     }
 
+    /// ✗ marks and error counts.
+    pub fn error(self) -> Style {
+        self.fg(Color::Red).add_modifier(Modifier::BOLD)
+    }
+
+    /// "ready to write".
+    pub fn good(self) -> Style {
+        self.fg(Color::Green)
+    }
+
     /// The highlighted row: black on cyan, or reverse video without colour.
     pub fn selected(self) -> Style {
         if self.color {

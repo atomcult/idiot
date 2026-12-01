@@ -17,6 +17,10 @@ pub struct Chrome<'a> {
     pub active: usize,
     pub crumbs: &'a [String],
     pub keys: &'a [(&'a str, &'a str)],
+    /// Shown at the right of the top line when there are no tabs.
+    pub status: Vec<Span<'a>>,
+    /// Shown in place of the breadcrumb (a message for the user).
+    pub message: Option<Span<'a>>,
 }
 
 impl Chrome<'_> {
@@ -55,11 +59,17 @@ impl Chrome<'_> {
         let width = |s: &[Span]| s.iter().map(|s| s.width()).sum::<usize>();
         let room = top.width as usize;
         let mut spans = vec![name.clone(), source.clone()];
-        let mut right = tabs(false);
+        let mut right = if self.tabs.is_empty() {
+            let mut r = self.status.clone();
+            r.push(Span::raw(" "));
+            r
+        } else {
+            tabs(false)
+        };
         if width(&spans) + width(&right) + 1 > room {
             spans = vec![name.clone()];
         }
-        if width(&spans) + width(&right) + 1 > room {
+        if !self.tabs.is_empty() && width(&spans) + width(&right) + 1 > room {
             right = tabs(true);
         }
         let gap = room.saturating_sub(width(&spans) + width(&right));
@@ -71,6 +81,9 @@ impl Chrome<'_> {
 
         // bottom: breadcrumb … keys (as many as fit)
         let mut crumb: Vec<Span> = vec![Span::raw(" ")];
+        if let Some(m) = &self.message {
+            crumb.push(m.clone());
+        }
         for (i, c) in self.crumbs.iter().enumerate() {
             if i > 0 {
                 crumb.push(Span::styled(" › ", t.dim()));

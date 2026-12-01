@@ -1,0 +1,2551 @@
+//! `ui draft`: the draft sheet, the whole of an unsigned model,
+//! system-user or validation set on one screen, checked as it is edited.
+//!
+//! ```text
+//! idiot-helper ui draft <draft.json> --type <t> --result <file>
+//!     [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…]
+//!     [--kept h,…] [--problems <file>] [--pending <file>]
+//!     [--snaps-cmd <cmd>] [--channels-cmd <cmd>]
+//! ```
+//!
+//! A leaf, as fzf is: the shell fills in the draft (defaults, the store's
+//! values), the sheet edits it, and the shell does the rest (the store's
+//! fill-ins for what changed, the password). On `w` it prints the draft on
+//! stdout and writes the result file:
+//!   password=keep|ask|none               (a system-user)
+//!   snap <name> <channel> <new|changed>  (each snap the shell looks up:
+//!                                         channel may be empty or invalid)
+//! and exits 0; Escape exits 1, writing neither.
+//!
+//! - `--choices <dir>` holds the fixed choices, one per line: `grade`,
+//!   `models`, `ssh-keys` (`file\tcomment\tkey`), `next` (`r\t<seq>\t<rev>`
+//!   and `s\t<seq>\t`), `was` (`revision\t<n>`, the file's).
+//! - `--given`/`--kept`: headers given on the command line, or read from
+//!   the file being edited.
+//! - `--problems`: `level\tat\tmessage` lines the shell found (the store's),
+//!   marked like the check's until that row changes.
+//! - `--pending`: `name\tchannel` lines, a validation set's snaps waiting
+//!   for a lookup.
+//! - `--snaps-cmd`/`--channels-cmd`: shell commands listing the snaps the
+//!   credential sees (TSV, the name first) and a snap's channels (TSV:
+//!   channel, arch, revision, version; `--arch <a> <snap>` is appended),
+//!   run the first time a menu needs them, in the background.
+//!
+//! It never sees a password (only whether to ask for one) and makes no
+//! network calls of its own.
+
+use super::theme::Theme;
+use super::widgets::{self, Chrome, FilterList, Item};
+use super::{Flow, Screen};
+use crate::draft::{self as d, Problem};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+use ratatui::layout::{Constraint, Layout, Rect};
+use ratatui::style::Style;
+use ratatui::text::{Line, Span, Text};
+use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap};
+use ratatui::Frame;
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::io::Read;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc::{channel, Receiver};
+use std::time::Instant;
+
+// ---- the draft, as records ------------------------------------------------
+
+#[derive(Clone, Debug, PartialEq)]
+enum HVal {
+    S(String),
+    L(Vec<String>),
+    /// JSON idiot doesn't model: shown, edited only in the editor.
+    X(String),
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Snap {
+    name: String,
+    fields: Vec<(String, String)>,
+    raw: Vec<(String, String)>,
+}
+
+impl Snap {
+    fn get(&self, f: &str) -> Option<&str> {
+        self.fields
+            .iter()
+            .find(|(k, _)| k == f)
+            .map(|(_, v)| v.as_str())
+    }
+
+    fn set(&mut self, f: &str, v: &str) {
+        match self.fields.iter_mut().find(|(k, _)| k == f) {
+            Some(slot) => slot.1 = v.into(),
+            None => self.fields.push((f.into(), v.into())),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct Draft {
+    ty: String,
+    headers: Vec<(String, HVal)>,
+    snaps: Vec<Snap>,
+    /// A model's validation-sets entries and their values, as records.
+    other: Vec<String>,
+}
+
+impl Draft {
+    fn parse(bytes: &[u8]) -> Result<Draft, String> {
+        let recs = d::read(bytes).map_err(|(_, m)| m)?;
+        Ok(Draft::from_records(&recs))
+    }
+
+    fn from_records(recs: &str) -> Draft {
+        let mut dr = Draft {
+            ty: String::new(),
+            headers: Vec::new(),
+            snaps: Vec::new(),
+            other: Vec::new(),
+        };
+        // where f records go: a snap, or `other` (a v entry)
+        let mut in_other = false;
+        for line in recs.lines() {
+            let mut p = line.splitn(3, '\t');
+            let (tag, a, b) = (
+                p.next().unwrap_or(""),
+                p.next().unwrap_or(""),
+                p.next().unwrap_or(""),
+            );
+            match tag {
+                "t" => dr.ty = a.into(),
+                "h" => dr.set(a, Some(HVal::S(b.into()))),
+                "l" => match dr.headers.iter_mut().find(|(k, _)| k == a) {
+                    Some((_, HVal::L(l))) => l.push(b.into()),
+                    _ => dr.set(a, Some(HVal::L(vec![b.into()]))),
+                },
+                "s" => {
+                    in_other = false;
+                    dr.snaps.push(Snap {
+                        name: a.into(),
+                        fields: Vec::new(),
+                        raw: Vec::new(),
+                    });
+                }
+                "v" => {
+                    in_other = true;
+                    dr.other.push(line.into());
+                }
+                "f" if in_other => dr.other.push(line.into()),
+                "f" => {
+                    if let Some(s) = dr.snaps.last_mut() {
+                        s.fields.push((a.into(), b.into()));
+                    }
+                }
+                "x" => {
+                    if let Some((name, field)) =
+                        a.strip_prefix("snaps[").and_then(|r| r.split_once("]."))
+                    {
+                        if let Some(s) = dr.snaps.iter_mut().find(|s| s.name == name) {
+                            s.raw.push((field.into(), b.into()));
+                            continue;
+                        }
+                    }
+                    if a.starts_with("validation-sets[") {
+                        dr.other.push(line.into());
+                    } else {
+                        dr.set(a, Some(HVal::X(b.into())));
+                    }
+                }
+                _ => {}
+            }
+        }
+        dr
+    }
+
+    fn records(&self) -> String {
+        let mut out = format!("t\t{}\n", self.ty);
+        for (h, v) in &self.headers {
+            match v {
+                HVal::S(s) => out += &format!("h\t{h}\t{s}\n"),
+                HVal::L(l) => {
+                    for i in l {
+                        out += &format!("l\t{h}\t{i}\n");
+                    }
+                }
+                HVal::X(j) => out += &format!("x\t{h}\t{j}\n"),
+            }
+        }
+        for s in &self.snaps {
+            out += &format!("s\t{}\n", s.name);
+            for (f, v) in &s.fields {
+                out += &format!("f\t{f}\t{v}\n");
+            }
+        }
+        for s in &self.snaps {
+            for (f, j) in &s.raw {
+                out += &format!("x\tsnaps[{}].{f}\t{j}\n", s.name);
+            }
+        }
+        for l in &self.other {
+            out += l;
+            out.push('\n');
+        }
+        out
+    }
+
+    fn json(&self) -> Result<String, String> {
+        d::write(&self.ty, &self.records()).map_err(|(_, m)| m)
+    }
+
+    fn get(&self, h: &str) -> Option<&HVal> {
+        self.headers.iter().find(|(k, _)| k == h).map(|(_, v)| v)
+    }
+
+    fn scalar(&self, h: &str) -> Option<&str> {
+        match self.get(h) {
+            Some(HVal::S(s)) => Some(s),
+            _ => None,
+        }
+    }
+
+    /// Set header `h` (in place, else last); `None` removes it.
+    fn set(&mut self, h: &str, v: Option<HVal>) {
+        match (self.headers.iter().position(|(k, _)| k == h), v) {
+            (Some(i), Some(v)) => self.headers[i].1 = v,
+            (Some(i), None) => {
+                self.headers.remove(i);
+            }
+            (None, Some(v)) => self.headers.push((h.into(), v)),
+            (None, None) => {}
+        }
+    }
+
+    fn set_str(&mut self, h: &str, v: &str) {
+        self.set(h, (!v.is_empty()).then(|| HVal::S(v.into())));
+    }
+
+    fn snap(&self, name: &str) -> Option<&Snap> {
+        self.snaps.iter().find(|s| s.name == name)
+    }
+
+    fn snap_mut(&mut self, name: &str) -> Option<&mut Snap> {
+        self.snaps.iter_mut().find(|s| s.name == name)
+    }
+}
+
+// ---- what each type shows ---------------------------------------------------
+
+/// The rows a type always shows, in order. `@kind`, `@password` and
+/// `@next` are the sheet's own (the model's kind, whether to set a
+/// password, a validation set's next revision or sequence).
+fn template(ty: &str) -> &'static [&'static str] {
+    match ty {
+        "model" => &[
+            "model",
+            "display-name",
+            "brand-id",
+            "authority-id",
+            "architecture",
+            "@kind",
+            "distribution",
+            "base",
+            "grade",
+            "store",
+            "revision",
+            "series",
+            "timestamp",
+        ],
+        "system-user" => &[
+            "email",
+            "username",
+            "name",
+            "brand-id",
+            "authority-id",
+            "models",
+            "ssh-keys",
+            "@password",
+            "since",
+            "until",
+            "series",
+            "format",
+            "revision",
+        ],
+        _ => &[
+            "account-id",
+            "authority-id",
+            "name",
+            "@next",
+            "sequence",
+            "revision",
+            "series",
+            "timestamp",
+        ],
+    }
+}
+
+fn required(ty: &str, h: &str) -> bool {
+    match ty {
+        "model" => matches!(
+            h,
+            "model" | "brand-id" | "authority-id" | "architecture" | "base" | "grade" | "series"
+        ),
+        "system-user" => matches!(
+            h,
+            "email" | "username" | "brand-id" | "authority-id" | "since" | "until" | "series"
+        ),
+        _ => matches!(
+            h,
+            "account-id" | "authority-id" | "name" | "sequence" | "series"
+        ),
+    }
+}
+
+/// Headers the sheet edits as a comma-separated list.
+fn is_list(h: &str) -> bool {
+    matches!(
+        h,
+        "models" | "ssh-keys" | "serials" | "system-user-authority" | "serial-authority"
+    )
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Row {
+    Header(String),
+    SnapsHead,
+    Snap(String),
+}
+
+/// A problem's row: the header it names (or the one its path starts
+/// with), the snap of `snaps[<name>]…`, the snaps heading for `snaps`.
+fn row_for(at: &str, rows: &[Row]) -> usize {
+    if let Some(rest) = at.strip_prefix("snaps[") {
+        let name = rest.split(']').next().unwrap_or("");
+        if let Some(i) = rows.iter().position(|r| *r == Row::Snap(name.into())) {
+            return i;
+        }
+    }
+    if at == "snaps" || at.starts_with("snaps[") {
+        if let Some(i) = rows.iter().position(|r| *r == Row::SnapsHead) {
+            return i;
+        }
+    }
+    let h = match at {
+        "classic" => "@kind",
+        "password" => "@password",
+        a => a,
+    };
+    rows.iter()
+        .position(|r| match r {
+            Row::Header(k) => {
+                k == h
+                    || h.strip_prefix(k.as_str())
+                        .is_some_and(|r| r.starts_with('[') || r.starts_with('.'))
+            }
+            _ => false,
+        })
+        .unwrap_or(0)
+}
+
+// ---- in-place editing ------------------------------------------------------
+
+#[derive(Clone, Debug)]
+struct Input {
+    s: Vec<char>,
+    cur: usize,
+    /// The value is selected: typing replaces it.
+    fresh: bool,
+}
+
+impl Input {
+    fn new(v: &str) -> Self {
+        let s: Vec<char> = v.chars().collect();
+        Input {
+            cur: s.len(),
+            s,
+            fresh: true,
+        }
+    }
+
+    fn text(&self) -> String {
+        self.s.iter().collect()
+    }
+
+    fn key(&mut self, k: &KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        match k.code {
+            KeyCode::Char('u') if ctrl => {
+                self.s.clear();
+                self.cur = 0;
+            }
+            KeyCode::Char(c) if !ctrl => {
+                if self.fresh {
+                    self.s.clear();
+                    self.cur = 0;
+                }
+                self.s.insert(self.cur, c);
+                self.cur += 1;
+            }
+            KeyCode::Backspace => {
+                if self.fresh {
+                    self.s.clear();
+                    self.cur = 0;
+                } else if self.cur > 0 {
+                    self.cur -= 1;
+                    self.s.remove(self.cur);
+                }
+            }
+            KeyCode::Delete if self.cur < self.s.len() => {
+                self.s.remove(self.cur);
+            }
+            KeyCode::Left => self.cur = self.cur.saturating_sub(1),
+            KeyCode::Right => self.cur = (self.cur + 1).min(self.s.len()),
+            KeyCode::Home => self.cur = 0,
+            KeyCode::End => self.cur = self.s.len(),
+            _ => return,
+        }
+        self.fresh = false;
+    }
+
+    fn spans(&self, t: Theme) -> Vec<Span<'static>> {
+        if self.fresh {
+            return vec![
+                Span::styled(self.text(), t.selected()),
+                Span::styled(" ", t.selected()),
+            ];
+        }
+        let before: String = self.s[..self.cur].iter().collect();
+        let at: String = self.s.get(self.cur).map_or(" ".into(), |c| c.to_string());
+        let after: String = self.s.get(self.cur + 1..).unwrap_or(&[]).iter().collect();
+        vec![
+            Span::styled(before, t.bold()),
+            Span::styled(at, t.selected()),
+            Span::styled(after, t.bold()),
+        ]
+    }
+}
+
+// ---- menus and the store lists ----------------------------------------------
+
+/// A store list being fetched by a shell command, in the background.
+struct Load {
+    child: Child,
+    rx: Receiver<Result<String, String>>,
+    started: Instant,
+}
+
+impl Load {
+    fn start(cmd: &str, extra: &[&str]) -> Result<Load, String> {
+        let mut child = Command::new("sh")
+            .arg("-c")
+            .arg(format!("{cmd} \"$@\""))
+            .arg("sh")
+            .args(extra)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| format!("can't run it: {e}"))?;
+        let (mut out, mut err) = (child.stdout.take(), child.stderr.take());
+        let (tx, rx) = channel();
+        std::thread::spawn(move || {
+            let mut o = String::new();
+            let mut e = String::new();
+            if let Some(out) = out.as_mut() {
+                let _ = out.read_to_string(&mut o);
+            }
+            if let Some(err) = err.as_mut() {
+                let _ = err.read_to_string(&mut e);
+            }
+            let _ = tx.send(if o.trim().is_empty() && !e.trim().is_empty() {
+                Err(e.lines().last().unwrap_or("").trim().to_string())
+            } else {
+                Ok(o)
+            });
+        });
+        Ok(Load {
+            child,
+            rx,
+            started: Instant::now(),
+        })
+    }
+
+    /// The output once the command is done.
+    fn poll(&mut self) -> Option<Result<String, String>> {
+        let r = self.rx.try_recv().ok()?;
+        let st = self.child.wait();
+        Some(match (r, st) {
+            (Ok(o), Ok(s)) if s.success() || !o.trim().is_empty() => Ok(o),
+            (Ok(_), Ok(s)) => Err(format!("it failed (exit {})", s.code().unwrap_or(-1))),
+            (Err(e), _) => Err(e),
+            (_, Err(e)) => Err(e.to_string()),
+        })
+    }
+
+    fn cancel(mut self) {
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+
+    fn spinner(&self) -> char {
+        const FRAMES: [char; 10] = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'];
+        FRAMES[(self.started.elapsed().as_millis() / 100) as usize % FRAMES.len()]
+    }
+}
+
+#[derive(Clone, Debug, PartialEq)]
+enum Purpose {
+    /// One of a header's fixed values.
+    Pick(String),
+    /// Some of a list header's values (models, ssh-keys).
+    Some(String),
+    Kind,
+    Password,
+    Next,
+    AddSnap,
+    Channel(String),
+}
+
+struct Menu {
+    title: String,
+    purpose: Purpose,
+    /// (key, label) of each choice.
+    choices: Vec<(String, String)>,
+    /// A typed value is a choice too (a snap or a model name).
+    typed: bool,
+    /// Several can be chosen (Space), with these chosen.
+    chosen: Option<BTreeSet<String>>,
+    list: FilterList,
+    load: Option<Load>,
+    /// What loading said when it failed.
+    note: Option<String>,
+}
+
+impl Menu {
+    fn new(title: &str, purpose: Purpose, choices: Vec<(String, String)>) -> Menu {
+        let mut m = Menu {
+            title: title.into(),
+            purpose,
+            choices,
+            typed: false,
+            chosen: None,
+            list: FilterList::new(Vec::new()),
+            load: None,
+            note: None,
+        };
+        m.rebuild();
+        m
+    }
+
+    fn rebuild(&mut self) {
+        let filter = self.list.filter.clone();
+        let keep = self.list.selected().map(|i| i.key.clone());
+        let mut items = Vec::new();
+        let q = filter.trim();
+        if self.typed && !q.is_empty() && !self.choices.iter().any(|(k, _)| k == q) {
+            items.push(Item {
+                key: q.to_string(),
+                line: Line::from(vec![
+                    Span::raw(q.to_string()),
+                    Span::styled(
+                        "  (as typed)",
+                        Style::new().add_modifier(ratatui::style::Modifier::DIM),
+                    ),
+                ]),
+                text: q.to_string(),
+            });
+        }
+        for (k, label) in &self.choices {
+            let mark = match &self.chosen {
+                Some(c) if c.contains(k) => "[x] ",
+                Some(_) => "[ ] ",
+                None => "",
+            };
+            items.push(Item {
+                key: k.clone(),
+                line: Line::from(format!("{mark}{label}")),
+                text: label.clone(),
+            });
+        }
+        self.list = FilterList::new(items);
+        self.list.editing = true;
+        self.list.set_filter(&filter);
+        if let Some(k) = keep {
+            self.list.select_key(&k);
+        }
+    }
+
+    fn select(&mut self, key: &str) {
+        self.list.select_key(key);
+    }
+}
+
+// ---- the sheet --------------------------------------------------------------
+
+enum Mode {
+    Browse,
+    Edit(String, Input),
+    Menu(Box<Menu>),
+    Confirm,
+}
+
+pub struct Sheet {
+    t: Theme,
+    draft: Draft,
+    orig: Draft,
+    edit: bool,
+    arch: String,
+    given: BTreeSet<String>,
+    kept: BTreeSet<String>,
+    choices: HashMap<String, Vec<String>>,
+    /// The shell's problems (the store's), until their row changes.
+    store: Vec<Problem>,
+    /// Snaps the shell is to look up, with the channel to use (a
+    /// validation set's: its draft has no channel).
+    pending: BTreeMap<String, String>,
+    snaps_cmd: Option<String>,
+    channels_cmd: Option<String>,
+    /// Store lists already fetched: "snaps", "channels <snap>".
+    cache: HashMap<String, Vec<String>>,
+    password: &'static str,
+    orig_password: &'static str,
+    problems: Vec<Problem>,
+    rows: Vec<Row>,
+    state: ListState,
+    mode: Mode,
+    message: Option<(String, bool)>,
+    help: bool,
+    editor: String,
+    work: std::path::PathBuf,
+    out: Option<String>,
+}
+
+const USER_KEYS: [(&str, &str); 5] = [
+    ("Enter", "edit"),
+    ("e", "editor"),
+    ("w", "write"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
+const KEYS: [(&str, &str); 7] = [
+    ("Enter", "edit"),
+    ("a", "add snap"),
+    ("d", "remove"),
+    ("e", "editor"),
+    ("w", "write"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
+const HELP: [(&str, &str); 12] = [
+    ("↑↓ k j", "move"),
+    ("PgUp PgDn", "move by ten"),
+    ("Enter", "edit the value, or pick from its choices"),
+    ("Esc", "while editing: put the value back"),
+    ("Ctrl-U", "while editing: clear the value"),
+    ("a", "add a snap (the store's, or a typed name)"),
+    ("Enter on a snap", "pick its channel"),
+    ("d", "remove a snap, or clear a header"),
+    ("e", "open the draft in $VISUAL or $EDITOR"),
+    ("w", "write the draft (not while it has errors)"),
+    ("Esc", "cancel: nothing is written"),
+    ("?", "these keys"),
+];
+
+impl Sheet {
+    fn new(draft: Draft, t: Theme, edit: bool, arch: &str) -> Sheet {
+        let password = if draft.get("password").is_some() {
+            "keep"
+        } else {
+            "none"
+        };
+        let mut s = Sheet {
+            t,
+            orig: draft.clone(),
+            draft,
+            edit,
+            arch: arch.into(),
+            given: BTreeSet::new(),
+            kept: BTreeSet::new(),
+            choices: HashMap::new(),
+            store: Vec::new(),
+            pending: BTreeMap::new(),
+            snaps_cmd: None,
+            channels_cmd: None,
+            cache: HashMap::new(),
+            password,
+            orig_password: password,
+            problems: Vec::new(),
+            rows: Vec::new(),
+            state: ListState::default(),
+            mode: Mode::Browse,
+            message: None,
+            help: false,
+            editor: editor(),
+            work: std::env::temp_dir(),
+            out: None,
+        };
+        s.refresh();
+        s.state.select(Some(0));
+        s
+    }
+
+    fn ty(&self) -> &str {
+        &self.draft.ty
+    }
+
+    fn arch(&self) -> String {
+        self.draft
+            .scalar("architecture")
+            .unwrap_or(&self.arch)
+            .to_string()
+    }
+
+    /// The rows, and the problems, after a change.
+    fn refresh(&mut self) {
+        let ty = self.draft.ty.clone();
+        let mut rows: Vec<Row> = Vec::new();
+        let classic = self.draft.scalar("classic") == Some("true");
+        for h in template(&ty) {
+            match *h {
+                "distribution" if !classic && self.draft.get(h).is_none() => continue,
+                "@next" if !self.choices.contains_key("next") => continue,
+                // shown when there is one (the global store has none)
+                "store" if self.draft.get(h).is_none() && !self.given.contains(*h) => continue,
+                "revision" if !self.edit && self.draft.get(h).is_none() => continue,
+                _ => {}
+            }
+            rows.push(Row::Header(h.to_string()));
+        }
+        let mut extra: Vec<String> = self
+            .draft
+            .headers
+            .iter()
+            .map(|(k, _)| k.clone())
+            .filter(|k| {
+                !template(&ty).contains(&k.as_str())
+                    && !matches!(k.as_str(), "classic" | "password" | "snaps")
+            })
+            .collect();
+        extra.sort();
+        rows.extend(extra.into_iter().map(Row::Header));
+        if ty != "system-user" {
+            rows.push(Row::SnapsHead);
+            rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
+        }
+        self.rows = rows;
+        self.problems = match self.output() {
+            Ok(j) => d::problems(j.as_bytes()),
+            Err(e) => vec![Problem {
+                error: true,
+                at: "-".into(),
+                msg: e,
+            }],
+        };
+        let n = self.rows.len();
+        if let Some(i) = self.state.selected() {
+            self.state.select(Some(i.min(n.saturating_sub(1))));
+        }
+    }
+
+    /// The draft as written: without its password when it is to go.
+    fn output(&self) -> Result<String, String> {
+        if self.password == "none" && self.draft.get("password").is_some() {
+            let mut d = self.draft.clone();
+            d.set("password", None);
+            return d.json();
+        }
+        self.draft.json()
+    }
+
+    fn is_pending(&self, name: &str) -> bool {
+        self.pending.contains_key(name)
+            || self
+                .draft
+                .snap(name)
+                .is_some_and(|s| s.get("id").is_none_or(str::is_empty))
+    }
+
+    /// A problem the shell's fill-ins may settle (a snap it is to look up,
+    /// or the model's list of snaps while one is waiting).
+    fn waits(&self, p: &Problem) -> bool {
+        if let Some(rest) = p.at.strip_prefix("snaps[") {
+            return self.is_pending(rest.split(']').next().unwrap_or(""));
+        }
+        p.at == "snaps"
+            && self.ty() == "model"
+            && self.draft.snaps.iter().any(|s| self.is_pending(&s.name))
+    }
+
+    /// An error that keeps `w` from writing: the shell's always, the
+    /// check's unless the fill-ins may settle it.
+    fn blocks(&self, p: &Problem) -> bool {
+        p.error && (self.store.iter().any(|q| std::ptr::eq(q, p)) || !self.waits(p))
+    }
+
+    /// Every problem: the check's, then the shell's.
+    fn all(&self) -> impl Iterator<Item = &Problem> {
+        self.problems.iter().chain(self.store.iter())
+    }
+
+    /// The errors that keep `w` from writing.
+    fn blocking(&self) -> usize {
+        self.problems
+            .iter()
+            .filter(|p| p.error && !self.waits(p))
+            .count()
+            + self.store.iter().filter(|p| p.error).count()
+    }
+
+    fn row_problems(&self, i: usize) -> Vec<&Problem> {
+        self.all()
+            .filter(|p| row_for(&p.at, &self.rows) == i)
+            .collect()
+    }
+
+    fn changed(&self) -> bool {
+        self.draft != self.orig
+            || self.password != self.orig_password
+            || self.pending.keys().any(|n| self.orig.snap(n).is_some())
+    }
+
+    /// Forget the shell's problems at `at` (a header, or snaps[<name>]).
+    fn clear_store(&mut self, at: &str) {
+        self.store
+            .retain(|p| p.at != at && !p.at.starts_with(&format!("{at}.")));
+    }
+
+    fn read_only(&self, h: &str) -> bool {
+        let next = self.choices.contains_key("next");
+        match h {
+            "timestamp" | "format" => true,
+            "sequence" if self.ty() == "validation-set" => {
+                next || (!self.edit && !self.given.contains(h))
+            }
+            "revision" if self.ty() == "validation-set" => next,
+            _ => false,
+        }
+    }
+
+    fn selected_row(&self) -> Option<Row> {
+        self.state
+            .selected()
+            .and_then(|i| self.rows.get(i))
+            .cloned()
+    }
+
+    fn move_by(&mut self, delta: isize) {
+        let n = self.rows.len() as isize;
+        if n == 0 {
+            return;
+        }
+        let cur = self.state.selected().unwrap_or(0) as isize;
+        self.state
+            .select(Some((cur + delta).clamp(0, n - 1) as usize));
+    }
+
+    fn say(&mut self, m: impl Into<String>, warning: bool) {
+        self.message = Some((m.into(), warning));
+    }
+
+    // ---- values as shown -------------------------------------------------
+
+    fn key_comment(&self, key: &str) -> String {
+        self.choices
+            .get("ssh-keys")
+            .and_then(|l| {
+                l.iter().find_map(|line| {
+                    let mut p = line.splitn(3, '\t');
+                    let (file, comment, k) = (p.next()?, p.next()?, p.next()?);
+                    (k == key).then(|| {
+                        if comment.is_empty() {
+                            file.to_string()
+                        } else {
+                            comment.to_string()
+                        }
+                    })
+                })
+            })
+            .unwrap_or_else(|| {
+                let short: String = key.chars().take(24).collect();
+                format!("{short}…")
+            })
+    }
+
+    fn next_choices(&self) -> Vec<(String, String, String, String)> {
+        self.choices
+            .get("next")
+            .into_iter()
+            .flatten()
+            .filter_map(|l| {
+                let mut p = l.split('\t');
+                let (k, seq, rev) = (p.next()?, p.next()?, p.next().unwrap_or(""));
+                let label = if k == "r" {
+                    format!("next revision {rev} of sequence {seq}")
+                } else {
+                    format!("new sequence {seq}")
+                };
+                Some((k.to_string(), seq.to_string(), rev.to_string(), label))
+            })
+            .collect()
+    }
+
+    /// A header's value as shown, or None for "(required)"/"(optional)".
+    fn shown(&self, h: &str) -> Option<String> {
+        match h {
+            "@kind" => Some(
+                if self.draft.scalar("classic") == Some("true") {
+                    "classic"
+                } else {
+                    "Ubuntu Core"
+                }
+                .into(),
+            ),
+            "@password" => Some(
+                match self.password {
+                    "keep" => "keep the one it has",
+                    "ask" => "set one when writing",
+                    _ => "none (SSH keys only)",
+                }
+                .into(),
+            ),
+            "@next" => {
+                let seq = self.draft.scalar("sequence").unwrap_or("");
+                let rev = self.draft.scalar("revision").unwrap_or("");
+                self.next_choices()
+                    .into_iter()
+                    .find(|(k, s, r, _)| {
+                        s == seq && if k == "r" { r == rev } else { rev.is_empty() }
+                    })
+                    .map(|(.., l)| l)
+            }
+            _ => match self.draft.get(h)? {
+                HVal::S(s) => Some(s.clone()),
+                HVal::L(l) if h == "ssh-keys" => Some(
+                    l.iter()
+                        .map(|k| self.key_comment(k))
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                ),
+                HVal::L(l) => Some(l.join(", ")),
+                HVal::X(j) => Some(j.clone()),
+            },
+        }
+    }
+
+    fn note(&self, h: &str) -> Option<String> {
+        if h == "revision" && self.ty() == "model" {
+            if let Some(was) = self.choices.get("was").and_then(|l| {
+                l.iter()
+                    .find_map(|l| l.strip_prefix("revision\t").map(str::to_string))
+            }) {
+                return Some(format!("file: {was}"));
+            }
+        }
+        if self.read_only(h) {
+            return Some("set when writing".into());
+        }
+        if matches!(self.draft.get(h), Some(HVal::X(_))) {
+            return Some("edit with e".into());
+        }
+        if self.given.contains(h) {
+            return Some("given".into());
+        }
+        if self.kept.contains(h) {
+            return Some("from the file".into());
+        }
+        None
+    }
+
+    fn mark(&self, i: usize) -> Span<'static> {
+        let ps = self.row_problems(i);
+        if ps.iter().any(|p| self.blocks(p)) {
+            Span::styled("✗ ", self.t.error())
+        } else if ps.iter().any(|p| !p.error) {
+            Span::styled("! ", self.t.warning())
+        } else if ps.iter().any(|p| p.error) {
+            Span::styled("… ", self.t.dim())
+        } else {
+            Span::raw("  ")
+        }
+    }
+
+    fn row_line(&self, i: usize, width: usize) -> Line<'static> {
+        let t = self.t;
+        let mut spans = vec![self.mark(i)];
+        match &self.rows[i] {
+            Row::Header(h) => {
+                let label = match h.as_str() {
+                    "@kind" => "kind",
+                    "@password" => "password",
+                    "@next" => "next",
+                    h => h,
+                };
+                let ro = self.read_only(h);
+                spans.push(Span::styled(
+                    format!("{label:<15} "),
+                    if ro { t.dim() } else { t.accent() },
+                ));
+                let note = self.note(h);
+                let room =
+                    width.saturating_sub(20 + note.as_ref().map_or(0, |n| n.chars().count() + 2));
+                if let Mode::Edit(eh, input) = &self.mode {
+                    if eh == h {
+                        spans.extend(input.spans(t));
+                        return Line::from(spans);
+                    }
+                }
+                match self.shown(h) {
+                    Some(v) if !v.is_empty() => {
+                        let mut v: String = v.chars().take(room.max(4)).collect();
+                        if v.chars().count() >= room.max(4) {
+                            v.pop();
+                            v.push('…');
+                        }
+                        let w = v.chars().count();
+                        spans.push(Span::styled(v, if ro { t.dim() } else { Style::new() }));
+                        if let Some(n) = note {
+                            spans.push(Span::raw(" ".repeat(room.saturating_sub(w) + 2)));
+                            spans.push(Span::styled(n, t.dim()));
+                        }
+                    }
+                    _ => {
+                        let what = if ro {
+                            "(set when writing)"
+                        } else if required(self.ty(), h)
+                            || (h == "distribution" && self.draft.scalar("classic") == Some("true"))
+                        {
+                            "(required)"
+                        } else {
+                            "(optional)"
+                        };
+                        spans.push(Span::styled(what, t.dim()));
+                    }
+                }
+            }
+            Row::SnapsHead => {
+                spans.push(Span::styled(
+                    format!("Snaps ({})", self.draft.snaps.len()),
+                    t.bold(),
+                ));
+                let cols = if self.ty() == "model" {
+                    "   name / channel / type   a: add"
+                } else {
+                    "   name / presence / revision   a: add"
+                };
+                spans.push(Span::styled(cols, t.dim()));
+            }
+            Row::Snap(name) => {
+                let Some(s) = self.draft.snap(name) else {
+                    return Line::from(spans);
+                };
+                let pending = self.is_pending(name);
+                spans.push(Span::styled(format!("  {name:<22} "), t.accent()));
+                if self.ty() == "model" {
+                    let ch = s.get("default-channel").unwrap_or("-");
+                    spans.push(Span::raw(format!("{ch:<16} ")));
+                    match (pending, s.get("type")) {
+                        (true, _) => spans.push(Span::styled("filled in when writing", t.dim())),
+                        (false, Some(ty)) => spans.push(Span::styled(ty.to_string(), t.dim())),
+                        (false, None) => {}
+                    }
+                } else {
+                    let presence = s.get("presence").unwrap_or("required");
+                    spans.push(Span::raw(format!("{presence:<10} ")));
+                    match self.pending.get(name) {
+                        Some(ch) => spans.push(Span::styled(
+                            format!(
+                                "→ {} when writing",
+                                if ch.is_empty() { "latest/stable" } else { ch }
+                            ),
+                            t.dim(),
+                        )),
+                        None if pending => {
+                            spans.push(Span::styled("filled in when writing", t.dim()))
+                        }
+                        None => spans.push(Span::styled(
+                            s.get("revision").unwrap_or("any revision").to_string(),
+                            t.dim(),
+                        )),
+                    }
+                }
+            }
+        }
+        Line::from(spans)
+    }
+
+    fn detail(&self) -> (String, Text<'static>) {
+        let t = self.t;
+        let Some(i) = self.state.selected() else {
+            return (String::new(), Text::default());
+        };
+        let Some(row) = self.rows.get(i) else {
+            return (String::new(), Text::default());
+        };
+        let mut lines: Vec<Line> = Vec::new();
+        let title;
+        match row {
+            Row::Header(h) => {
+                title = h.trim_start_matches('@').to_string();
+                if let Some(v) = self.shown(h) {
+                    if let Some(HVal::L(l)) = self.draft.get(h) {
+                        for item in l {
+                            lines.push(Line::from(format!("• {item}")));
+                        }
+                    } else if !v.is_empty() {
+                        lines.push(Line::from(v));
+                    }
+                }
+                let hint = if self.read_only(h) {
+                    "Set when writing; not edited here."
+                } else if matches!(self.draft.get(h), Some(HVal::X(_))) {
+                    "Not a plain value: edit it in the editor (e)."
+                } else if self.menu_for(h).is_some() {
+                    "Enter picks from its choices."
+                } else if is_list(h) {
+                    "Enter edits it, comma-separated."
+                } else {
+                    "Enter edits it."
+                };
+                lines.push(Line::styled(hint, t.dim()));
+            }
+            Row::SnapsHead => {
+                title = "snaps".into();
+                lines.push(Line::styled(
+                    "a adds a snap: the store's, or a name you type.",
+                    t.dim(),
+                ));
+            }
+            Row::Snap(n) => {
+                title = format!("snap {n}");
+                if let Some(s) = self.draft.snap(n) {
+                    for (f, v) in &s.fields {
+                        lines.push(Line::from(vec![
+                            Span::styled(format!("{f}: "), t.dim()),
+                            Span::raw(v.clone()),
+                        ]));
+                    }
+                    for (f, _) in &s.raw {
+                        lines.push(Line::styled(format!("{f}: (edit with e)"), t.dim()));
+                    }
+                }
+                if self.is_pending(n) {
+                    lines.push(Line::styled(
+                        "Its id, type and revision are looked up in the store when writing.",
+                        t.dim(),
+                    ));
+                }
+                lines.push(Line::styled(
+                    "Enter picks its channel · d removes it.",
+                    t.dim(),
+                ));
+            }
+        }
+        let mut ps = self.row_problems(i);
+        // what blocks first, then warnings, then what may settle itself
+        ps.sort_by_key(|p| (!self.blocks(p), p.error));
+        if !ps.is_empty() {
+            let mut first = Vec::new();
+            for p in ps {
+                let (mark, style) = if self.blocks(p) {
+                    ("✗ ", t.error())
+                } else if p.error {
+                    ("… ", t.dim())
+                } else {
+                    ("! ", t.warning())
+                };
+                // on a snap's row, only the field
+                let at = match p.at.as_str() {
+                    "-" => String::new(),
+                    a => match a.strip_prefix("snaps[").and_then(|r| r.split_once(']')) {
+                        Some((_, "")) => String::new(),
+                        Some((_, f)) => format!("{} ", f.trim_start_matches('.')),
+                        None => format!("{a} "),
+                    },
+                };
+                first.push(Line::from(vec![
+                    Span::styled(mark, style),
+                    Span::styled(at, t.bold()),
+                    Span::raw(p.msg.clone()),
+                    Span::styled(
+                        if p.error && !self.blocks(p) {
+                            "  (may be settled when writing)"
+                        } else {
+                            ""
+                        },
+                        t.dim(),
+                    ),
+                ]));
+            }
+            first.push(Line::raw(""));
+            first.extend(lines);
+            lines = first;
+        }
+        (title, Text::from(lines))
+    }
+
+    fn status(&self) -> Vec<Span<'static>> {
+        let t = self.t;
+        let e = self.blocking();
+        let w = self.all().filter(|p| !p.error).count();
+        let mut s = Vec::new();
+        if e > 0 {
+            s.push(Span::styled(
+                format!("✗ {e} error{}", if e == 1 { "" } else { "s" }),
+                t.error(),
+            ));
+        }
+        if w > 0 {
+            if !s.is_empty() {
+                s.push(Span::styled(" · ", t.dim()));
+            }
+            s.push(Span::styled(
+                format!("! {w} warning{}", if w == 1 { "" } else { "s" }),
+                t.warning(),
+            ));
+        }
+        if e == 0 {
+            if !s.is_empty() {
+                s.push(Span::styled(" · ", t.dim()));
+            }
+            s.push(Span::styled("✓ ready to write", t.good()));
+        }
+        s
+    }
+
+    // ---- editing -----------------------------------------------------------
+
+    /// The menu header `h` offers, if any.
+    fn menu_for(&self, h: &str) -> Option<Menu> {
+        Some(match h {
+            "grade" => {
+                let l: Vec<String> =
+                    self.choices.get("grade").cloned().unwrap_or_else(|| {
+                        vec!["dangerous".into(), "signed".into(), "secured".into()]
+                    });
+                let mut m = Menu::new(
+                    "grade",
+                    Purpose::Pick(h.into()),
+                    l.iter().map(|s| (s.clone(), s.clone())).collect(),
+                );
+                m.select(self.draft.scalar(h).unwrap_or(""));
+                m
+            }
+            "@kind" => {
+                let mut m = Menu::new(
+                    "kind of model",
+                    Purpose::Kind,
+                    vec![
+                        ("core".into(), "Ubuntu Core".into()),
+                        (
+                            "classic".into(),
+                            "classic (Ubuntu Desktop or Server)".into(),
+                        ),
+                    ],
+                );
+                if self.draft.scalar("classic") == Some("true") {
+                    m.select("classic");
+                }
+                m
+            }
+            "@password" => {
+                let mut c: Vec<(String, String)> = Vec::new();
+                if self.orig_password == "keep" {
+                    c.push(("keep".into(), "keep the one it has".into()));
+                    c.push(("ask".into(), "set a new one when writing".into()));
+                    c.push(("none".into(), "remove it (SSH keys only)".into()));
+                } else {
+                    c.push(("none".into(), "none (SSH keys only)".into()));
+                    c.push(("ask".into(), "set one when writing".into()));
+                }
+                let mut m = Menu::new("password", Purpose::Password, c);
+                m.select(self.password);
+                m
+            }
+            "@next" => {
+                let c = self
+                    .next_choices()
+                    .into_iter()
+                    .map(|(k, s, r, l)| (format!("{k}\t{s}\t{r}"), l))
+                    .collect();
+                Menu::new("next", Purpose::Next, c)
+            }
+            "models" => {
+                let mut c: Vec<(String, String)> = Vec::new();
+                for m in self.choices.get("models").into_iter().flatten() {
+                    c.push((m.clone(), m.clone()));
+                }
+                let chosen: BTreeSet<String> = match self.draft.get(h) {
+                    Some(HVal::L(l)) => l.iter().cloned().collect(),
+                    _ => BTreeSet::new(),
+                };
+                for m in &chosen {
+                    if !c.iter().any(|(k, _)| k == m) {
+                        c.push((m.clone(), m.clone()));
+                    }
+                }
+                let mut m = Menu::new(
+                    "models (Space chooses; none: any of the brand's)",
+                    Purpose::Some(h.into()),
+                    c,
+                );
+                m.typed = true;
+                m.chosen = Some(chosen);
+                m.rebuild();
+                m
+            }
+            "ssh-keys" => {
+                let mut c: Vec<(String, String)> = Vec::new();
+                for line in self.choices.get("ssh-keys").into_iter().flatten() {
+                    let mut p = line.splitn(3, '\t');
+                    if let (Some(file), Some(comment), Some(key)) = (p.next(), p.next(), p.next()) {
+                        c.push((key.to_string(), format!("{file}  {comment}")));
+                    }
+                }
+                let chosen: BTreeSet<String> = match self.draft.get(h) {
+                    Some(HVal::L(l)) => l.iter().cloned().collect(),
+                    _ => BTreeSet::new(),
+                };
+                for k in &chosen {
+                    if !c.iter().any(|(x, _)| x == k) {
+                        c.push((k.clone(), self.key_comment(k)));
+                    }
+                }
+                if c.is_empty() {
+                    return None;
+                }
+                let mut m = Menu::new("ssh keys (Space chooses)", Purpose::Some(h.into()), c);
+                m.chosen = Some(chosen);
+                m.rebuild();
+                m
+            }
+            _ => return None,
+        })
+    }
+
+    fn open_row(&mut self) {
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        match row {
+            Row::SnapsHead => self.add_snap(),
+            Row::Snap(n) => self.channel_menu(&n),
+            Row::Header(h) => {
+                if self.read_only(&h) {
+                    self.say(format!("{h} is set when writing"), false);
+                } else if matches!(self.draft.get(&h), Some(HVal::X(_))) {
+                    self.say(format!("{h} isn't a plain value — edit it with e"), false);
+                } else if let Some(m) = self.menu_for(&h) {
+                    self.mode = Mode::Menu(Box::new(m));
+                } else {
+                    let v = match self.draft.get(&h) {
+                        Some(HVal::S(s)) => s.clone(),
+                        Some(HVal::L(l)) => l.join(", "),
+                        _ => String::new(),
+                    };
+                    self.mode = Mode::Edit(h, Input::new(&v));
+                }
+            }
+        }
+    }
+
+    fn commit_edit(&mut self, h: &str, v: &str) {
+        if is_list(h) || matches!(self.draft.get(h), Some(HVal::L(_))) {
+            let l: Vec<String> = v
+                .split(',')
+                .map(|s| s.trim().to_string())
+                .filter(|s| !s.is_empty())
+                .collect();
+            self.draft.set(h, (!l.is_empty()).then_some(HVal::L(l)));
+        } else {
+            self.draft.set_str(h, v);
+        }
+        self.clear_store(h);
+    }
+
+    fn add_snap(&mut self) {
+        let mut m = Menu::new(
+            "add a snap (type a name, or pick)",
+            Purpose::AddSnap,
+            Vec::new(),
+        );
+        m.typed = true;
+        match self.cache.get("snaps") {
+            Some(l) => {
+                m.choices = l.iter().map(|n| (n.clone(), n.clone())).collect();
+                m.rebuild();
+            }
+            None => self.start_load(&mut m, "snaps", &[]),
+        }
+        self.mode = Mode::Menu(Box::new(m));
+    }
+
+    fn channel_menu(&mut self, name: &str) {
+        let arch = self.arch();
+        let key = format!("channels {name} {arch}");
+        let mut m = Menu::new(
+            &format!("{name}: channels with an {arch} revision"),
+            Purpose::Channel(name.into()),
+            Vec::new(),
+        );
+        match self.cache.get(&key).cloned() {
+            Some(l) => self.channel_choices(&mut m, &l),
+            None => self.start_load(&mut m, &key, &["--arch", &arch, name]),
+        }
+        self.mode = Mode::Menu(Box::new(m));
+    }
+
+    fn channel_choices(&self, m: &mut Menu, lines: &[String]) {
+        let Purpose::Channel(name) = m.purpose.clone() else {
+            return;
+        };
+        let mut c: Vec<(String, String)> = lines
+            .iter()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split('\t').collect();
+                let ch = *f.first()?;
+                (!ch.is_empty()).then(|| {
+                    (
+                        ch.to_string(),
+                        format!(
+                            "{ch:<24} {:<8} {}",
+                            f.get(2).unwrap_or(&""),
+                            f.get(3).unwrap_or(&"")
+                        ),
+                    )
+                })
+            })
+            .collect();
+        if self.ty() == "validation-set" {
+            c.push((
+                "invalid".into(),
+                "invalid (it must not be installed)".into(),
+            ));
+        }
+        m.choices = c;
+        m.rebuild();
+        let cur = if self.ty() == "model" {
+            self.draft
+                .snap(&name)
+                .and_then(|s| s.get("default-channel"))
+                .unwrap_or("latest/stable")
+                .to_string()
+        } else {
+            self.pending.get(&name).cloned().unwrap_or_default()
+        };
+        m.select(&cur);
+    }
+
+    fn start_load(&self, m: &mut Menu, what: &str, extra: &[&str]) {
+        let cmd = if what == "snaps" {
+            &self.snaps_cmd
+        } else {
+            &self.channels_cmd
+        };
+        let Some(cmd) = cmd else {
+            m.note = Some("no list to offer: type a name".into());
+            return;
+        };
+        match Load::start(cmd, extra) {
+            Ok(l) => m.load = Some(l),
+            Err(e) => m.note = Some(e),
+        }
+        m.title = format!("{}\t{what}", m.title);
+    }
+
+    /// Move a finished load's output into its menu (and the cache).
+    fn poll_load(&mut self) {
+        let Mode::Menu(m) = &mut self.mode else {
+            return;
+        };
+        let Some(r) = m.load.as_mut().and_then(Load::poll) else {
+            return;
+        };
+        m.load = None;
+        let (title, what) = m
+            .title
+            .split_once('\t')
+            .map(|(a, b)| (a.to_string(), b.to_string()))
+            .unwrap_or_default();
+        m.title = title;
+        match r {
+            Ok(out) => {
+                let lines: Vec<String> = out
+                    .lines()
+                    .filter(|l| !l.trim().is_empty())
+                    .map(str::to_string)
+                    .collect();
+                let lines: Vec<String> = if what == "snaps" {
+                    lines
+                        .iter()
+                        .filter_map(|l| l.split('\t').next())
+                        .map(str::to_string)
+                        .collect()
+                } else {
+                    lines
+                };
+                self.cache.insert(what.clone(), lines.clone());
+                let Mode::Menu(mut m) = std::mem::replace(&mut self.mode, Mode::Browse) else {
+                    return;
+                };
+                if what == "snaps" {
+                    m.choices = lines.iter().map(|n| (n.clone(), n.clone())).collect();
+                    m.rebuild();
+                } else {
+                    self.channel_choices(&mut m, &lines);
+                }
+                if m.choices.is_empty() && !m.typed {
+                    m.note = Some("none".into());
+                }
+                self.mode = Mode::Menu(m);
+            }
+            Err(e) => m.note = Some(e),
+        }
+    }
+
+    fn choose(&mut self, m: Menu) {
+        let key = m.list.selected().map(|i| i.key.clone());
+        match m.purpose.clone() {
+            Purpose::Some(h) => {
+                let mut chosen = m.chosen.unwrap_or_default();
+                let q = m.list.filter.trim();
+                if m.typed && !q.is_empty() && !m.choices.iter().any(|(k, _)| k == q) {
+                    chosen.insert(q.to_string());
+                }
+                // keep the order the draft had, then the new ones
+                let mut l: Vec<String> = match self.draft.get(&h) {
+                    Some(HVal::L(old)) => old
+                        .iter()
+                        .filter(|k| chosen.contains(*k))
+                        .cloned()
+                        .collect(),
+                    _ => Vec::new(),
+                };
+                for (k, _) in &m.choices {
+                    if chosen.contains(k) && !l.contains(k) {
+                        l.push(k.clone());
+                    }
+                }
+                for k in &chosen {
+                    if !l.contains(k) {
+                        l.push(k.clone());
+                    }
+                }
+                self.draft.set(&h, (!l.is_empty()).then_some(HVal::L(l)));
+                self.clear_store(&h);
+            }
+            _ if key.is_none() => {}
+            Purpose::Pick(h) => {
+                let k = key.unwrap_or_default();
+                self.draft.set_str(&h, &k);
+                self.clear_store(&h);
+            }
+            Purpose::Kind => {
+                if key.as_deref() == Some("classic") {
+                    self.draft.set_str("classic", "true");
+                    if self.draft.get("distribution").is_none() {
+                        self.draft.set_str("distribution", "ubuntu");
+                    }
+                } else {
+                    self.draft.set("classic", None);
+                    self.draft.set("distribution", None);
+                }
+                self.clear_store("classic");
+                self.clear_store("distribution");
+            }
+            Purpose::Password => {
+                self.password = match key.as_deref() {
+                    Some("keep") => "keep",
+                    Some("ask") => "ask",
+                    _ => "none",
+                };
+            }
+            Purpose::Next => {
+                let k = key.unwrap_or_default();
+                let mut p = k.split('\t');
+                let (_, seq, rev) = (p.next(), p.next().unwrap_or(""), p.next().unwrap_or(""));
+                self.draft.set_str("sequence", seq);
+                self.draft.set_str("revision", rev);
+            }
+            Purpose::AddSnap => {
+                let name = key.unwrap_or_default();
+                if self.draft.snap(&name).is_none() {
+                    let mut s = Snap {
+                        name: name.clone(),
+                        fields: Vec::new(),
+                        raw: Vec::new(),
+                    };
+                    if self.ty() == "model" {
+                        s.set("default-channel", "latest/stable");
+                    }
+                    self.draft.snaps.push(s);
+                    self.pending.insert(name.clone(), String::new());
+                }
+                self.refresh();
+                if let Some(i) = self.rows.iter().position(|r| *r == Row::Snap(name.clone())) {
+                    self.state.select(Some(i));
+                }
+                self.channel_menu(&name);
+                return;
+            }
+            Purpose::Channel(name) => {
+                let ch = key.unwrap_or_default();
+                if self.ty() == "model" {
+                    if let Some(s) = self.draft.snap_mut(&name) {
+                        s.set("default-channel", &ch);
+                    }
+                    let was = self
+                        .orig
+                        .snap(&name)
+                        .and_then(|s| s.get("default-channel"))
+                        .map(str::to_string);
+                    if was.as_deref() != Some(&ch)
+                        || self.orig.snap(&name).is_none_or(|s| s.get("id").is_none())
+                    {
+                        self.pending.insert(name.clone(), ch);
+                    } else {
+                        self.pending.remove(&name);
+                    }
+                } else {
+                    self.pending.insert(name.clone(), ch);
+                }
+                self.clear_store(&format!("snaps[{name}]"));
+            }
+        }
+        self.refresh();
+    }
+
+    fn remove(&mut self) {
+        match self.selected_row() {
+            Some(Row::Snap(n)) => {
+                self.draft.snaps.retain(|s| s.name != n);
+                self.pending.remove(&n);
+                self.clear_store(&format!("snaps[{n}]"));
+                self.refresh();
+                self.say(format!("removed {n}"), false);
+            }
+            Some(Row::Header(h))
+                if !h.starts_with('@') && !self.read_only(&h) && self.draft.get(&h).is_some() =>
+            {
+                self.draft.set(&h, None);
+                self.clear_store(&h);
+                self.refresh();
+            }
+            _ => {}
+        }
+    }
+
+    fn write(&mut self) -> Flow {
+        let e = self.blocking();
+        if e > 0 {
+            self.say(
+                format!(
+                    "{e} error{} remain{} — fix {} before writing",
+                    if e == 1 { "" } else { "s" },
+                    if e == 1 { "s" } else { "" },
+                    if e == 1 { "it" } else { "them" }
+                ),
+                true,
+            );
+            return Flow::Continue;
+        }
+        match self.output() {
+            Ok(j) => {
+                self.out = Some(j);
+                Flow::Quit(0)
+            }
+            Err(e) => {
+                self.say(e, true);
+                Flow::Continue
+            }
+        }
+    }
+
+    /// The result file's lines.
+    fn result(&self) -> String {
+        let mut out = String::new();
+        if self.ty() == "system-user" {
+            out += &format!("password={}\n", self.password);
+        }
+        for s in &self.draft.snaps {
+            if !self.is_pending(&s.name) {
+                continue;
+            }
+            let fresh = s.get("id").is_none_or(str::is_empty);
+            let ch = match (self.ty(), self.pending.get(&s.name)) {
+                ("model", _) => s.get("default-channel").unwrap_or("").to_string(),
+                (_, Some(c)) => c.clone(),
+                _ => String::new(),
+            };
+            out += &format!(
+                "snap\t{}\t{ch}\t{}\n",
+                s.name,
+                if fresh { "new" } else { "changed" }
+            );
+        }
+        out
+    }
+
+    fn menu_key(&mut self, k: KeyEvent) {
+        let Mode::Menu(m) = &mut self.mode else {
+            return;
+        };
+        match k.code {
+            KeyCode::Esc => {
+                if let Some(l) = m.load.take() {
+                    l.cancel();
+                    let (title, _) = m.title.split_once('\t').unwrap_or((&m.title, ""));
+                    m.title = title.to_string();
+                    m.note = Some("cancelled: type a name".into());
+                } else {
+                    self.mode = Mode::Browse;
+                }
+            }
+            KeyCode::Up => m.list.move_by(-1),
+            KeyCode::Down => m.list.move_by(1),
+            KeyCode::PageUp => m.list.move_by(-10),
+            KeyCode::PageDown => m.list.move_by(10),
+            KeyCode::Char(' ') if m.chosen.is_some() => {
+                if let (Some(key), Some(c)) =
+                    (m.list.selected().map(|i| i.key.clone()), m.chosen.as_mut())
+                {
+                    if !c.remove(&key) {
+                        c.insert(key);
+                    }
+                    let typed: Vec<String> = c
+                        .iter()
+                        .filter(|k| !m.choices.iter().any(|(x, _)| x == *k))
+                        .cloned()
+                        .collect();
+                    for t in typed {
+                        m.choices.push((t.clone(), t));
+                    }
+                    m.list.filter.clear();
+                    m.rebuild();
+                }
+            }
+            KeyCode::Backspace => {
+                let mut f = m.list.filter.clone();
+                f.pop();
+                m.list.filter = f;
+                m.rebuild();
+            }
+            KeyCode::Char(c) if !k.modifiers.contains(KeyModifiers::CONTROL) => {
+                m.list.filter.push(c);
+                m.rebuild();
+            }
+            KeyCode::Enter => {
+                if let Some(l) = m.load.take() {
+                    l.cancel();
+                }
+                let Mode::Menu(m) = std::mem::replace(&mut self.mode, Mode::Browse) else {
+                    return;
+                };
+                self.choose(*m);
+            }
+            _ => {}
+        }
+    }
+
+    /// Run the editor on a private copy of the draft, then take it back.
+    fn run_editor(&mut self) {
+        let Ok(json) = self.output() else {
+            self.say("the draft can't be written out for the editor", true);
+            return;
+        };
+        let path = self.work.join("sheet-edit.json");
+        let wrote = {
+            use std::io::Write;
+            use std::os::unix::fs::OpenOptionsExt;
+            std::fs::OpenOptions::new()
+                .write(true)
+                .create(true)
+                .truncate(true)
+                .mode(0o600)
+                .open(&path)
+                .and_then(|mut f| f.write_all(json.as_bytes()))
+        };
+        if let Err(e) = wrote {
+            self.say(format!("can't write {}: {e}", path.display()), true);
+            return;
+        }
+        let tty = |r: bool| -> Stdio {
+            std::fs::OpenOptions::new()
+                .read(r)
+                .write(!r)
+                .open("/dev/tty")
+                .map_or(Stdio::inherit(), Stdio::from)
+        };
+        let st = Command::new("sh")
+            .arg("-c")
+            .arg(format!("{} \"$1\"", self.editor))
+            .arg("sh")
+            .arg(&path)
+            .stdin(tty(true))
+            .stdout(tty(false))
+            .stderr(tty(false))
+            .status();
+        let back = std::fs::read(&path);
+        let _ = std::fs::remove_file(&path);
+        if !st.is_ok_and(|s| s.success()) {
+            self.say(
+                "the editor exited with an error — the draft is as it was",
+                true,
+            );
+            return;
+        }
+        match back
+            .map_err(|e| e.to_string())
+            .and_then(|b| Draft::parse(&b))
+        {
+            Ok(dr) if dr.ty == self.draft.ty => {
+                if let Some(HVal::S(_)) = dr.get("password") {
+                    if self.draft.get("password") != dr.get("password") {
+                        self.say(
+                            "the password can't be set in the editor — it is as it was",
+                            true,
+                        );
+                        return;
+                    }
+                }
+                self.draft = dr;
+                self.refresh();
+                self.say("back from the editor: checked again", false);
+            }
+            Ok(dr) => self.say(
+                format!(
+                    "the edited draft is a {}, not a {} — kept as it was (e to edit again)",
+                    dr.ty, self.draft.ty
+                ),
+                true,
+            ),
+            Err(e) => self.say(format!("{e} — kept as it was (e to edit again)"), true),
+        }
+    }
+}
+
+fn editor() -> String {
+    for v in ["VISUAL", "EDITOR"] {
+        if let Ok(e) = std::env::var(v) {
+            if !e.is_empty() {
+                return e;
+            }
+        }
+    }
+    let have_editor = std::env::var_os("PATH")
+        .is_some_and(|p| std::env::split_paths(&p).any(|d| d.join("editor").is_file()));
+    if have_editor { "editor" } else { "vi" }.into()
+}
+
+impl Screen for Sheet {
+    fn draw(&mut self, f: &mut Frame) {
+        let t = self.t;
+        let status = self.status();
+        let label = match self.ty() {
+            "model" => self.draft.scalar("model"),
+            "system-user" => self.draft.scalar("username"),
+            _ => self.draft.scalar("name"),
+        }
+        .unwrap_or("")
+        .to_string();
+        let source = format!("{} {label}", self.ty());
+        let message = self
+            .message
+            .as_ref()
+            .map(|(m, w)| Span::styled(m.clone(), if *w { t.warning() } else { t.accent() }));
+        let name = if self.edit {
+            "assertion edit"
+        } else {
+            "assertion new"
+        };
+        let body = Chrome {
+            name,
+            source: &source,
+            tabs: &[],
+            active: 0,
+            crumbs: &[],
+            keys: if self.ty() == "system-user" {
+                &USER_KEYS
+            } else {
+                &KEYS
+            },
+            status,
+            message,
+        }
+        .render(f, t);
+        let [list_area, detail_area] = if body.width >= 100 {
+            Layout::horizontal([Constraint::Percentage(60), Constraint::Percentage(40)]).areas(body)
+        } else {
+            let detail = if body.height < 26 { 5 } else { 7 };
+            Layout::vertical([Constraint::Min(6), Constraint::Length(detail)]).areas(body)
+        };
+        let inner = list_area.width.saturating_sub(4) as usize;
+        let items: Vec<ListItem> = (0..self.rows.len())
+            .map(|i| ListItem::new(self.row_line(i, inner)))
+            .collect();
+        let editing = matches!(self.mode, Mode::Edit(..));
+        let list = List::new(items)
+            .block(widgets::pane(
+                Line::from(Span::styled(format!(" {} ", self.ty()), t.bold())),
+                t,
+                matches!(self.mode, Mode::Browse | Mode::Edit(..)),
+            ))
+            .highlight_style(if editing { Style::new() } else { t.selected() })
+            .highlight_symbol("› ");
+        f.render_stateful_widget(list, list_area, &mut self.state);
+        let (title, text) = self.detail();
+        f.render_widget(
+            Paragraph::new(text)
+                .block(widgets::text_pane(
+                    Line::from(Span::styled(format!(" {title} "), t.bold())),
+                    t,
+                ))
+                .wrap(Wrap { trim: false }),
+            detail_area,
+        );
+        if let Mode::Menu(m) = &mut self.mode {
+            let a = f.area();
+            let w = 64.min(a.width.saturating_sub(4));
+            let h = (m.choices.len() as u16 + 4).clamp(6, a.height.saturating_sub(4));
+            let r = Rect::new(a.x + (a.width - w) / 2, a.y + (a.height - h) / 2, w, h);
+            f.render_widget(Clear, r);
+            let title = match &m.load {
+                Some(l) => format!(
+                    "{} {} loading…",
+                    m.title.split('\t').next().unwrap_or(""),
+                    l.spinner()
+                ),
+                None => match &m.note {
+                    Some(n) => format!("{} — {n}", m.title),
+                    None => m.title.clone(),
+                },
+            };
+            m.list.render(f, r, &title, t, true);
+        }
+        if let Mode::Confirm = self.mode {
+            let a = f.area();
+            let r = Rect::new(
+                a.x + (a.width.saturating_sub(44)) / 2,
+                a.y + a.height / 2 - 2,
+                44.min(a.width),
+                4,
+            );
+            f.render_widget(Clear, r);
+            f.render_widget(
+                Paragraph::new(vec![
+                    Line::from(" The draft has changes."),
+                    Line::from(vec![
+                        Span::styled(" y", t.bold()),
+                        Span::raw(" discard them   "),
+                        Span::styled("n", t.bold()),
+                        Span::raw(" keep editing"),
+                    ]),
+                ])
+                .block(widgets::pane(
+                    Line::styled(" cancel? ", t.bold()),
+                    t,
+                    true,
+                )),
+                r,
+            );
+        }
+        if self.help {
+            widgets::help(f, t, "draft sheet keys", &HELP);
+        }
+    }
+
+    fn key(&mut self, k: KeyEvent) -> Flow {
+        if self.help {
+            self.help = false;
+            return Flow::Continue;
+        }
+        match &mut self.mode {
+            Mode::Confirm => {
+                if matches!(k.code, KeyCode::Char('y') | KeyCode::Char('Y')) {
+                    return Flow::Quit(1);
+                }
+                self.mode = Mode::Browse;
+                return Flow::Continue;
+            }
+            Mode::Menu(_) => {
+                self.menu_key(k);
+                return Flow::Continue;
+            }
+            Mode::Edit(h, input) => {
+                match k.code {
+                    KeyCode::Esc => self.mode = Mode::Browse,
+                    KeyCode::Enter | KeyCode::Tab | KeyCode::Up | KeyCode::Down => {
+                        let (h, v) = (h.clone(), input.text());
+                        if v.contains('\t') {
+                            self.say("a value can't hold a tab", true);
+                            return Flow::Continue;
+                        }
+                        self.mode = Mode::Browse;
+                        self.commit_edit(&h, &v);
+                        self.refresh();
+                        match k.code {
+                            KeyCode::Up => self.move_by(-1),
+                            KeyCode::Down | KeyCode::Tab => self.move_by(1),
+                            _ => {}
+                        }
+                    }
+                    _ => input.key(&k),
+                }
+                return Flow::Continue;
+            }
+            Mode::Browse => {}
+        }
+        self.message = None;
+        match k.code {
+            KeyCode::Up | KeyCode::Char('k') | KeyCode::BackTab => self.move_by(-1),
+            KeyCode::Down | KeyCode::Char('j') | KeyCode::Tab => self.move_by(1),
+            KeyCode::PageUp => self.move_by(-10),
+            KeyCode::PageDown => self.move_by(10),
+            KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
+            KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
+            KeyCode::Enter => self.open_row(),
+            KeyCode::Char('a') if self.ty() != "system-user" => self.add_snap(),
+            KeyCode::Char('d') | KeyCode::Delete => self.remove(),
+            KeyCode::Char('e') => return Flow::Suspend,
+            KeyCode::Char('w') => return self.write(),
+            KeyCode::Char('?') => self.help = true,
+            KeyCode::Esc | KeyCode::Char('q') => {
+                if self.changed() {
+                    self.mode = Mode::Confirm;
+                } else {
+                    return Flow::Quit(1);
+                }
+            }
+            _ => {}
+        }
+        Flow::Continue
+    }
+
+    fn tick(&mut self) {
+        self.poll_load();
+    }
+
+    fn suspended(&mut self) {
+        self.run_editor();
+    }
+}
+
+// ---- the command --------------------------------------------------------------
+
+fn usage() -> u8 {
+    eprintln!(
+        "usage: idiot-helper ui draft <draft.json> --type <model|system-user|validation-set> --result <file> [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…] [--kept h,…] [--problems <file>] [--pending <file>] [--snaps-cmd <cmd>] [--channels-cmd <cmd>]"
+    );
+    2
+}
+
+/// `level\tat\tmessage` lines as problems.
+fn read_problems(text: &str) -> Vec<Problem> {
+    text.lines()
+        .filter_map(|l| {
+            let mut p = l.splitn(3, '\t');
+            let (lvl, at, msg) = (p.next()?, p.next()?, p.next()?);
+            Some(Problem {
+                error: lvl == "error",
+                at: at.into(),
+                msg: msg.into(),
+            })
+        })
+        .collect()
+}
+
+pub fn run(args: &[String]) -> u8 {
+    let mut file = None;
+    let mut opts: HashMap<&str, String> = HashMap::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        match a.as_str() {
+            o @ ("--type" | "--result" | "--mode" | "--arch" | "--choices" | "--given"
+            | "--kept" | "--problems" | "--pending" | "--snaps-cmd" | "--channels-cmd") => {
+                match it.next() {
+                    Some(v) => {
+                        opts.insert(o, v.clone());
+                    }
+                    None => return usage(),
+                }
+            }
+            f if file.is_none() && !f.starts_with('-') => file = Some(f.to_string()),
+            _ => return usage(),
+        }
+    }
+    let (Some(file), Some(ty), Some(result)) = (file, opts.get("--type"), opts.get("--result"))
+    else {
+        return usage();
+    };
+    let edit = match opts.get("--mode").map(String::as_str) {
+        None | Some("new") => false,
+        Some("edit") => true,
+        _ => return usage(),
+    };
+    let bytes = match std::fs::read(&file) {
+        Ok(b) => b,
+        Err(e) => {
+            eprintln!("idiot-helper ui: {file}: {e}");
+            return 2;
+        }
+    };
+    let draft = match Draft::parse(&bytes) {
+        Ok(d) if d.ty == *ty => d,
+        Ok(d) => {
+            eprintln!("idiot-helper ui: {file} is a {}, not a {ty}", d.ty);
+            return 2;
+        }
+        Err(e) => {
+            eprintln!("idiot-helper ui: {file}: {e}");
+            return 2;
+        }
+    };
+    let mut s = Sheet::new(
+        draft,
+        Theme::from_env(),
+        edit,
+        opts.get("--arch").map_or("", |a| a),
+    );
+    let list = |k: &str| -> BTreeSet<String> {
+        opts.get(k)
+            .map(|v| {
+                v.split(',')
+                    .filter(|h| !h.is_empty())
+                    .map(str::to_string)
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    s.given = list("--given");
+    s.kept = list("--kept");
+    if let Some(dir) = opts.get("--choices") {
+        for name in ["grade", "models", "ssh-keys", "next", "was"] {
+            if let Ok(t) = std::fs::read_to_string(std::path::Path::new(dir).join(name)) {
+                let l: Vec<String> = t
+                    .lines()
+                    .filter(|l| !l.is_empty())
+                    .map(str::to_string)
+                    .collect();
+                if !l.is_empty() {
+                    s.choices.insert(name.into(), l);
+                }
+            }
+        }
+    }
+    if let Some(p) = opts.get("--problems") {
+        s.store = read_problems(&std::fs::read_to_string(p).unwrap_or_default());
+    }
+    if let Some(p) = opts.get("--pending") {
+        for l in std::fs::read_to_string(p).unwrap_or_default().lines() {
+            if let Some((n, c)) = l.split_once('\t') {
+                s.pending.insert(n.into(), c.into());
+            } else if !l.is_empty() {
+                s.pending.insert(l.into(), String::new());
+            }
+        }
+    }
+    s.snaps_cmd = opts.get("--snaps-cmd").cloned();
+    s.channels_cmd = opts.get("--channels-cmd").cloned();
+    if let Some(dir) = std::path::Path::new(&file).parent() {
+        if !dir.as_os_str().is_empty() {
+            s.work = dir.to_path_buf();
+        }
+    }
+    s.refresh();
+    // the first row with a problem, else the first
+    let first = (0..s.rows.len())
+        .find(|&i| s.row_problems(i).iter().any(|p| s.blocks(p)))
+        .unwrap_or(0);
+    s.state.select(Some(first));
+    let rc = super::run_screen(&mut s);
+    if rc != 0 {
+        return rc;
+    }
+    let Some(out) = s.out.take() else {
+        return 1;
+    };
+    if let Err(e) = std::fs::write(result, s.result()) {
+        eprintln!("idiot-helper ui: {result}: {e}");
+        return 2;
+    }
+    use std::io::Write;
+    if std::io::stdout().lock().write_all(out.as_bytes()).is_err() {
+        return 2;
+    }
+    0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::test::{key, keys, render, send, text};
+    use super::*;
+
+    /// A model as the shell fills one in on amd64: model not given, the
+    /// essential snaps looked up.
+    const MODEL: &str = r#"{
+  "type": "model",
+  "authority-id": "abc",
+  "series": "16",
+  "brand-id": "abc",
+  "architecture": "amd64",
+  "base": "core26",
+  "grade": "signed",
+  "timestamp": "2026-12-01T10:00:00Z",
+  "snaps": [
+    {"name": "snapd", "type": "snapd", "default-channel": "latest/stable", "id": "PMrrV4ml8uWuEUDBT8dSGnKUYbevVhc4"},
+    {"name": "core26", "type": "base", "default-channel": "latest/stable", "id": "kGsvSYbA4fNyPrKXHuNnXzdkpZwYtDfm"},
+    {"name": "pc", "type": "gadget", "default-channel": "26/stable", "id": "UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH"},
+    {"name": "pc-kernel", "type": "kernel", "default-channel": "26/stable", "id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"}
+  ]
+}"#;
+
+    fn sheet(json: &str) -> Sheet {
+        let mut s = Sheet::new(
+            Draft::parse(json.as_bytes()).unwrap(),
+            Theme { color: true },
+            false,
+            "amd64",
+        );
+        s.editor = "false".into();
+        s
+    }
+
+    fn screen(s: &mut Sheet, w: u16, h: u16) -> String {
+        text(&render(s, w, h))
+    }
+
+    fn select(s: &mut Sheet, row: Row) {
+        let i = s.rows.iter().position(|r| *r == row).expect("row shown");
+        s.state.select(Some(i));
+    }
+
+    fn wait_load(s: &mut Sheet) {
+        for _ in 0..200 {
+            s.tick();
+            match &s.mode {
+                Mode::Menu(m) if m.load.is_some() => {
+                    std::thread::sleep(std::time::Duration::from_millis(10))
+                }
+                _ => return,
+            }
+        }
+        panic!("the load didn't finish");
+    }
+
+    #[test]
+    fn records_round_trip() {
+        let d = Draft::parse(MODEL.as_bytes()).unwrap();
+        let again = Draft::parse(d.json().unwrap().as_bytes()).unwrap();
+        assert_eq!(d, again);
+        assert_eq!(d.snaps.len(), 4);
+        assert_eq!(d.scalar("base"), Some("core26"));
+    }
+
+    #[test]
+    fn whole_draft_at_once() {
+        let mut s = sheet(MODEL);
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("idiot assertion new"), "{out}");
+        assert!(out.contains("model") && out.contains("(required)"), "{out}");
+        assert!(out.contains("core26") && out.contains("signed"), "{out}");
+        assert!(
+            out.contains("pc-kernel") && out.contains("26/stable"),
+            "{out}"
+        );
+        assert!(
+            out.contains("✗ 1 error"),
+            "the count in the top line: {out}"
+        );
+        let model_row = out
+            .lines()
+            .find(|l| l.contains("model ") && l.contains("(required)"))
+            .unwrap();
+        assert!(model_row.contains('✗'), "{model_row}");
+    }
+
+    #[test]
+    fn live_problem_marks() {
+        let ss = MODEL.replace(
+            r#""grade": "signed","#,
+            r#""grade": "signed", "storage-safety": "prefer-encrypted","#,
+        );
+        let mut s = sheet(&ss);
+        select(&mut s, Row::Header("model".into()));
+        send(&mut s, &keys("\nkiosk\n"));
+        assert_eq!(s.draft.scalar("model"), Some("kiosk"));
+        assert_eq!(s.blocking(), 0, "{:?}", s.problems);
+        select(&mut s, Row::Header("grade".into()));
+        send(&mut s, &keys("\nsecured\n"));
+        assert_eq!(s.draft.scalar("grade"), Some("secured"));
+        let i = s
+            .rows
+            .iter()
+            .position(|r| *r == Row::Header("storage-safety".into()))
+            .unwrap();
+        assert!(
+            s.row_problems(i).iter().any(|p| p.error),
+            "{:?}",
+            s.problems
+        );
+        s.state.select(Some(i));
+        let out = screen(&mut s, 80, 24);
+        let row = out.lines().find(|l| l.contains("storage-safety ")).unwrap();
+        assert!(row.contains('✗'), "marked straight away: {row}");
+        assert!(out.contains("encrypted"), "the problem in full: {out}");
+        assert!(out.contains("✗ 1 error"), "{out}");
+    }
+
+    #[test]
+    fn only_released_channels() {
+        let arm = MODEL.replace("\"amd64\"", "\"arm64\"");
+        let mut s = sheet(&arm);
+        s.channels_cmd = Some(
+            r#"f() { [ "$1 $2 $3" = "--arch arm64 pc" ] || exit 1; printf 'latest/stable\tarm64\t10\t1.0\t-\n26/edge\tarm64\t12\t2.0\t-\n'; }; f"#.into(),
+        );
+        select(&mut s, Row::Snap("pc".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("a menu");
+        };
+        let keys_: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(keys_, ["latest/stable", "26/edge"], "{:?}", m.note);
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(
+            s.draft.snap("pc").unwrap().get("default-channel"),
+            Some("26/edge")
+        );
+        assert!(
+            s.result().contains("snap\tpc\t26/edge\tchanged"),
+            "{}",
+            s.result()
+        );
+        assert!(s.cache.contains_key("channels pc arm64"));
+    }
+
+    #[test]
+    fn adding_a_snap() {
+        let mut s = sheet(MODEL);
+        s.snaps_cmd = Some("printf 'my-app\\t1\\nother\\t2\\n'".into());
+        s.channels_cmd = Some("printf 'latest/stable\\tamd64\\t3\\t1\\t-\\n'".into());
+        send(&mut s, &keys("a"));
+        wait_load(&mut s);
+        send(&mut s, &keys("my-a\n"));
+        wait_load(&mut s);
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(s.draft.snap("my-app").is_some());
+        assert!(
+            s.result().contains("snap\tmy-app\tlatest/stable\tnew"),
+            "{}",
+            s.result()
+        );
+        // a typed name the store doesn't list
+        send(&mut s, &keys("anew-one\n"));
+        wait_load(&mut s);
+        send(&mut s, &[key(KeyCode::Esc)]);
+        assert!(s.draft.snap("new-one").is_some());
+        select(&mut s, Row::Snap("new-one".into()));
+        send(&mut s, &keys("d"));
+        assert!(s.draft.snap("new-one").is_none());
+    }
+
+    #[test]
+    fn writing_refused_with_errors() {
+        let bad = MODEL.replace(r#""brand-id": "abc","#, "");
+        let mut s = sheet(&bad);
+        assert_eq!(s.blocking(), 2, "{:?}", s.problems);
+        assert_eq!(send(&mut s, &keys("w")), None);
+        assert!(s.out.is_none());
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("2 errors remain"), "{out}");
+    }
+
+    #[test]
+    fn writes_the_draft() {
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("model".into()));
+        send(&mut s, &keys("\nkiosk\n"));
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let out = s.out.clone().unwrap();
+        assert!(out.contains("\"model\": \"kiosk\""), "{out}");
+        assert_eq!(s.result(), "");
+    }
+
+    #[test]
+    fn cancelled() {
+        let mut s = sheet(MODEL);
+        assert_eq!(
+            send(&mut s, &keys("\x1b")),
+            Some(1),
+            "unchanged: no question"
+        );
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("model".into()));
+        send(&mut s, &keys("\nkiosk\n"));
+        assert_eq!(send(&mut s, &keys("\x1b")), None);
+        assert!(screen(&mut s, 80, 24).contains("discard them"));
+        assert_eq!(send(&mut s, &keys("n")), None);
+        assert_eq!(send(&mut s, &keys("\x1by")), Some(1));
+    }
+
+    #[test]
+    fn through_the_editor() {
+        let mut s = sheet(MODEL);
+        let dir = std::env::temp_dir().join(format!("idiot-sheet-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        s.work = dir.clone();
+        s.editor =
+            r#"sed -i 's/"type": "model",/"type": "model", "display-name": "Kiosk",/'"#.into();
+        assert_eq!(send(&mut s, &keys("e")), None);
+        s.suspended();
+        assert_eq!(
+            s.draft.scalar("display-name"),
+            Some("Kiosk"),
+            "{:?}",
+            s.message
+        );
+        assert!(!dir.join("sheet-edit.json").exists(), "the copy is removed");
+        // a copy that doesn't parse keeps the draft
+        s.editor = "printf '{' >".into();
+        s.suspended();
+        assert_eq!(s.draft.scalar("display-name"), Some("Kiosk"));
+        assert!(s
+            .message
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("kept as it was")));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn suspend_for_the_editor() {
+        let mut s = sheet(MODEL);
+        assert_eq!(
+            crate::ui::dispatch(&mut s, key(KeyCode::Char('e'))),
+            Flow::Suspend
+        );
+    }
+
+    const USER: &str = r#"{
+  "type": "system-user",
+  "authority-id": "abc",
+  "brand-id": "abc",
+  "email": "a@example.com",
+  "username": "dev",
+  "series": ["16"],
+  "since": "2026-12-01T10:00:00Z",
+  "until": "2027-12-01T10:00:00Z"
+}"#;
+
+    #[test]
+    fn password_outside_the_sheet() {
+        let mut s = sheet(USER);
+        s.choices.insert(
+            "ssh-keys".into(),
+            vec!["id_ed25519.pub\tdev@laptop\tssh-ed25519 AAAAC3 dev@laptop".into()],
+        );
+        s.refresh();
+        select(&mut s, Row::Header("ssh-keys".into()));
+        send(&mut s, &keys("\n \n"));
+        assert_eq!(
+            s.draft.get("ssh-keys"),
+            Some(&HVal::L(vec!["ssh-ed25519 AAAAC3 dev@laptop".into()]))
+        );
+        assert!(screen(&mut s, 80, 24).contains("dev@laptop"));
+        select(&mut s, Row::Header("@password".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        assert_eq!(s.password, "ask");
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        assert_eq!(s.result(), "password=ask\n");
+        assert!(!s.out.unwrap().contains("password"));
+    }
+
+    #[test]
+    fn revision_raised_when_editing() {
+        let raised = MODEL.replace(
+            r#""grade": "signed","#,
+            r#""grade": "signed", "model": "kiosk", "revision": "3","#,
+        );
+        let mut s = sheet(&raised);
+        s.edit = true;
+        s.choices.insert("was".into(), vec!["revision\t2".into()]);
+        let out = screen(&mut s, 80, 24);
+        let row = out.lines().find(|l| l.contains("revision")).unwrap();
+        assert!(row.contains('3') && row.contains("file: 2"), "{row}");
+        assert!(out.contains("idiot assertion edit"));
+        select(&mut s, Row::Header("revision".into()));
+        send(&mut s, &keys("\n2\n"));
+        assert_eq!(s.draft.scalar("revision"), Some("2"), "can be set back");
+    }
+
+    #[test]
+    fn next_revision_or_sequence() {
+        let vs = r#"{"type": "validation-set", "authority-id": "abc", "account-id": "abc", "series": "16",
+            "name": "set", "sequence": "2", "revision": "4", "timestamp": "2026-12-01T10:00:00Z",
+            "snaps": [{"name": "hello", "id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ", "presence": "required", "revision": "29"}]}"#;
+        let mut s = sheet(vs);
+        s.edit = true;
+        s.choices
+            .insert("next".into(), vec!["r\t2\t4".into(), "s\t3\t".into()]);
+        s.refresh();
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("next revision 4 of sequence 2"), "{out}");
+        select(&mut s, Row::Header("@next".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        assert_eq!(s.draft.scalar("sequence"), Some("3"));
+        assert_eq!(s.draft.scalar("revision"), None);
+        assert!(screen(&mut s, 80, 24).contains("new sequence 3"));
+    }
+
+    #[test]
+    fn a_store_problem_marks_the_snap() {
+        let with_app = MODEL.replace(
+            r#"  ]"#,
+            r#"  ,{"name": "my-app", "default-channel": "latest/stable"}]"#,
+        );
+        let mut s = sheet(&with_app);
+        select(&mut s, Row::Header("model".into()));
+        send(&mut s, &keys("\nkiosk\n"));
+        assert_eq!(s.blocking(), 0, "a snap to look up waits: {:?}", s.problems);
+        s.store = read_problems("error\tsnaps[my-app]\tthe store doesn't show my-app — find out why: idiot store check my-app\n");
+        assert_eq!(s.blocking(), 1);
+        select(&mut s, Row::Snap("my-app".into()));
+        let out = screen(&mut s, 80, 24);
+        let row = out.lines().find(|l| l.contains("my-app")).unwrap();
+        assert!(row.contains('✗'), "{row}");
+        assert!(out.contains("idiot store check my-app"), "{out}");
+        assert_eq!(send(&mut s, &keys("w")), None, "refused");
+        send(&mut s, &keys("d"));
+        assert_eq!(s.blocking(), 0);
+    }
+
+    #[test]
+    fn no_colour_and_narrow() {
+        let mut s = sheet(MODEL);
+        s.t = Theme { color: false };
+        let b = render(&mut s, 60, 16);
+        assert!(
+            b.content
+                .iter()
+                .all(|c| c.fg == ratatui::style::Color::Reset
+                    && c.bg == ratatui::style::Color::Reset),
+            "no colour"
+        );
+        let out = screen(&mut s, 120, 30);
+        assert!(out.contains("pc-kernel"));
+    }
+
+    /// `cargo test show_sheet -- --ignored --nocapture` prints the sheet.
+    #[test]
+    #[ignore]
+    fn show_sheet() {
+        let mut s = sheet(MODEL);
+        println!("{}", screen(&mut s, 80, 24));
+        println!("{}", screen(&mut s, 120, 30));
+        let mut u = sheet(USER);
+        println!("{}", screen(&mut u, 80, 24));
+    }
+}

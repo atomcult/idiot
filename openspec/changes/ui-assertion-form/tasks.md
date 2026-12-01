@@ -7,14 +7,14 @@
 
 ## 2. The draft sheet screen
 
-- [ ] 2.1 Add `src/ui/draft.rs` and `idiot-helper ui draft <draft.json> --type T --arch A --choices <dir> [--given h,…] [--problems f] [--snaps-cmd …] [--channels-cmd …] --result <file>`. It has:
+- [x] 2.1 Add `src/ui/draft.rs` and `idiot-helper ui draft <draft.json> --type T --arch A --choices <dir> [--given h,…] [--problems f] [--snaps-cmd …] [--channels-cmd …] --result <file>`. It has:
   - the header rows, with given values marked and derived values dim;
   - the snaps table;
   - a live check after each change, with ✗/! marks, the highlighted row's problems and the counts in the top line.
 
   TestBackend tests cover "Whole draft at once" and "Live problem marks".
-- [ ] 2.2 Add in-place editing, the fixed-choice menus read from `--choices`, and the snaps table's `a`/`d`/channel menu, which runs the store commands lazily with a spinner and caches their output. Unit tests use fake commands for "Only released channels".
-- [ ] 2.3 Add `w`, refused while there are errors. On success it prints the draft on stdout and writes the result file (`password=…`). Add Escape with a confirm when the draft changed (exit 1), and `e`, which runs the editor on a 0600 copy: suspend, resume, re-parse and re-check. Add `idiot-helper ui check-size`. Unit tests cover "Writing refused with errors", "Cancelled" and an editor stand-in for "Through the editor". Run `make check`, then commit `feat(helper): the assertion draft sheet`.
+- [x] 2.2 Add in-place editing, the fixed-choice menus read from `--choices`, and the snaps table's `a`/`d`/channel menu, which runs the store commands lazily with a spinner and caches their output. Unit tests use fake commands for "Only released channels".
+- [x] 2.3 Add `w`, refused while there are errors. On success it prints the draft on stdout and writes the result file (`password=…`). Add Escape with a confirm when the draft changed (exit 1), and `e`, which runs the editor on a 0600 copy: suspend, resume, re-parse and re-check. Add `idiot-helper ui check-size`. Unit tests cover "Writing refused with errors", "Cancelled" and an editor stand-in for "Through the editor". Run `make check`, then commit `feat(helper): the assertion draft sheet`.
 
 ## 3. The writer uses the sheet
 

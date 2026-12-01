@@ -572,6 +572,8 @@ impl Screen for Explorer {
             active: self.tab,
             crumbs: &crumbs,
             keys: &KEYS,
+            status: Vec::new(),
+            message: None,
         }
         .render(f, t);
         let [list_area, detail_area] = if body.width >= 100 {
