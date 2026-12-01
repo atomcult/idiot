@@ -253,6 +253,21 @@ parts:
       done
       "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-strip "$@" |
           xz -9 >"${dest}/release.idx.xz"
+      # the commands index (idiot pkg provides): command -> package, from
+      # the release pocket's Contents, checked against the signed Release
+      cpath="Contents-${arch}.gz"
+      curl -fsSL --retry 3 -o "${work}/contents.gz" "${snapshot}/dists/${PKG_SUITE}/${cpath}"
+      want="$(awk -v p="${cpath}" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == p { print $1 }' "${work}/Release")"
+      [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/contents.gz" | sha256sum -c --quiet
+      zcat "${work}/contents.gz" | "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-commands - |
+          xz -9 >"${dest}/commands.idx.xz"
+      # a pipeline's status is its last command's: check what came out
+      for idx in release.idx.xz commands.idx.xz; do
+        [ "$(xz -dc "${dest}/${idx}" | wc -l)" -gt 1000 ] || {
+          echo "pkg-index: ${idx} is (nearly) empty" >&2
+          exit 1
+        }
+      done
       printf '%s\n' "suite=${PKG_SUITE}" "arch=${arch}" "archive=${archive}" \
           "snapshot=https://snapshot.ubuntu.com/ubuntu" "timestamp=${PKG_SNAPSHOT}" \
           >"${dest}/source"

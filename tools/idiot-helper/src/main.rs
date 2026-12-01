@@ -37,7 +37,9 @@ commands:
   pkg-alternatives  the update-alternatives links a postinst would make
   pkg-vcmp        compare two Debian versions
   pkg-dearmor     an OpenPGP key (armoured or binary) as a gpgv keyring
-  pkg-ppa         a PPA's key fingerprint, privacy and status from Launchpad";
+  pkg-ppa         a PPA's key fingerprint, privacy and status from Launchpad
+  pkg-commands    the commands index from an archive Contents file
+  pkg-provides    the packages that ship a command";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -70,6 +72,8 @@ fn main() -> ExitCode {
         "pkg-vcmp" => pkg::vcmp_cmd(rest),
         "pkg-dearmor" => pkg::dearmor(rest),
         "pkg-ppa" => pkg::ppa(rest),
+        "pkg-commands" => pkg::commands(rest),
+        "pkg-provides" => pkg::provides(rest),
         _ => {
             eprintln!("idiot-helper: unknown command: {cmd}\n{USAGE}");
             2

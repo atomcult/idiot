@@ -913,6 +913,7 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
     let (mut index, mut base, mut inst) = (None, None, None);
     let mut base_name = "the base".to_string();
     let mut from: Vec<(String, String)> = Vec::new();
+    let mut commands: Option<String> = None;
     let mut mode = None;
     let mut names = Vec::new();
     let mut it = args.iter();
@@ -923,6 +924,10 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
             "--installed" => inst = it.next(),
             "--base-name" => match it.next() {
                 Some(n) => base_name = n.clone(),
+                None => return usage(u),
+            },
+            "--commands" => match it.next() {
+                Some(c) => commands = Some(c.clone()),
                 None => return usage(u),
             },
             // a package from a source: <source>=<package>
@@ -956,6 +961,26 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
     };
     let uni = Universe::new(pkgs, base, &base_name);
     match resolve(&uni, &installed, mode, &names, &from) {
+        Err(errs) if commands.is_some() => {
+            // an unknown name that is a command: name its package first
+            let idx = commands.unwrap_or_default();
+            for e in errs {
+                let name = e
+                    .strip_prefix("there is no package '")
+                    .and_then(|r| r.split_once('\'').map(|(n, _)| n.to_string()));
+                match name.map(|n| (packages_with_command(&idx, &n).unwrap_or_default(), n)) {
+                    Some((pkgs, n)) if !pkgs.is_empty() => {
+                        let first = &pkgs[0];
+                        eprintln!(
+                            "'{n}' is a command in {} (idiot pkg install {first}); {e}",
+                            pkgs.join(", ")
+                        );
+                    }
+                    _ => eprintln!("{e}"),
+                }
+            }
+            1
+        }
         Ok(plan) => {
             let mut out = std::io::stdout().lock();
             for (p, asked, fetch) in &plan.want {
@@ -1105,6 +1130,98 @@ pub fn show(args: &[String]) -> u8 {
         );
     }
     1
+}
+
+/// The commands in a Contents file's lines ("<path> <section/pkg>,…"):
+/// "<command>\t<package>" for each file directly in usr/bin, usr/sbin, bin,
+/// sbin or usr/games, sorted and without repeats.
+pub fn commands_from_contents(text: &str) -> Vec<String> {
+    let mut out = BTreeSet::new();
+    for line in text.lines() {
+        let Some((path, locs)) = line.trim_end().rsplit_once(char::is_whitespace) else {
+            continue;
+        };
+        let path = path.trim_end();
+        let Some((dir, name)) = path.rsplit_once('/') else {
+            continue;
+        };
+        if name.is_empty() || !matches!(dir, "usr/bin" | "usr/sbin" | "bin" | "sbin" | "usr/games")
+        {
+            continue;
+        }
+        for loc in locs.split(',') {
+            let pkg = loc.rsplit('/').next().unwrap_or(loc);
+            if !pkg.is_empty() {
+                out.insert(format!("{name}\t{pkg}"));
+            }
+        }
+    }
+    out.into_iter().collect()
+}
+
+/// pkg-commands <Contents>: the commands index on stdout (plain or xz in;
+/// - for stdin).
+pub fn commands(args: &[String]) -> u8 {
+    let [path] = args else {
+        return usage("pkg-commands <Contents | ->");
+    };
+    let mut text = String::new();
+    let read = if path == "-" {
+        std::io::stdin()
+            .read_to_string(&mut text)
+            .map_err(|e| e.to_string())
+    } else {
+        open(path).and_then(|mut r| {
+            r.read_to_string(&mut text)
+                .map_err(|e| format!("{path}: {e}"))
+        })
+    };
+    if let Err(e) = read {
+        eprintln!("{e}");
+        return 2;
+    }
+    let mut out = std::io::stdout().lock();
+    for l in commands_from_contents(&text) {
+        if writeln!(out, "{l}").is_err() {
+            return 2;
+        }
+    }
+    0
+}
+
+/// The packages that ship command `cmd`, from a commands index.
+pub fn packages_with_command(index: &str, cmd: &str) -> Result<Vec<String>, String> {
+    let mut out = Vec::new();
+    for line in open(index)?.lines() {
+        let line = line.map_err(|e| format!("{index}: {e}"))?;
+        if let Some((c, p)) = line.split_once('\t') {
+            if c == cmd {
+                out.push(p.to_string());
+            }
+        }
+    }
+    Ok(out)
+}
+
+/// pkg-provides <commands index> <command>: the packages, one per line;
+/// exit 1 when none.
+pub fn provides(args: &[String]) -> u8 {
+    let [index, cmd] = args else {
+        return usage("pkg-provides <commands index> <command>");
+    };
+    match packages_with_command(index, cmd) {
+        Ok(v) if v.is_empty() => 1,
+        Ok(v) => {
+            for p in v {
+                println!("{p}");
+            }
+            0
+        }
+        Err(e) => {
+            eprintln!("{e}");
+            2
+        }
+    }
 }
 
 /// pkg-dearmor <in> <out>: an OpenPGP key, ASCII-armoured or binary, as
@@ -1689,6 +1806,28 @@ mod tests {
         assert_eq!(
             plan.notes,
             ["ppa:x/y no longer has python3.13; keeping python3.13 3.13.1"]
+        );
+    }
+
+    #[test]
+    fn commands_index() {
+        let c = "usr/bin/rg\t\t\t\t    universe/utils/ripgrep\n\
+                 usr/bin/bat   universe/admin/bacula-console-qt\n\
+                 usr/bin/batcat universe/utils/bat\n\
+                 usr/share/doc/rg/README  universe/utils/ripgrep\n\
+                 usr/sbin/tool  a/x,b/y\n\
+                 bin/sh\t\tshells/dash\n\
+                 usr/bin/sub/thing  utils/nope\n";
+        assert_eq!(
+            commands_from_contents(c),
+            [
+                "bat\tbacula-console-qt",
+                "batcat\tbat",
+                "rg\tripgrep",
+                "sh\tdash",
+                "tool\tx",
+                "tool\ty"
+            ]
         );
     }
 
