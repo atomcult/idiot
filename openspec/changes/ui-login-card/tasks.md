@@ -40,5 +40,5 @@
 
 ## 5. bare-host
 
-- [ ] 5.1 In bare-host, check that `auth add` under `script` (output to a file) draws no card, asks `Email:` on a line, and on end of input saves nothing. Check that `idiot-store login --check-card` fails there. Check that the snap's three helpers run (`--version` or usage) from `lib/idiot/libexec`. Run `make check`, then commit `test(bare-host): the login falls back to plain prompts`.
+- [x] 5.1 In bare-host, check that `auth add` under `script` (output to a file) draws no card, asks `Email:` on a line, and on end of input saves nothing. Check that `idiot-store login --check-card` fails there. Check that the snap's three helpers run (`--version` or usage) from `lib/idiot/libexec`. Run `make check`, then commit `test(bare-host): the login falls back to plain prompts`.
 - [ ] 5.2 Have the user build the snap (`snapcraft pack`, which checks the one `helpers` part) and run `tests/bare-host` (24.04 and 26.04). Check the helpers' sizes in the snap, and fix any failures.

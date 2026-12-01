@@ -150,6 +150,9 @@ fn login_card(
 /// The line prompts, as before the card.
 fn login_plain(output: &std::path::Path, restrictions: &Restrictions) -> Result<(), Failure> {
     let email = prompt_line("Email: ")?;
+    if email.is_empty() {
+        return Err(Failure::local("no email given: nothing saved"));
+    }
     let password = rpassword::prompt_password("Password: ")?;
 
     let login = Login::start(restrictions)?;

@@ -8,6 +8,8 @@
 # that can't be read, and padding snapd can't read (reported, then the
 # store refuses the fake). Plus usage errors, roles/snaps/members/browse without a
 # credential, and store import's refusals (no terminal, no credential).
+# Then auth add under script (plain prompts, nothing saved) and the three
+# helpers running from libexec.
 # Nothing here needs a real account.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -172,3 +174,31 @@ n="$(idiot store check hello --cred st-old 2>/dev/null | wc -c)"
 	fail "store check: st-pad mode $(stat -c %a "${auth}/st-pad")"
 
 rm -f "${auth}"/st-old "${auth}"/.expires.st-old "${auth}"/st-push "${auth}"/st-pad "${auth}"/st-junk
+
+# the login: under script (output to a file) the terminal can't say where
+# its cursor is, so no card; the line prompts ask, and an empty email ends
+# it before anything is contacted, saving nothing. The helpers built from the one workspace all run.
+libexec=/snap/idiot/current/lib/idiot/libexec
+script -qfec "${libexec}/idiot-store login --check-card" /dev/null </dev/null >/dev/null 2>&1 &&
+	fail "login --check-card: passed under script" ||
+	ok "login --check-card: no card under script"
+login="bash -c 'eval \"\$(idiot init bash)\" && idiot auth add bh-card; echo DONE-RC=\$?'"
+tty_log="$(mktemp)"
+(
+	sleep 3
+	printf '\r'
+) | script -qfec "${login}" /dev/null >"${tty_log}" 2>&1
+out="$(tr -d '\r' <"${tty_log}")"
+rm -f "${tty_log}"
+printf '%s' "${out}" | grep -q 'Email:' && ! printf '%s' "${out}" | grep -q 'Log in to the Snap Store' &&
+	! printf '%s' "${out}" | grep -q 'DONE-RC=0' && [ ! -e "${auth}/bh-card" ] &&
+	! compgen -G "${auth}/.new.bh-card.*" >/dev/null && ! compgen -G "${auth}/.result.bh-card.*" >/dev/null &&
+	ok "auth add: plain prompts under script, nothing saved on an empty email" ||
+	fail "auth add under script: $(printf '%s' "${out}" | tail -c 200)"
+for h in idiot-store idiot-helper idiot-fetch; do
+	"${libexec}/${h}" --help >/dev/null 2>&1
+	rc=$?
+	# clap's --help is 0; the others print their usage with 2 (or 1)
+	[ "${rc}" -le 2 ] && [ -x "${libexec}/${h}" ] &&
+		ok "helpers: ${h} runs from libexec" || fail "helpers: ${h}: rc ${rc}"
+done
