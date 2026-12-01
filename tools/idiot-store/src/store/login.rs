@@ -17,7 +17,7 @@ const DISCHARGE_ENDPOINT: &str = "https://login.ubuntu.com/api/v2/tokens/dischar
 const SSO_LOCATION: &str = "login.ubuntu.com";
 
 /// What the credential may do.
-#[derive(Debug, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Restrictions {
     pub permissions: Vec<String>,
     /// Shown on the store dashboard next to the credential.

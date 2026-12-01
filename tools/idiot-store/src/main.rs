@@ -3,6 +3,9 @@
 //! A leaf tool for idiot's `auth` commands: it only talks to the store.
 //! Credentials never go through argv (visible in ps) or stdout: `login`
 //! writes a private file, `whoami` reads the environment or a file.
+//! `login` asks in an inline card on a terminal that can hold one (see
+//! `cmd::login::card`), else with line prompts; `login --check-card` says
+//! which (exit 0: the card).
 //! `expiry` reads a credential's expiry caveats offline and prints only
 //! those timestamps; `repair` strips base64 padding snapd can't read from a
 //! credential file, in place, and prints only `ok`, `repaired` or `padded`.
@@ -197,8 +200,8 @@ pub struct ProbeArgs {
 #[derive(Args)]
 pub struct LoginArgs {
     /// File to create (mode 0600; must not exist)
-    #[arg(long, value_name = "FILE")]
-    output: std::path::PathBuf,
+    #[arg(long, value_name = "FILE", required_unless_present = "check_card")]
+    output: Option<std::path::PathBuf>,
     /// Comma-separated store permissions
     #[arg(long, value_delimiter = ',', default_value = DEFAULT_PERMISSIONS)]
     permissions: Vec<String>,
@@ -209,11 +212,30 @@ pub struct LoginArgs {
     #[arg(long, value_delimiter = ',')]
     channels: Vec<String>,
     /// Expiry, RFC 3339 (e.g. 2027-11-09T00:00:00+00:00)
-    #[arg(long, value_name = "WHEN")]
-    expires: String,
+    #[arg(long, value_name = "WHEN", required_unless_present = "check_card")]
+    expires: Option<String>,
     /// Shown on the store dashboard next to the credential
     #[arg(long, default_value = "idiot-store")]
     description: String,
+    /// The credential's name, for the card's title
+    #[arg(long, default_value = "")]
+    name: String,
+    /// The store it is for, as the card shows it
+    #[arg(long, value_name = "LABEL", default_value = "the active store")]
+    store_label: String,
+    /// The permissions the card offers: `name<TAB>description` lines
+    #[arg(long, value_name = "FILE")]
+    choices: Option<std::path::PathBuf>,
+    /// Write what the login settled on here (expires=, permissions=,
+    /// snaps=, channels=; never a secret), mode 0600
+    #[arg(long, value_name = "FILE")]
+    result: Option<std::path::PathBuf>,
+    /// Line prompts, never the card
+    #[arg(long)]
+    plain: bool,
+    /// Exit 0 when the card can be used here, else 1 saying why
+    #[arg(long)]
+    check_card: bool,
 }
 
 #[derive(Args)]

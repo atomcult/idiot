@@ -65,8 +65,10 @@ pub trait Screen {
     fn draw(&mut self, f: &mut Frame);
     fn key(&mut self, k: KeyEvent) -> Flow;
     /// Called between keys, about ten times a second (work in the
-    /// background, a spinner).
-    fn tick(&mut self) {}
+    /// background, a spinner); it may end the screen, as a key can.
+    fn tick(&mut self) -> Flow {
+        Flow::Continue
+    }
     /// Run with the terminal given back (after `Flow::Suspend`).
     fn suspended(&mut self) {}
 }
@@ -185,7 +187,9 @@ pub fn run_screen<S: Screen>(screen: &mut S) -> u8 {
             return lost(&e);
         }
         let ready = event::poll(Duration::from_millis(100));
-        screen.tick();
+        if let Flow::Quit(code) = screen.tick() {
+            return code;
+        }
         match ready {
             Ok(false) => continue,
             Ok(true) => {}
@@ -338,7 +342,9 @@ pub fn run_card<S: Screen>(card: &mut S, height: u16) -> u8 {
             return lost(&e);
         }
         let ready = event::poll(Duration::from_millis(100));
-        card.tick();
+        if let Flow::Quit(code) = card.tick() {
+            break code;
+        }
         match ready {
             Ok(false) => continue,
             Ok(true) => {}
@@ -412,6 +418,14 @@ pub mod test {
     pub fn render<S: Screen>(screen: &mut S, w: u16, h: u16) -> Buffer {
         let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
         t.draw(|f| frame(screen, f)).unwrap();
+        t.backend().buffer().clone()
+    }
+
+    /// Draw `card` into a TestBackend of its own size (no full-screen size
+    /// check: a card is shorter than a screen).
+    pub fn render_card<S: Screen>(card: &mut S, w: u16, h: u16) -> Buffer {
+        let mut t = Terminal::new(TestBackend::new(w, h)).unwrap();
+        t.draw(|f| card.draw(f)).unwrap();
         t.backend().buffer().clone()
     }
 

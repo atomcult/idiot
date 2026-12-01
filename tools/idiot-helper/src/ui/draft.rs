@@ -35,7 +35,7 @@
 //! network calls of its own.
 
 use super::theme::Theme;
-use super::widgets::{self, Chrome, FilterList, Item};
+use super::widgets::{self, Chrome, FilterList, Input, Item};
 use super::{Flow, Screen};
 use crate::draft::{self as d, Problem};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
@@ -342,84 +342,6 @@ fn row_for(at: &str, rows: &[Row]) -> usize {
             _ => false,
         })
         .unwrap_or(0)
-}
-
-// ---- in-place editing ------------------------------------------------------
-
-#[derive(Clone, Debug)]
-struct Input {
-    s: Vec<char>,
-    cur: usize,
-    /// The value is selected: typing replaces it.
-    fresh: bool,
-}
-
-impl Input {
-    fn new(v: &str) -> Self {
-        let s: Vec<char> = v.chars().collect();
-        Input {
-            cur: s.len(),
-            s,
-            fresh: true,
-        }
-    }
-
-    fn text(&self) -> String {
-        self.s.iter().collect()
-    }
-
-    fn key(&mut self, k: &KeyEvent) {
-        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
-        match k.code {
-            KeyCode::Char('u') if ctrl => {
-                self.s.clear();
-                self.cur = 0;
-            }
-            KeyCode::Char(c) if !ctrl => {
-                if self.fresh {
-                    self.s.clear();
-                    self.cur = 0;
-                }
-                self.s.insert(self.cur, c);
-                self.cur += 1;
-            }
-            KeyCode::Backspace => {
-                if self.fresh {
-                    self.s.clear();
-                    self.cur = 0;
-                } else if self.cur > 0 {
-                    self.cur -= 1;
-                    self.s.remove(self.cur);
-                }
-            }
-            KeyCode::Delete if self.cur < self.s.len() => {
-                self.s.remove(self.cur);
-            }
-            KeyCode::Left => self.cur = self.cur.saturating_sub(1),
-            KeyCode::Right => self.cur = (self.cur + 1).min(self.s.len()),
-            KeyCode::Home => self.cur = 0,
-            KeyCode::End => self.cur = self.s.len(),
-            _ => return,
-        }
-        self.fresh = false;
-    }
-
-    fn spans(&self, t: Theme) -> Vec<Span<'static>> {
-        if self.fresh {
-            return vec![
-                Span::styled(self.text(), t.selected()),
-                Span::styled(" ", t.selected()),
-            ];
-        }
-        let before: String = self.s[..self.cur].iter().collect();
-        let at: String = self.s.get(self.cur).map_or(" ".into(), |c| c.to_string());
-        let after: String = self.s.get(self.cur + 1..).unwrap_or(&[]).iter().collect();
-        vec![
-            Span::styled(before, t.bold()),
-            Span::styled(at, t.selected()),
-            Span::styled(after, t.bold()),
-        ]
-    }
 }
 
 // ---- menus and the store lists ----------------------------------------------
@@ -2019,8 +1941,9 @@ impl Screen for Sheet {
         Flow::Continue
     }
 
-    fn tick(&mut self) {
+    fn tick(&mut self) -> Flow {
         self.poll_load();
+        Flow::Continue
     }
 
     fn suspended(&mut self) {

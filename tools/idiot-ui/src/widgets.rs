@@ -4,6 +4,7 @@
 
 use crate::theme::Theme;
 use crate::{MIN_H, MIN_W};
+use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Padding, Paragraph};
@@ -324,4 +325,82 @@ pub fn help(f: &mut Frame, t: Theme, title: &str, keys: &[(&str, &str)]) {
         Span::styled("any key closes ", t.dim()),
     ]);
     f.render_widget(Paragraph::new(lines).block(pane(title, t, true)), r);
+}
+
+/// A value edited in place: shown selected at first (typing replaces it),
+/// then with a cursor. Ctrl-U clears it.
+#[derive(Clone, Debug)]
+pub struct Input {
+    s: Vec<char>,
+    cur: usize,
+    /// The value is selected: typing replaces it.
+    fresh: bool,
+}
+
+impl Input {
+    pub fn new(v: &str) -> Self {
+        let s: Vec<char> = v.chars().collect();
+        Input {
+            cur: s.len(),
+            s,
+            fresh: true,
+        }
+    }
+
+    pub fn text(&self) -> String {
+        self.s.iter().collect()
+    }
+
+    pub fn key(&mut self, k: &KeyEvent) {
+        let ctrl = k.modifiers.contains(KeyModifiers::CONTROL);
+        match k.code {
+            KeyCode::Char('u') if ctrl => {
+                self.s.clear();
+                self.cur = 0;
+            }
+            KeyCode::Char(c) if !ctrl => {
+                if self.fresh {
+                    self.s.clear();
+                    self.cur = 0;
+                }
+                self.s.insert(self.cur, c);
+                self.cur += 1;
+            }
+            KeyCode::Backspace => {
+                if self.fresh {
+                    self.s.clear();
+                    self.cur = 0;
+                } else if self.cur > 0 {
+                    self.cur -= 1;
+                    self.s.remove(self.cur);
+                }
+            }
+            KeyCode::Delete if self.cur < self.s.len() => {
+                self.s.remove(self.cur);
+            }
+            KeyCode::Left => self.cur = self.cur.saturating_sub(1),
+            KeyCode::Right => self.cur = (self.cur + 1).min(self.s.len()),
+            KeyCode::Home => self.cur = 0,
+            KeyCode::End => self.cur = self.s.len(),
+            _ => return,
+        }
+        self.fresh = false;
+    }
+
+    pub fn spans(&self, t: Theme) -> Vec<Span<'static>> {
+        if self.fresh {
+            return vec![
+                Span::styled(self.text(), t.selected()),
+                Span::styled(" ", t.selected()),
+            ];
+        }
+        let before: String = self.s[..self.cur].iter().collect();
+        let at: String = self.s.get(self.cur).map_or(" ".into(), |c| c.to_string());
+        let after: String = self.s.get(self.cur + 1..).unwrap_or(&[]).iter().collect();
+        vec![
+            Span::styled(before, t.bold()),
+            Span::styled(at, t.selected()),
+            Span::styled(after, t.bold()),
+        ]
+    }
 }

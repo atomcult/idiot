@@ -13,7 +13,7 @@
 
 ## 3. The login card
 
-- [ ] 3.1 In idiot-store, put the login behind a `LoginFlow` trait (the real `Login`, and a fake for tests). Add the card (`src/cmd/login/card.rs`):
+- [x] 3.1 In idiot-store, put the login behind a `LoginFlow` trait (the real `Login`, and a fake for tests). Add the card (`src/cmd/login/card.rs`):
   - the rows, the permissions checklist and the expiry parsing;
   - the masked password in `Zeroizing<String>`;
   - `finish` on a thread with the spinner;
@@ -22,7 +22,7 @@
   - the last frame and the result file.
 
   Add `--name`, `--store-label`, `--choices`, `--result`, `--plain` and `--check-card` to `login`, with the plain prompts as the fallback.
-- [ ] 3.2 TestBackend tests against the fake login:
+- [x] 3.2 TestBackend tests against the fake login:
   - the card at 80×24 ("The login card");
   - no password character ever in the buffer;
   - a refusal keeping the email and clearing the password ("Another try");

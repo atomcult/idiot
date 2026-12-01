@@ -6,6 +6,9 @@ description = "Snap Store login and whoami for idiot"
 publish = false
 
 [dependencies]
+crossterm.workspace = true
+idiot-ui = { path = "../idiot-ui" }
+ratatui.workspace = true
 base64 = "0.22.1"
 clap = { version = "4", features = ["derive"] }
 macaroon = "0.3.0"
@@ -17,3 +20,8 @@ serde = { version = "1.0.217", features = ["derive"] }
 serde_json = "1.0.139"
 # the SHA3-384 the store publishes for every snap revision (as idiot-helper)
 sha3 = "0.10"
+# the login card's password and one-time password, zeroed when dropped
+zeroize = "1.8"
+
+[dev-dependencies]
+idiot-ui = { path = "../idiot-ui", features = ["test-util"] }
