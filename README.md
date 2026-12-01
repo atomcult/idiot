@@ -216,6 +216,7 @@ $ idiot vm boot ubuntu-core-24-amd64.img     # the VM "ubuntu-core-24-amd64"
 $ idiot vm boot --name gadget --tpm core.img # another, from the same image
 $ idiot vm boot --name gadget                # boot it again later
 $ idiot vm boot --detach --name web --port 8080:80 core.img  # in the background
+$ idiot vm boot --name big --memory 8G --cpus 4 core.img      # a bigger guest
 ```
 
 `idiot vm <image>` (without `boot`) does the same.
@@ -227,8 +228,9 @@ snap) or a `--state-dir`. The image is never written: the guest writes a
 qcow2 overlay, so one image can back several VMs and stays pristine.
 `--in-place` writes the image itself instead, as idiot used to (for an
 image you'll inspect or flash afterwards). The image, `--arch`, `--sb` and
-`--in-place` are fixed when a VM is created; `--tpm`, `--gfx` and ports can
-change on any boot.
+`--in-place` are fixed when a VM is created; `--tpm`, `--gfx`, ports,
+`--memory` and `--cpus` can change on any boot and are remembered. A VM
+gets 2 GB and all of the host's CPUs unless told otherwise.
 
 Each VM forwards one host port to its ssh: 8022 for the first, the next
 free one for the others (`--ssh-port` to choose), recorded so `idiot vm
@@ -242,7 +244,7 @@ the VM's state directory. With `--detach` the command returns once qemu
 has started the VM, and the console goes only to that log.
 
 ```
-$ idiot vm list                     # name, arch, running/stopped, port, forwards, image
+$ idiot vm list                     # name, arch, running/stopped, port, forwards, memory, CPUs, image
 $ idiot vm stop gadget              # power button, then quit after --timeout
 $ idiot vm logs --console -f --name gadget   # its serial console (--previous: last boot)
 $ idiot vm reset gadget             # discard disk, UEFI vars, TPM, snapshots: freshly flashed

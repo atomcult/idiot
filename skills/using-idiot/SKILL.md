@@ -110,7 +110,7 @@ command reference.
 
 Booting a VM in the foreground (`idiot vm boot <image>`) keeps the
 terminal on the serial console until the guest powers off: boot it with
-`--detach` instead, which returns once qemu has started it (failing with
+`--detach` instead (`--memory 4G --cpus 2` to size it; remembered per VM), which returns once qemu has started it (failing with
 qemu's error if it can't), then drive it with `idiot vm ssh`, `install`,
 `logs` (`logs --console -f` for the console) and `stop`. A second VM gets
 a free ssh port by itself, and recorded `--port` forwards move to free
