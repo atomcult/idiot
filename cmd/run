@@ -15,9 +15,91 @@ _snap_shell() {
 	PATH="${_ss_path}${PATH}" exec "${SHELL:-sh}"
 }
 
+# Where a copy found in directory $1 comes from: snap, pkg:<package>,
+# component:<name> (or the directory).
+_from() {
+	case "${1}" in
+	"${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/bin")
+		printf 'pkg'
+		;;
+	*/components/*)
+		_fr="${1#*/components/}"
+		_fr="${_fr#*/}"
+		printf 'component:%s' "${_fr%%/*}"
+		;;
+	"$(snap_root)"/*) printf 'snap' ;;
+	*) printf '%s' "${1}" ;;
+	esac
+}
+
+# The idiot pkg package a launcher $1 belongs to (its target's owner).
+_pkg_of() {
+	_po_root="${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}"
+	_po_t="$(sed -n "s/^exec //p" "${1}" | tail -n 1 | tr "'" '\n' | grep '^/' | tail -n 1)"
+	_po_t="${_po_t#"${_po_root}/root/"}"
+	for _po_f in "${_po_root}"/state/files/*; do
+		[ -f "${_po_f}" ] || continue
+		grep -qxF -- "${_po_t}" "${_po_f}" && {
+			printf '%s' "${_po_f##*/}"
+			return 0
+		}
+	done
+	return 1
+}
+
+# --which: per tool, the copies idiot run would look at, in its order (the
+# snap's, idiot pkg's, the components', then the host's PATH): the first,
+# or with --all every one. A missing tool names its component.
+_which() {
+	_wh_all=0
+	[ "${1:-}" != --all ] || {
+		_wh_all=1
+		shift
+	}
+	[ $# -gt 0 ] || die "usage: idiot run --which [--all] <tool>..."
+	_wh_rc=0
+	for _wh_t in "$@"; do
+		_wh_found=0
+		_wh_seen=''
+		for _wh_d in $(snap_tool_dirs); do
+			[ -x "${_wh_d}/${_wh_t}" ] && [ ! -d "${_wh_d}/${_wh_t}" ] || continue
+			_wh_src="$(_from "${_wh_d}")"
+			if [ "${_wh_src}" = pkg ]; then
+				_wh_src="pkg:$(_pkg_of "${_wh_d}/${_wh_t}" || printf '?')"
+			fi
+			printf '%s\t%s\t%s\n' "${_wh_t}" "${_wh_d}/${_wh_t}" "${_wh_src}"
+			_wh_found=1
+			[ "${_wh_all}" -eq 1 ] || break
+		done
+		if [ "${_wh_found}" -eq 0 ] || [ "${_wh_all}" -eq 1 ]; then
+			_wh_old_ifs="${IFS}"
+			IFS=:
+			for _wh_d in ${PATH}; do
+				IFS="${_wh_old_ifs}"
+				[ -n "${_wh_d}" ] && [ -x "${_wh_d}/${_wh_t}" ] && [ ! -d "${_wh_d}/${_wh_t}" ] || continue
+				# one line per file (/bin is often a link to /usr/bin)
+				_wh_real="$(readlink -f "${_wh_d}/${_wh_t}")"
+				case " ${_wh_seen:-} " in
+				*" ${_wh_real} "*) continue ;;
+				esac
+				_wh_seen="${_wh_seen:-} ${_wh_real}"
+				printf '%s\t%s\thost\n' "${_wh_t}" "${_wh_d}/${_wh_t}"
+				_wh_found=1
+				[ "${_wh_all}" -eq 1 ] || break
+			done
+			IFS="${_wh_old_ifs}"
+		fi
+		if [ "${_wh_found}" -eq 0 ]; then
+			printf '%s\tmissing\t%s\n' "${_wh_t}" "$(tool_component "${_wh_t}" || printf -- '-')"
+			_wh_rc=1
+		fi
+	done
+	return "${_wh_rc}"
+}
+
 usage() {
 	help_heading "Usage:" "idiot run [--sudo] <binary> [args...]"
-	help_heading "      " "idiot run --shell | --list"
+	help_heading "      " "idiot run --shell | --list | --which [--all] <tool>..."
 	echo >&2
 	say "Run a tool bundled with the idiot snap: from the snap itself, one"
 	say "installed with idiot pkg, or an installed component (snap install"
@@ -27,6 +109,7 @@ usage() {
 	help_option "--sudo" "Run the tool as root (sudo resets PATH, so plain sudo can't find it)"
 	help_option "--shell" "Open a shell with the bundled and idiot pkg tools first on PATH"
 	help_option "--list" "List the components, whether each is installed, and their tools"
+	help_option "--which [--all] <tool>" "Say which copy idiot run uses and where it's from (--all: every copy)"
 	echo >&2
 	help_heading "Examples:"
 	say "  idiot run sfdisk --json /dev/sda"
@@ -50,6 +133,11 @@ main() {
 		}
 		snap_component_table
 		exit 0
+		;;
+	--which)
+		shift
+		_which "$@"
+		exit $?
 		;;
 	--sudo)
 		shift
