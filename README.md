@@ -259,11 +259,14 @@ VMs on overlays of one image run side by side; one that writes it
 `--in-place` runs alone. The serial console stays on the terminal (Ctrl-a
 x quits, Ctrl-a c is qemu's monitor) and is also logged to `serial.log` in
 the VM's state directory. With `--detach` the command returns once qemu
-has started the VM, and the console goes only to that log.
+has started the VM; `idiot vm console <name>` attaches your terminal to
+its console (Ctrl-] detaches, the VM keeps running), and the console is
+still logged.
 
 ```
 $ idiot vm list                     # name, arch, running/stopped, port, forwards, memory, CPUs, image
 $ idiot vm stop gadget              # power button, then quit after --timeout
+$ idiot vm console web               # type into a detached VM's console; Ctrl-] leaves
 $ idiot vm logs --console -f --name gadget   # its serial console (--previous: last boot)
 $ idiot vm reset gadget             # discard disk, UEFI vars, TPM, snapshots: freshly flashed
 $ idiot vm delete gadget            # forget it (the image is untouched)
