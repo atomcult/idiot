@@ -38,7 +38,7 @@ fails "new: plain-text password refused" 'crypt(3) hash' \
 fails "check: missing file" 'file not found' check nope.json
 
 # an anonymous model for public snaps, on stdout only
-idiot assertion new model --set model=kiosk --set brand-id=abcDEF123 \
+idiot assertion new model --set model=kiosk --set brand-id=abcDEF123 --set base=core24 \
 	--snap pc=24/stable --snap pc-kernel=24/stable --snap core24 --snap snapd \
 	--arch amd64 --no-edit -o - >kiosk.json 2>"${work}/err" </dev/null
 grep -q '"id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"' kiosk.json &&
@@ -155,9 +155,22 @@ if getent hosts api.snapcraft.io >/dev/null 2>&1; then
 	idiot assertion new model --classic --set model=desk --set brand-id=abcDEF123 \
 		--arch amd64 --no-edit -o - >desk.json 2>"${work}/err" </dev/null
 	grep -q '"classic": "true"' desk.json && grep -q '"distribution": "ubuntu"' desk.json &&
+		grep -q '"base": "core26"' desk.json &&
 		! grep -q '"type": "gadget"' desk.json && idiot assertion check desk.json 2>/dev/null &&
 		ok "assertion new model --classic: a distribution, no gadget or kernel, passes check" ||
 		fail "assertion new model --classic: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+	# core26 by default, its essentials in 26/stable
+	idiot assertion new model --set model=kiosk26 --set brand-id=abcDEF123 \
+		--arch amd64 --no-edit -o - >kiosk26.json 2>"${work}/err" </dev/null
+	grep -q '"base": "core26"' kiosk26.json &&
+		[ "$(grep -c '"default-channel": "26/stable"' kiosk26.json)" -eq 2 ] &&
+		idiot assertion check kiosk26.json 2>/dev/null &&
+		ok "assertion new model: core26 by default, pc and pc-kernel in 26/stable" ||
+		fail "assertion new model, no base: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+	# a proposed kernel the store hasn't got for the architecture: refused
+	fails "new model: no armhf pi-kernel in 26/stable" 'pi-kernel has no armhf revision in 26/stable' \
+		new model --set model=pi26 --set brand-id=abcDEF123 --snap pi=22/stable \
+		--arch armhf --no-edit -o -
 	fails "new --classic: a kernel without a gadget" 'kernel only with a gadget' \
 		new model --classic --set model=desk --set brand-id=abcDEF123 \
 		--snap pc-kernel=24/stable --arch amd64 --no-edit -o -
