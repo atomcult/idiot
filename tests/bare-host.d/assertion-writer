@@ -9,7 +9,10 @@
 # validation-set component checks, a system-user draft (mode 0600, no
 # password), edit's revision bump, edits of a signed model (and new
 # --from it), one fetched from the store, and signing with a throwaway key
-# made in a private SNAP_GNUPG_HOME.
+# made in a private SNAP_GNUPG_HOME. These run in plain mode
+# (IDIOT_UI=plain); the draft sheet is driven under script with keys: a
+# model written, w refused with errors, Escape writing nothing, and edit
+# raising the revision.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -17,6 +20,7 @@
 work="$(mktemp -d)"
 cd "${work}" || exit 1
 unset UBUNTU_STORE_AUTH UBUNTU_STORE_ID
+export IDIOT_UI=plain
 
 # fails <label> <pattern> <args...>: idiot assertion fails, stderr matching,
 # stdout empty
@@ -121,6 +125,70 @@ idiot assertion edit kiosk.json --no-edit 2>"${work}/err" </dev/null
 grep -q '"revision": "3"' kiosk.json &&
 	ok "assertion edit: the model's revision bumped" ||
 	fail "assertion edit: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+
+# drive <log> <idiot args> <keys>...: idiot assertion <args> on an 80×24
+# terminal under script, out of plain mode; once the sheet is drawn, each
+# keys argument (a printf format) goes in half a second apart. Sets
+# sheet_rc to its exit status (none: it didn't finish).
+drive() {
+	_log="${1}" _args="${2}"
+	shift 2
+	cat >"${work}/run.sh" <<EOF2
+eval "\$(idiot init bash)"
+stty cols 80 rows 24
+unset IDIOT_UI
+cd "${work}"
+idiot assertion ${_args}
+echo "DONE-RC=\$?"
+EOF2
+	rm -f "${work}/in"
+	mkfifo "${work}/in"
+	script -qfec "bash ${work}/run.sh" /dev/null <"${work}/in" >"${_log}" 2>&1 &
+	_pid=$!
+	exec 7>"${work}/in"
+	for _ in $(seq 120); do
+		grep -aq $'\e\\[?1049h' "${_log}" && break
+		sleep 0.5
+	done
+	sleep 1
+	for _k in "$@"; do
+		# shellcheck disable=SC2059 # the keys are the format
+		printf "${_k}" >&7
+		sleep 0.5
+	done
+	for _ in $(seq 60); do
+		grep -aq 'DONE-RC=' "${_log}" && break
+		sleep 0.5
+	done
+	exec 7>&-
+	kill "${_pid}" 2>/dev/null
+	wait "${_pid}" 2>/dev/null
+	sheet_rc="$(grep -ao 'DONE-RC=[0-9]*' "${_log}" | tail -n 1 | cut -d = -f 2)"
+}
+# the screen's text, without escapes
+screen_text() { tr -d '\r' <"${1}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b[()][B0]//g'; }
+
+drive "${work}/sheet.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o sheet.json" \
+	'\r' 'kiosk-sheet' '\t' 'w'
+[ "${sheet_rc}" = 0 ] && grep -q '"model": "kiosk-sheet"' sheet.json &&
+	[ "$(grep -c '"id": ' sheet.json)" -eq 4 ] && grep -q '"base": "core26"' sheet.json &&
+	idiot assertion check sheet.json 2>/dev/null &&
+	ok "assertion new (sheet): a model written with keys, the store's IDs, passes check" ||
+	fail "assertion new (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/sheet.tty" | tail -c 300)"
+drive "${work}/refused.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o refused.json" \
+	'w' '\033'
+[ "${sheet_rc}" = 0 ] && [ ! -e refused.json ] &&
+	screen_text "${work}/refused.tty" | grep -q 'error *remains' &&
+	screen_text "${work}/refused.tty" | grep -q 'Cancelled: nothing written' &&
+	ok "assertion new (sheet): w refused while the model is missing, Escape writes nothing, exit 0" ||
+	fail "assertion new (sheet) refused/cancel: rc ${sheet_rc:-none}, $(screen_text "${work}/refused.tty" | tail -c 300)"
+_ts="$(grep '"timestamp"' kiosk.json)"
+drive "${work}/edit.tty" "edit kiosk.json" 'w'
+[ "${sheet_rc}" = 0 ] && grep -q '"revision": "4"' kiosk.json &&
+	[ "$(grep '"timestamp"' kiosk.json)" != "${_ts}" ] &&
+	screen_text "${work}/edit.tty" | grep -q 'file: *3' &&
+	ok "assertion edit (sheet): the revision raised (the file's shown), a new timestamp" ||
+	fail "assertion edit (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/edit.tty" | tail -c 300)"
 # a signed-looking model (headers, a blank line, a dummy signature): edit
 # reads the draft it was signed from and never writes to it
 printf 'type: model\nauthority-id: abc\nseries: 16\nbrand-id: abc\nmodel: gadget-x\narchitecture: amd64\nbase: core24\ngrade: signed\nrevision: 4\ntimestamp: 2026-01-01T00:00:00Z\nsnaps:\n  -\n    name: pc\n    id: UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH\n    type: gadget\n    default-channel: 24/stable\nsign-key-sha3-384: abc\n\nAcLBUgQAAQoABgUC\n' >gadget-x.model

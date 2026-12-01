@@ -24,7 +24,7 @@
 
 ## 4. bare-host
 
-- [ ] 4.1 In `tests/bare-host.d/assertion-writer`, set `IDIOT_UI=plain` for the existing prompt-driven checks. Add sheet checks under `script`:
+- [x] 4.1 In `tests/bare-host.d/assertion-writer`, set `IDIOT_UI=plain` for the existing prompt-driven checks. Add sheet checks under `script`:
   - a model written with keystrokes, giving the expected JSON;
   - `w` refused with errors;
   - Escape writing nothing and exiting 0;
