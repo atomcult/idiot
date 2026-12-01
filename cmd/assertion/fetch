@@ -88,7 +88,7 @@ main() {
 		words="store=${id}"
 		;;
 	model:*/*) words="brand-id=${k1%%/*}${nl}model=${k1#*/}" ;;
-	model:*) die "a model is fetched by <brand-id>/<model>, e.g. idiot assertion fetch model canonical/ubuntu-core-24-amd64" ;;
+	model:*) die "a model is fetched by <brand-id>/<model>, e.g. idiot assertion fetch model canonical/ubuntu-core-26-amd64" ;;
 	snap-declaration:?*) words="snap-name=${k1}" ;;
 	snap-revision:?*)
 		# a revision is digits, anything else a channel; one word is a

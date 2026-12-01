@@ -358,7 +358,7 @@ $ idiot assertion fetch account canonical
 $ idiot assertion fetch snap-declaration hello-world
 $ idiot assertion fetch snap-revision hello-world 29     # by revision...
 $ idiot assertion fetch snap-revision lxd 5.21/candidate  # ...or what a channel has (default: stable)
-$ idiot assertion fetch model canonical/ubuntu-core-24-amd64
+$ idiot assertion fetch model canonical/ubuntu-core-26-amd64
 $ idiot assertion fetch validation-set acme/base-set      # the latest sequence
 $ idiot assertion fetch serial brand-id=acme model=gw serial=1234
 ```
@@ -377,12 +377,12 @@ $ sudo snap ack hello.assert && sudo snap install ./hello-world_29.snap
 ```
 $ idiot assertion new model                    # asks for each header, then opens $EDITOR
 $ idiot assertion new model --classic          # a classic model: distribution, optional gadget/kernel
-$ idiot assertion new validation-set --snap core24=latest/stable --no-edit
+$ idiot assertion new validation-set --snap core26=latest/stable --no-edit
 $ idiot assertion new system-user              # SSH keys from ~/.ssh, an optional password
 $ idiot assertion edit kiosk.json --refresh    # bump the revision, look the snaps up again
 $ idiot assertion edit model my-brand/kiosk    # the published model's next revision, as kiosk.json
 $ idiot assertion edit kiosk.model             # ...or from a signed file (or - for stdin)
-$ idiot assertion new model --from-store canonical/ubuntu-core-24-amd64   # Canonical's snaps, your model
+$ idiot assertion new model --from-store canonical/ubuntu-core-26-amd64   # Canonical's snaps, your model
 $ idiot assertion check kiosk.json             # snapd's rules, offline
 $ idiot assertion sign kiosk.json -k brand-key # snap sign, then the signature checked
 ```
@@ -390,8 +390,10 @@ $ idiot assertion sign kiosk.json -k brand-key # snap sign, then the signature c
 Drafts are the unsigned JSON `snap sign` takes, every scalar a string.
 idiot fills in what it knows: the account behind your credential
 (`authority-id`, `brand-id`, `account-id`), the target architecture, the
-active store, a UC24 model's essential snaps (`snapd`, the base, `pc`/
-`pc-kernel` or `pi`/`pi-kernel` in the base's track), and each snap's ID,
+active store, an Ubuntu Core model's essential snaps (`snapd`, the base,
+core26 unless you give another, and `pc`/`pc-kernel` or `pi`/`pi-kernel`
+in the base's track, proposed only where the store has them for the
+architecture: none for armhf in 26), and each snap's ID,
 type and channel, or a validation set's revision, from the store as your
 credential sees it. The draft is checked against snapd's rules (missing
 tracks, essential snaps with `presence`, IDs in a `signed` model, a
