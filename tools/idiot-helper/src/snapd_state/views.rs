@@ -544,7 +544,7 @@ pub fn pointer_token(s: &str) -> String {
 }
 
 /// A member name as the dotted display shows it.
-fn display_member(name: &str, first: bool) -> String {
+pub(crate) fn display_member(name: &str, first: bool) -> String {
     let plain = !name.is_empty()
         && !name
             .chars()
@@ -587,7 +587,7 @@ fn display_path(state: &Value, pointer: &str) -> String {
     out
 }
 
-fn summary(v: &Value) -> String {
+pub(crate) fn summary(v: &Value) -> String {
     match v {
         Value::Object(o) => format!("{{{}}}", o.len()),
         Value::Array(a) => format!("[{}]", a.len()),

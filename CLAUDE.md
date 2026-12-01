@@ -145,7 +145,9 @@ tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   assertion (assertion show), uefi-vars (vm vars),
                  #   qmp, port-free, swtpm-shutdown (vm's sockets),
                  #   pkg-* (idiot pkg's index, versions, resolver, sources'
-                 #   keys: pkg-dearmor, pkg-ppa);
+                 #   keys: pkg-dearmor, pkg-ppa), ui (idiot's full-screen
+                 #   screens, ratatui on /dev/tty: ui state; each a leaf
+                 #   like fzf, sh still owns the flow);
                  #   installed to lib/idiot/libexec/. Never handles
                  #   credentials, no network code. src/py.rs reproduces the
                  #   Python behaviour the ported output depends on.

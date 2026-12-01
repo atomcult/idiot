@@ -29,8 +29,8 @@
 //! Exit status: 0 ok, 1 a key that isn't in the state, 2 usage or an
 //! unreadable or invalid file.
 
-mod redact;
-mod views;
+pub(crate) mod redact;
+pub(crate) mod views;
 
 use serde_json::{Map, Value};
 use std::io::{Read, Write};
@@ -132,7 +132,7 @@ fn read_input(path: &str) -> Result<Vec<u8>, String> {
     }
 }
 
-fn load(path: &str) -> Result<Value, String> {
+pub(crate) fn load(path: &str) -> Result<Value, String> {
     let bytes = read_input(path)?;
     serde_json::from_slice(&bytes).map_err(|e| e.to_string())
 }
@@ -219,7 +219,7 @@ fn write_private(out: &std::path::Path, bytes: &[u8]) -> std::io::Result<()> {
     res
 }
 
-struct Colors {
+pub(crate) struct Colors {
     bold: String,
     cyan: String,
     dim: String,
@@ -230,6 +230,27 @@ struct Colors {
 }
 
 impl Colors {
+    /// Fixed escapes for the terminal UI, which turns them into styles:
+    /// bold and dim always, the colours only when `color`.
+    pub(crate) fn fixed(color: bool) -> Self {
+        let c = |code: &str| {
+            if color {
+                format!("\x1b[{code}m")
+            } else {
+                String::new()
+            }
+        };
+        Colors {
+            bold: "\x1b[1m".into(),
+            cyan: c("36"),
+            dim: "\x1b[2m".into(),
+            reset: "\x1b[0m".into(),
+            green: c("32"),
+            yellow: c("33"),
+            red: c("31"),
+        }
+    }
+
     fn from_env() -> Self {
         let get = |k: &str| std::env::var(k).unwrap_or_default();
         Colors {

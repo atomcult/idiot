@@ -18,6 +18,7 @@ mod py;
 mod snapd_state;
 mod sockets;
 mod uefi_vars;
+mod ui;
 
 const USAGE: &str = "usage: idiot-helper <command> [args...]
 
@@ -65,6 +66,7 @@ fn main() -> ExitCode {
         "port-free" => sockets::port_free(rest),
         "swtpm-shutdown" => sockets::swtpm_shutdown(rest),
         "console" => sockets::console(rest),
+        "ui" => ui::run(rest),
         "pkg-strip" => pkg::strip(rest),
         "pkg-merge" => pkg::merge(rest),
         "pkg-resolve" => pkg::resolve_cmd(rest),
