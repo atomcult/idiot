@@ -8,9 +8,10 @@
 # one and inspect diff --tsv prints exactly the one difference on a clean
 # stdout. Then, on a booted image (an ext4 ubuntu-data made with mke2fs
 # -d, holding the synthetic state.json pushed beside this check), checks
-# inspect image --extract-state and inspect state redact it, read it from
-# a file, stdin, the image, a qcow2 overlay (with idiot+vm) and --local,
-# and fail as they should.
+# inspect image points to inspect state, inspect image --extract-state and
+# inspect state redact it, read it from a file, stdin, the image, a qcow2
+# overlay (with idiot+vm) and --local, and fail as they should; and the
+# inspect changes alias opens the explorer.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -64,7 +65,8 @@ fi
 out="$(idiot inspect image "${work}/b.img" 2>&1)"
 printf '%s' "${out}" | grep -q 'Model: *canonical/bare-host' &&
 	printf '%s' "${out}" | grep -qE 'pc-kernel +1900 +24/stable' &&
-	ok "inspect image: model and seeded snaps" ||
+	! printf '%s' "${out}" | grep -q 'snapd state:' &&
+	ok "inspect image: model and seeded snaps, no state to point to" ||
 	fail "inspect image: $(printf '%s' "${out}" | head -n 3 | tr '\n' ' ')"
 
 out="$(idiot inspect diff --tsv "${work}/a.img" "${work}/b.img" 2>"${work}/err")"
@@ -108,12 +110,18 @@ else
 	exit 1
 fi
 
+out="$(idiot inspect image "${work}/c.img" 2>&1)"
+printf '%s' "${out}" | grep -q "snapd state: idiot inspect state ${work}/c.img" &&
+	! printf '%s' "${out}" | grep -qE 'Installed snaps:|Connections:|Changes:' &&
+	ok "inspect image: a booted image points to inspect state, no state sections" ||
+	fail "inspect image: booted: $(printf '%s' "${out}" | tail -n 3 | tr '\n' ' ')"
+
 idiot inspect image --extract-state "${work}/st.json" "${work}/c.img" >/dev/null 2>"${work}/err"
 [ "$(stat -c %a "${work}/st.json" 2>/dev/null)" = 600 ] && ! leaks "${work}/st.json" &&
 	grep -q '"session-macaroon": "<redacted>"' "${work}/st.json" &&
-	grep -q 'values redacted' "${work}/err" &&
+	grep -q 'values redacted' "${work}/err" && grep -q 'idiot inspect state -o' "${work}/err" &&
 	idiot inspect state --json "${work}/st.json" >/dev/null 2>&1 &&
-	ok "inspect image --extract-state: redacted, valid JSON, mode 0600" ||
+	ok "inspect image --extract-state: redacted, valid JSON, mode 0600, names inspect state -o" ||
 	fail "inspect image --extract-state: $(head -n 3 "${work}/err" | tr '\n' ' ')"
 
 # state <label> <args...>: --json from a source has the state, no marker
@@ -200,6 +208,17 @@ rc=$?
 	! leaks "${work}/ui.tty" &&
 	ok "inspect state: the explorer opens, filters, goes back and quits, the terminal restored" ||
 	fail "inspect state: explorer: rc ${rc}, $(tr -d '\r' <"${work}/ui.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+# inspect changes: the alias opens this machine's state at the Changes tab
+changes="bash -c 'eval \"\$(idiot init bash)\" && stty cols 100 rows 30 && idiot inspect changes'"
+(
+	sleep 4
+	printf 'q'
+) | script -qfec "${changes}" /dev/null >"${work}/changes.tty" 2>&1
+rc=$?
+[ "${rc}" -eq 0 ] && grep -aq "is now 'idiot inspect state --local --view changes'" "${work}/changes.tty" &&
+	grep -aq $'\e\\[?1049l' "${work}/changes.tty" && grep -aq 'Changes' "${work}/changes.tty" &&
+	ok "inspect changes: notes the new name, opens the explorer and quits" ||
+	fail "inspect changes: rc ${rc}, $(tr -d '\r' <"${work}/changes.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
 small="bash -c 'eval \"\$(idiot init bash)\" && stty cols 50 rows 12 && idiot inspect state ${fixture}'"
 out="$(script -qfec "${small}" /dev/null </dev/null 2>&1)"
 printf '%s\n' "${out}" | grep -q 'at least 60×16 .*--json or -o' &&

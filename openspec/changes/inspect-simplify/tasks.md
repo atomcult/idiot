@@ -12,5 +12,5 @@
 
 ## 3. bare-host
 
-- [ ] 3.1 In `tests/bare-host.d/inspect`, check that `inspect image` on the booted image has the `idiot inspect state` line and no `Installed snaps:`, that the fresh image has no such line, and that `--extract-state` still saves the redacted 0600 file and names `inspect state -o` on stderr. Add a check that `idiot inspect changes` under `script` notes the new name and exits zero on `q`. Run `make check`, then commit `test(bare-host): inspect image's summary and the changes alias`.
+- [x] 3.1 In `tests/bare-host.d/inspect`, check that `inspect image` on the booted image has the `idiot inspect state` line and no `Installed snaps:`, that the fresh image has no such line, and that `--extract-state` still saves the redacted 0600 file and names `inspect state -o` on stderr. Add a check that `idiot inspect changes` under `script` notes the new name and exits zero on `q`. Run `make check`, then commit `test(bare-host): inspect image's summary and the changes alias`.
 - [ ] 3.2 Have the user build the snap and run `tests/bare-host` (24.04 and 26.04), and fix any failures.
