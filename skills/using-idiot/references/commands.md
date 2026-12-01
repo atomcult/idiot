@@ -116,7 +116,7 @@ store, as the credential sees it.
 |---|---|
 | `idiot run [--sudo] <tool> [args]` | A bundled tool, else the host's |
 | `idiot run --list` / `--shell` | Components and their tools / a shell with them on PATH |
-| `idiot doctor [--quiet]` | Read-only, offline health check; exit 1 on `✗` |
+| `idiot doctor [--quiet]` | Read-only, offline health check; exit 1 on `✗`. Includes idiot pkg's packages once used (broken commands, an earlier series, a stale security index) |
 | `idiot pkg install <pkg>...` | Ubuntu 26.04 (resolute) packages into `~/snap/idiot/common/pkg`, minus what core26 has; prints what it fetches; run them with `idiot run` |
 | `idiot pkg remove <pkg>...` / `upgrade` / `refresh` | Remove (and unneeded deps) / everything to the newest / fetch the update indexes |
 | `idiot pkg source add ppa:<o>/<n>` / `add <name> <url> <suite> <comp>... --key <f>` / `list` / `remove <name>` | PPAs and apt repos for idiot pkg: the key's fingerprint is shown and asked about (`--yes`); confirm with the user first, it trusts a new key. Install from one with `idiot pkg install <source>/<pkg>` |

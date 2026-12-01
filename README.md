@@ -572,8 +572,11 @@ idiot: credential 'ci' expires in 3d — renew with: idiot auth add
 When something doesn't work, run `idiot doctor`. It checks the shell
 integration, the install, every tool idiot's commands use (and which copy
 they'd run: yours or a snap component's), KVM and the VM firmware,
-credential permissions and expiry, saved stores, and data left behind by
-another install, without changing anything or touching the network:
+credential permissions and expiry, saved stores, data left behind by
+another install, and, once you've used `idiot pkg`, its packages
+(commands whose files or libraries went missing, packages from an earlier
+series, a stale security index, sources without a verified index),
+without changing anything or touching the network:
 
 ```
 $ idiot doctor
@@ -584,6 +587,7 @@ Shell integration
 Install
   ✓ snap                        idiot, revision x7, v0.1.0
   ✓ idiot-store helper          /snap/idiot/x7/lib/idiot/libexec/idiot-store
+  ✓ idiot-fetch                 /snap/idiot/x7/lib/idiot/libexec/idiot-fetch
   ✓ idiot-helper                /snap/idiot/x7/lib/idiot/libexec/idiot-helper
 
 Tools
@@ -608,7 +612,13 @@ Data directories
   ✓ data                        ~/snap/idiot/common
   ✓ eval files                  none stale
 
-4 warnings
+Packages
+  ✓ installed                   12 from ubuntu, 2 from ppa:deadsnakes/ppa
+  ✓ commands                    ~/snap/idiot/common/pkg/bin
+  ! the security index was last fetched 11 days ago — idiot pkg upgrade
+  ✓ source ppa:deadsnakes/ppa   verified 20261130T204326Z
+
+5 warnings
 ```
 
 `✓` is fine, `!` is worth knowing (something some commands need is
