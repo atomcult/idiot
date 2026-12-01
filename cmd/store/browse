@@ -7,6 +7,7 @@
 include arch.sh
 include creds.sh
 include stores.sh
+include fzf.sh
 
 TAB="$(printf '\t')"
 USAGE='idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions]] [--cred <name>]'
@@ -736,7 +737,7 @@ _open() {
 	*) _op_header="${1}: channel map only — the history is for its publisher and collaborators" ;;
 	esac
 	_op_sel="$(_snap_view "${1}" | _align 5 |
-		fzf --ansi --delimiter="${TAB}" --with-nth=5.. --no-sort --layout=reverse \
+		pick channel --ansi --delimiter="${TAB}" --with-nth=5.. --no-sort --layout=reverse \
 			--prompt="${1}> " --header="${_op_header}" \
 			--preview="${self} __preview row $(shell_quote "${1}") {1} {2} {3} {4}" \
 			--preview-window='right:50%:wrap')" || return 0
@@ -755,7 +756,7 @@ _explore() {
 	while :; do
 		_ex_rc=0
 		_ex_out="$(_list_view | _align 2 |
-			fzf --ansi --delimiter="${TAB}" --with-nth=2.. --layout=reverse \
+			pick snap --ansi --delimiter="${TAB}" --with-nth=2.. --layout=reverse \
 				--prompt='snap> ' --print-query --query="${query}" \
 				--preview="${self} __preview snap {1}" \
 				--preview-window='right:60%:wrap')" || _ex_rc=$?

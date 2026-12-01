@@ -6,6 +6,7 @@
 include image.sh
 include vm.sh
 include lp.sh
+include fzf.sh
 
 USAGE="usage: idiot inspect state [options] <file|-|--name <vm>|--local>"
 

@@ -119,7 +119,7 @@ vm_resolve() {
     if [ "$(printf '%s\n' "${_vr}" | wc -l)" -eq 1 ]; then
         printf '%s' "${_vr}"
     elif [ -t 0 ] && [ -t 2 ] && command -v fzf >/dev/null 2>&1; then
-        printf '%s\n' "${_vr}" | fzf --prompt='vm> ' || exit 1
+        printf '%s\n' "${_vr}" | pick vm --prompt='vm> ' || exit 1
     else
         die "several VMs are running ($(printf '%s' "${_vr}" | paste -sd, - | sed 's/,/, /g')) — pick one with --name <name>"
     fi

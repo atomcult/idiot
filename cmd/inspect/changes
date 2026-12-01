@@ -4,6 +4,7 @@
 # Usage: idiot inspect changes
 
 . "$(dirname "${0}")/../../share/common.sh"
+include fzf.sh
 
 main() {
 	case "${1:-}" in
@@ -16,7 +17,7 @@ main() {
 	require snap
 
 	snap changes |
-		fzf \
+		pick change \
 			--header-lines=1 \
 			--no-sort \
 			--prompt="change> " \

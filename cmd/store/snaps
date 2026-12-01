@@ -54,7 +54,7 @@ main() {
 	case "${mode}" in
 	tsv) printf '%s\n' "${rows}" ;;
 	pick)
-		printf '%s\n' "${rows}" | fzf --delimiter='	' --with-nth=1,2,3 --prompt='snap> ' | cut -f1
+		printf '%s\n' "${rows}" | pick snap --delimiter='	' --with-nth=1,2,3 --prompt='snap> ' | cut -f1
 		;;
 	*)
 		stdout_colors

@@ -155,7 +155,7 @@ EOF
 		entries=$(find "${EXAMPLES_CACHE}" -maxdepth 1 -mindepth 1 -type d | sort |
 			sed "s|${EXAMPLES_CACHE}/||")
 		[ -n "${entries}" ] || die "no cached examples found"
-		name=$(printf '%s\n' "${entries}" | fzf --prompt="drop cache> ") || exit 0
+		name=$(printf '%s\n' "${entries}" | pick cache --prompt="drop cache> ") || exit 0
 	}
 	path="$(_cache_path "${name}")"
 	[ -d "${path}" ] || die "'${name}' is not cached"
@@ -301,10 +301,10 @@ _clone_from_cache() {
 		require fzf "install fzf for interactive selection"
 		if [ "${pick_ref}" = "branch" ]; then
 			ref=$(git -C "${cpath}" branch | sed 's/^..//' | sort |
-				fzf --prompt="branch> ") || exit 0
+				pick branch --prompt="branch> ") || exit 0
 		else
 			ref=$(git -C "${cpath}" tag | sort -V |
-				fzf --prompt="tag> ") || exit 0
+				pick tag --prompt="tag> ") || exit 0
 		fi
 	fi
 
@@ -395,11 +395,11 @@ _clone_direct() {
 		if [ "${pick_ref}" = "branch" ]; then
 			ref=$(git ls-remote --heads "${url}" |
 				sed 's|.*refs/heads/||' | sort |
-				fzf --prompt="branch> ") || exit 0
+				pick branch --prompt="branch> ") || exit 0
 		else
 			ref=$(git ls-remote --tags "${url}" |
 				sed 's|.*refs/tags/||' | grep -v '\^{}' | sort -V |
-				fzf --prompt="tag> ") || exit 0
+				pick tag --prompt="tag> ") || exit 0
 		fi
 	fi
 

@@ -76,7 +76,7 @@ main() {
 
 	selection=$(
 		printf '%s\n' "${files}" |
-			fzf \
+			pick model \
 				--prompt="${prompt}" \
 				--preview="${preview_cmd}"
 	) || exit 0

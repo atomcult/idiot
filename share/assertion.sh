@@ -252,7 +252,7 @@ as_cancel() {
 as_pick_channel() {
     _apc="$(as_channels "${1}" "${2}")"
     [ -n "${_apc}" ] || die "${1} has no ${as_arch} revision in any channel"
-    printf '%s\n' "${_apc}" | fzf --no-sort --prompt="${1} channel> " \
+    printf '%s\n' "${_apc}" | pick channel --no-sort --prompt="${1} channel> " \
         --header="channels with an ${as_arch} revision"
 }
 
@@ -276,7 +276,7 @@ as_pick_snap() {
         "${IDIOT_ROOT}/cmd/store/snaps" --tsv ${cred:+--cred "${cred}"} \
             2>/dev/null | cut -f 1 >"${work}/store-snaps" || :
     fi
-    _aps="$(fzf --print-query --prompt="${1}> " \
+    _aps="$(pick snap --print-query --prompt="${1}> " \
         --header='type a name or pick one; Enter on an empty line: done' \
         <"${work}/store-snaps")" || :
     _aps_q="$(printf '%s\n' "${_aps}" | sed -n 1p)"

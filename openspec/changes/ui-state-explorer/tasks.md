@@ -2,9 +2,9 @@
 
 ## 1. One look for pickers
 
-- [ ] 1.1 Add `pick <title> [fzf args…]` to `share/fzf.sh`. It gives a rounded border with the title, a reverse layout, inline info and idiot's palette, `--color=bw` under `NO_COLOR`, and drops `--border-label` on fzf older than 0.35. `fzf_pick_from_dir` uses it. Verify by running `idiot auth use` and `NO_COLOR=1 idiot profile use` on a terminal.
-- [ ] 1.2 Move every `fzf` call in `cmd/` and `share/` to `pick`, with a title naming what is picked. Verify with `grep -rn '\bfzf ' cmd share`, which should show only `pick` and `require fzf`, and by opening `store use`, `arch set`, `model pick`, `store browse` and `inspect changes` once each.
-- [ ] 1.3 Update STYLE.md's "Interactive pickers" section to say pickers use `pick` and give the title rule. Run `make check`, then commit `feat(ui): one look for every picker`.
+- [x] 1.1 Add `pick <title> [fzf args…]` to `share/fzf.sh`. It gives a rounded border with the title, a reverse layout, inline info and idiot's palette, `--color=bw` under `NO_COLOR`, and drops `--border-label` on fzf older than 0.35. `fzf_pick_from_dir` uses it. Verify by running `idiot auth use` and `NO_COLOR=1 idiot profile use` on a terminal.
+- [x] 1.2 Move every `fzf` call in `cmd/` and `share/` to `pick`, with a title naming what is picked. Verify with `grep -rn '\bfzf ' cmd share`, which should show only `pick` and `require fzf`, and by opening `store use`, `arch set`, `model pick`, `store browse` and `inspect changes` once each.
+- [x] 1.3 Update STYLE.md's "Interactive pickers" section to say pickers use `pick` and give the title rule. Run `make check`, then commit `feat(ui): one look for every picker`.
 
 ## 2. The terminal UI layer in idiot-helper
 

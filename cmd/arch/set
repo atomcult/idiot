@@ -5,6 +5,7 @@
 
 . "$(dirname "${0}")/../../share/common.sh"
 include arch.sh
+include fzf.sh
 
 main() {
 	case "${1:-}" in
@@ -19,7 +20,7 @@ main() {
 	[ -n "${arch}" ] || {
 		require fzf "install fzf for interactive selection"
 		# shellcheck disable=SC2086 # one arch per word
-		arch=$(printf '%s\n' ${STORE_ARCHES} | fzf --prompt="arch> ") || exit 0
+		arch=$(printf '%s\n' ${STORE_ARCHES} | pick arch --prompt="arch> ") || exit 0
 	}
 
 	is_store_arch "${arch}" ||

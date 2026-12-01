@@ -6,6 +6,7 @@
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include assertion.sh
+include fzf.sh
 
 USAGE="usage: idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]"
 
@@ -67,7 +68,7 @@ _pick_key() {
 			printf '1\t%s\t%s\n' "${_pk_name}" "${_pk_acct}"
 		fi
 	done <"${work}/keys" | sort -t "${AS_TAB}" -k1,1 -s | cut -f 2- >"${work}/key-rows"
-	fzf --delimiter="${AS_TAB}" --no-sort --prompt='key> ' \
+	pick key --delimiter="${AS_TAB}" --no-sort --prompt='key> ' \
 		--header="the key to sign with (registered to ${1}: first)" <"${work}/key-rows" | cut -f 1
 }
 

@@ -104,7 +104,7 @@ EOT
 	fi
 
 	if [ "${all}" -eq 0 ]; then
-		picked="$(printf '%s' "${candidates}" | fzf --multi --delimiter='	' \
+		picked="$(printf '%s' "${candidates}" | pick stores --multi --delimiter='	' \
 			--prompt='stores> ' --header='TAB selects, ENTER imports')" || picked=''
 		[ -n "${picked}" ] || {
 			say "Nothing imported."

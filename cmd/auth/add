@@ -11,6 +11,7 @@
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include stores.sh
+include fzf.sh
 
 usage() {
 	help_heading "Usage:" "idiot auth add <name> [options]"
@@ -33,7 +34,7 @@ usage() {
 pick_permissions() {
 	require fzf "or give the permissions: --permissions <list>"
 	printf '%s\n' "${STORE_PERMISSIONS}" |
-		fzf --multi --prompt='permissions> ' --delimiter='	' \
+		pick permissions --multi --prompt='permissions> ' --delimiter='	' \
 			--header='TAB selects, ENTER accepts' |
 		cut -f1 | paste -sd, -
 }

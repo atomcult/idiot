@@ -8,6 +8,7 @@ include arch.sh
 include creds.sh
 include models.sh
 include assertion.sh
+include fzf.sh
 
 USAGE="usage: idiot assertion new <model|system-user|validation-set> [options]"
 

@@ -439,20 +439,27 @@ Active (explicitly set) values are bold; default/fallback values are dim:
 ## Interactive pickers (fzf)
 
 When an argument is optional and fzf is available, offer an interactive picker.
-Guard the picker with `require fzf "..."`. Use `|| exit 0` after the fzf call
-so that pressing Escape cancels cleanly:
+Guard the picker with `require fzf "..."`, and open it with `pick` (from
+`share/fzf.sh`, so `include fzf.sh`), never with `fzf` directly: `pick` gives
+every picker idiot's look (a rounded border titled with what is picked, the
+list at the top, idiot's palette, monochrome under `NO_COLOR`). Use `|| exit 0`
+after the call so that pressing Escape cancels cleanly:
 
 ```sh
 name="${1:-}"
 [ -n "${name}" ] || {
     require fzf "install fzf for interactive selection"
-    name=$(printf '%s\n' "${entries}" | fzf --prompt="store> ") || exit 0
+    name=$(printf '%s\n' "${entries}" | pick store --prompt="store> ") || exit 0
     [ -n "${name}" ] || exit 0
 }
 ```
 
+The title is the noun being picked (`store`, `credential`, `snap`), lowercase.
 Prompt format is `"noun> "` — lowercase, matches the thing being selected,
-space before `>`.
+space before `>`. Arguments after the title go to fzf and override the look.
+
+Full-screen screens (the state explorer) are idiot-helper's `ui` screens, not
+fzf; they use the same palette.
 
 ---
 

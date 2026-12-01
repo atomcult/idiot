@@ -10,6 +10,7 @@ include lp.sh
 include stores.sh
 include vm-firmware.sh
 include vm.sh
+include fzf.sh
 
 # Return the first path from the argument list that exists as a regular file
 find_first() {
