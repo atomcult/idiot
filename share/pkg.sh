@@ -145,6 +145,18 @@ pkg_triplet() {
     esac
 }
 
+# The base's dynamic loader for the snap's architecture (what patched
+# programs and the non-PIE wrappers run), for idiot doctor's --list.
+pkg_loader() {
+    case "$(pkg_triplet)" in
+    x86_64-*) printf '%s/lib64/ld-linux-x86-64.so.2' "${IDIOT_BASE_DIR}" ;;
+    aarch64-*) printf '%s/lib/ld-linux-aarch64.so.1' "${IDIOT_BASE_DIR}" ;;
+    arm-*) printf '%s/lib/ld-linux-armhf.so.3' "${IDIOT_BASE_DIR}" ;;
+    riscv64-*) printf '%s/lib/ld-linux-riscv64-lp64d.so.1' "${IDIOT_BASE_DIR}" ;;
+    *) return 1 ;;
+    esac
+}
+
 # Path of one of idiot's scripts in libexec (patchelf-host, relink); in a
 # source tree, snap/local.
 pkg_script() {

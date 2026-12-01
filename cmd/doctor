@@ -13,6 +13,7 @@ include creds.sh
 include stores.sh
 include models.sh
 include vm-firmware.sh
+include pkg.sh
 
 quiet=0
 problems=0
@@ -194,6 +195,13 @@ check_install() {
 		_fail "idiot-store helper doesn't run ($(_tilde "${_ci_helper}"))" 'rebuild it with: make install'
 	else
 		_ok 'idiot-store helper' "$(_tilde "${_ci_helper}")"
+	fi
+	if ! _ci_helper="$(helper_path idiot-fetch)"; then
+		_fail 'idiot-fetch not found' 'pkg install, pkg upgrade, pkg refresh and pkg source add need it — build it with: make install'
+	elif ! "${_ci_helper}" --version >/dev/null 2>&1; then
+		_fail "idiot-fetch doesn't run ($(_tilde "${_ci_helper}"))" 'rebuild it with: make install'
+	else
+		_ok 'idiot-fetch' "$(_tilde "${_ci_helper}")"
 	fi
 	if ! _ci_helper="$(helper_path idiot-helper)"; then
 		_fail 'idiot-helper not found' 'inspect image, inspect diff, assertion show, vm vars and vm need it — build it with: make install'
@@ -479,6 +487,103 @@ check_data() {
 	_end
 }
 
+# Whether idiot pkg has been used: installed packages or a source (and
+# this is the snap, with its index).
+_pkg_used() {
+	[ -n "$(snap_root)" ] && [ -f "${PKG_SHARE}/source" ] || return 1
+	[ -s "${IDIOT_PKG_DIR}/state/installed" ] || [ -n "$(pkg_src_names)" ]
+}
+
+# The files launcher $1 runs: its exec line's quoted paths (an interpreter,
+# then the script, or the program), and for a non-PIE wrapper the hidden
+# copy it starts.
+_launcher_files() {
+	sed -n "s/^exec //p" "${1}" | tail -n 1 | tr "'" '\n' | grep '^/' |
+		while IFS= read -r _lf; do
+			printf '%s\n' "${_lf}"
+			grep -q "with ${IDIOT_BASE}'s loader" "${_lf}" 2>/dev/null &&
+				printf '%s/.%s.real\n' "$(dirname "${_lf}")" "${_lf##*/}"
+		done
+}
+
+check_packages() {
+	_section 'Packages'
+	_cp_inst="${IDIOT_PKG_DIR}/state/installed"
+	if [ -s "${_cp_inst}" ]; then
+		_ok 'installed' "$(awk -F'\t' '{ s = ($12 ~ /^src:/) ? substr($12, 5) : "ubuntu"; n[s]++ }
+			END { for (k in n) printf "%s%d from %s", (c++ ? ", " : ""), n[k], k }' "${_cp_inst}")"
+		if pkg_series_old; then
+			_warn "installed for $(pkg_installed_series), but this idiot uses $(pkg_suite)" \
+				'reinstall them for it: idiot pkg upgrade'
+		elif [ -f "${IDIOT_PKG_DIR}/state/base" ] &&
+			[ "$(readlink -f "${IDIOT_BASE_DIR}" 2>/dev/null)" != "$(cat "${IDIOT_PKG_DIR}/state/base")" ]; then
+			_warn "${IDIOT_BASE} has changed since they were resolved" 'idiot pkg upgrade'
+		fi
+		_cp_loader="$(pkg_loader)" || _cp_loader=''
+		_cp_bad=0
+		for _cp_l in "${IDIOT_PKG_DIR}"/bin/*; do
+			[ -f "${_cp_l}" ] || continue
+			_cp_cmd="${_cp_l##*/}"
+			_cp_files="$(_launcher_files "${_cp_l}")"
+			_cp_gone=''
+			_cp_nf=''
+			_cp_out=''
+			for _cp_f in ${_cp_files}; do
+				if [ ! -e "${_cp_f}" ]; then
+					_cp_gone="${_cp_f}"
+					break
+				fi
+				head -c 4 "${_cp_f}" 2>/dev/null | grep -q 'ELF' || continue
+				[ -n "${_cp_loader}" ] && [ -x "${_cp_loader}" ] || continue
+				_cp_list="$("${_cp_loader}" --list "${_cp_f}" 2>&1 </dev/null)" || {
+					_cp_nf="can't be loaded"
+					break
+				}
+				_cp_nf="$(printf '%s\n' "${_cp_list}" | awk '/not found/ { print $1; exit }')"
+				[ -z "${_cp_nf}" ] || break
+				_cp_out="${_cp_out:-$(printf '%s\n' "${_cp_list}" | awk -v p="${IDIOT_PKG_DIR}/root/" -v b="/snap/${IDIOT_BASE}/" \
+					'$2 == "=>" && index($3, p) != 1 && index($3, b) != 1 { print $3; exit }')}"
+			done
+			if [ -n "${_cp_gone}" ]; then
+				_cp_bad=1
+				_fail "${_cp_cmd}: $(_tilde "${_cp_gone}") is gone" \
+					'reinstall its package (idiot pkg install <package>), or idiot pkg upgrade'
+			elif [ -n "${_cp_nf}" ]; then
+				_cp_bad=1
+				_fail "${_cp_cmd}: ${_cp_nf}${_cp_nf:+ }not found" \
+					'reinstall its package (idiot pkg install <package>), or idiot pkg upgrade'
+			elif [ -n "${_cp_out}" ]; then
+				_cp_bad=1
+				_warn "${_cp_cmd} loads ${_cp_out} from outside the prefix and ${IDIOT_BASE}" \
+					'reinstall its package (idiot pkg install <package>), or idiot pkg upgrade'
+			fi
+		done
+		[ "${_cp_bad}" -eq 1 ] || _ok 'commands' "$(_tilde "${IDIOT_PKG_DIR}/bin")"
+		_cp_when="$(cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)-security/when" 2>/dev/null)" || _cp_when=''
+		if [ -z "${_cp_when}" ]; then
+			_warn 'the security index has never been fetched' 'idiot pkg upgrade'
+		else
+			_cp_then="$(date -u -d "$(printf '%s' "${_cp_when}" |
+				sed 's/^\(....\)\(..\)\(..\)T\(..\)\(..\)\(..\)Z$/\1-\2-\3 \4:\5:\6/')" +%s 2>/dev/null)" ||
+				_cp_then=0
+			_cp_days=$((($(date -u +%s) - _cp_then) / 86400))
+			if [ "${_cp_days}" -gt 7 ]; then
+				_warn "the security index was last fetched ${_cp_days} days ago" 'idiot pkg upgrade'
+			else
+				_ok 'security index' "fetched ${_cp_when}"
+			fi
+		fi
+	fi
+	for _cp_s in $(pkg_src_names); do
+		if [ -f "${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_cp_s}")/when" ]; then
+			_ok "source ${_cp_s}" "verified $(cat "${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_cp_s}")/when")"
+		else
+			_warn "source ${_cp_s} has no verified index" 'idiot pkg refresh'
+		fi
+	done
+	_end
+}
+
 # A host section that can't run confined: one ! line under its heading.
 _skipped() {
 	_section "${1}"
@@ -489,8 +594,9 @@ _skipped() {
 usage() {
 	help_heading "Usage:" "idiot doctor [--quiet]"
 	echo >&2
-	say "Check the shell integration, install, tools, VM support, credentials"
-	say "and data directories, and say what to do about anything amiss."
+	say "Check the shell integration, install, tools, VM support, credentials,"
+	say "data directories and idiot pkg's packages, and say what to do about"
+	say "anything amiss."
 	say "Read-only and offline. ${GREEN}✓${RESET} fine, ${YELLOW}!${RESET} worth knowing, ${RED}✗${RESET} broken"
 	say "(exit status 1)."
 	echo >&2
@@ -516,11 +622,13 @@ main() {
 		_skipped 'VMs'
 		check_credentials
 		_skipped 'Data directories'
+		! _pkg_used || _skipped 'Packages'
 	else
 		check_tools
 		check_vms
 		check_credentials
 		check_data
+		! _pkg_used || check_packages
 	fi
 
 	if [ "${problems}" -gt 0 ] || [ "${warnings}" -gt 0 ]; then

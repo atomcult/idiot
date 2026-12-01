@@ -2,9 +2,9 @@
 
 ## 1. Doctor
 
-- [ ] 1.1 `check_install`: the `idiot-fetch` line (missing / doesn't run / ✓), like idiot-helper's
-- [ ] 1.2 `check_packages` (snap only, skipped confined, left out with nothing installed and no source): counts by source; earlier series and base revision `!`; per launcher target (and `.real` / interpreter), `ld.so --list` through the base's loader: missing file or "not found" `✗`, a library outside the prefix and the base `!`; sources without `lists/src-<id>/when` `!`; `-security` older than 7 days (or never) `!`
-- [ ] 1.3 `idiot doctor --help` mentions the packages section; `make check`; commit `feat(doctor): check idiot pkg's prefix, sources and indexes`
+- [x] 1.1 `check_install`: the `idiot-fetch` line (missing / doesn't run / ✓), like idiot-helper's
+- [x] 1.2 `check_packages` (snap only, skipped confined, left out with nothing installed and no source): counts by source; earlier series and base revision `!`; per launcher target (and `.real` / interpreter), `ld.so --list` through the base's loader: missing file or "not found" `✗`, a library outside the prefix and the base `!`; sources without `lists/src-<id>/when` `!`; `-security` older than 7 days (or never) `!`
+- [x] 1.3 `idiot doctor --help` mentions the packages section; `make check`; commit `feat(doctor): check idiot pkg's prefix, sources and indexes`
 
 ## 2. Docs and tests
 
