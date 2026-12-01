@@ -6,8 +6,9 @@
 # IDIOT_VM_DIR: boot returns with the VM running and its console logged;
 # a failed start leaves no swtpm; a second VM gets another ssh port; a
 # --port another VM forwards is refused naming it, a recorded one moves up
-# and vm list shows it; --in-place and an overlay of one image don't run
-# together, two overlays do; vm stop leaves no qemu or swtpm.
+# and vm list shows it; --memory/--cpus reach qemu, vm list and the next
+# boot, and an impossible size is refused; --in-place and an overlay of one
+# image don't run together, two overlays do; vm stop leaves no qemu or swtpm.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -20,7 +21,7 @@ installed vm && installed tpm || {
 work="$(mktemp -d)"
 export IDIOT_VM_DIR="${work}/vm"
 cleanup() {
-	for n in a b c; do
+	for n in a b c size; do
 		idiot vm stop --force "${n}" >/dev/null 2>&1
 	done
 	rm -rf "${work:?}"
@@ -74,6 +75,22 @@ out="$(idiot vm boot --detach --no-gfx --name b </dev/null 2>&1)" &&
 	row b | grep -q ' 18081:80 ' &&
 	ok "vm-second: a recorded forward that is taken moves up, and vm list shows it" ||
 	fail "vm-second: recorded forward: ${out} / $(row b)"
+# a size: on qemu's command line, in vm list, kept by the next boot
+idiot vm boot --detach --no-gfx --name size --memory 512M --cpus 1 "${work}/two.img" </dev/null >/dev/null 2>&1
+cmdline="$(tr '\0' ' ' <"/proc/$(cat "${IDIOT_VM_DIR}/size/qemu.pid")/cmdline" 2>/dev/null)"
+printf '%s' "${cmdline}" | grep -q -- '-smp 1 -m 512' &&
+	[ "$(row size | awk '{ print $6, $7 }')" = '512M 1' ] &&
+	ok "vm-second: --memory and --cpus reach qemu and vm list" || fail "vm-second: size: ${cmdline} / $(row size)"
+idiot vm stop --force size >/dev/null 2>&1
+idiot vm boot --detach --no-gfx --name size </dev/null >/dev/null 2>&1
+cmdline="$(tr '\0' ' ' <"/proc/$(cat "${IDIOT_VM_DIR}/size/qemu.pid")/cmdline" 2>/dev/null)"
+printf '%s' "${cmdline}" | grep -q -- '-smp 1 -m 512' &&
+	ok "vm-second: the size is remembered" || fail "vm-second: size not kept: ${cmdline}"
+idiot vm stop --force size >/dev/null 2>&1
+expect "--memory more than the host" "more than this host has" idiot vm boot --name d --memory 99999G "${work}/two.img"
+expect "--cpus more than the host" "more than this host has" idiot vm boot --name d --cpus 9999 "${work}/two.img"
+[ ! -e "${IDIOT_VM_DIR}/d" ] && ok "vm-second: a refused size leaves no VM" || fail "vm-second: ${IDIOT_VM_DIR}/d exists"
+
 [ "$(row a | awk '{ print $4 }')" != "$(row b | awk '{ print $4 }')" ] &&
 	ok "vm-second: the second VM has its own ssh port" ||
 	fail "vm-second: ssh ports: $(row a) / $(row b)"
