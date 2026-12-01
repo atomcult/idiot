@@ -104,6 +104,41 @@ o="$(idiot pkg upgrade 2>&1)"
 	ok "pkg: upgrade moves a noble prefix to resolute" || fail "pkg: series upgrade: ${o}"
 rm -f "${prefix}/state/series.saved"
 
+# a local .deb (a script depending on Ubuntu's figlet), and the user's own
+# directory
+debsrc="$(mktemp -d)"
+mkdir -p "${debsrc}/pkg/DEBIAN" "${debsrc}/pkg/usr/bin"
+printf '#!/bin/sh\necho hello from hello-tool\n' >"${debsrc}/pkg/usr/bin/hello-tool"
+chmod 755 "${debsrc}/pkg/usr/bin/hello-tool"
+printf 'Package: hello-tool\nVersion: 1.0\nArchitecture: all\nMaintainer: t <t@example.invalid>\nDepends: figlet\nDescription: a test tool\n' \
+	>"${debsrc}/pkg/DEBIAN/control"
+idiot run dpkg-deb -b --root-owner-group "${debsrc}/pkg" "${debsrc}/hello-tool_1.0_all.deb" >/dev/null 2>&1 ||
+	dpkg-deb -b --root-owner-group "${debsrc}/pkg" "${debsrc}/hello-tool_1.0_all.deb" >/dev/null 2>&1
+o="$(idiot pkg install "${debsrc}/hello-tool_1.0_all.deb" 2>&1)"
+printf '%s' "${o}" | grep -q 'installed unverified' &&
+	idiot pkg list | grep -q '^hello-tool	1.0	asked	local$' &&
+	idiot pkg list | grep -q '^figlet	.*	dependency	ubuntu$' &&
+	[ "$(idiot run hello-tool 2>/dev/null </dev/null)" = 'hello from hello-tool' ] &&
+	ok "pkg: a local .deb, its dependency from Ubuntu" || fail "pkg: local .deb: ${o}"
+idiot pkg upgrade >/dev/null 2>&1
+idiot pkg list | grep -q '^hello-tool	1.0	asked	local$' &&
+	ok "pkg: upgrade keeps the local package" || fail "pkg: local package after upgrade"
+idiot pkg remove hello-tool >/dev/null 2>&1 && ! idiot pkg list | grep -q 'hello-tool' &&
+	ok "pkg: remove a local package" || fail "pkg: remove hello-tool"
+printf 'not a package' >"${debsrc}/notes.deb"
+o="$(idiot pkg install "${debsrc}/notes.deb" 2>&1)" && fail "pkg: installed a non-package" ||
+	{ printf '%s' "${o}" | grep -q "isn't a .deb package" && ok "pkg: a non-package .deb refused" ||
+		fail "pkg: notes.deb: ${o}"; }
+rm -rf "${debsrc:?}"
+own="${HOME}/snap/idiot/common/bin"
+mkdir -p "${own}"
+printf '#!/bin/sh\necho mine\n' >"${own}/mytool"
+chmod 755 "${own}/mytool"
+[ "$(idiot run mytool 2>/dev/null </dev/null)" = mine ] &&
+	idiot run --which mytool 2>/dev/null | grep -q '	own$' &&
+	ok "pkg: the user's own directory, found as own" || fail "pkg: ~/snap/idiot/common/bin"
+rm -f "${own}/mytool"
+
 # which package has a command
 idiot pkg provides rg 2>/dev/null | grep -q '^ripgrep	installed$' &&
 	idiot pkg provides fdfind 2>/dev/null | grep -q '^fd-find	' &&

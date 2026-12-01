@@ -15,6 +15,6 @@
 
 ## 3. Docs and tests
 
-- [ ] 3.1 README (local .debs, the directory), the using-idiot skill
-- [ ] 3.2 `tests/bare-host.d/pkg`: build a tiny .deb with `dpkg-deb -b` (a script and a dependency on an Ubuntu package), install it, it's listed as `local`, upgrade keeps it, remove removes it; a non-package `.deb` refused; a static binary in `~/snap/idiot/common/bin` found by `idiot run`
-- [ ] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
+- [x] 3.1 README (local .debs, the directory), the using-idiot skill
+- [x] 3.2 `tests/bare-host.d/pkg`: build a tiny .deb with `dpkg-deb -b` (a script and a dependency on an Ubuntu package), install it, it's listed as `local`, upgrade keeps it, remove removes it; a non-package `.deb` refused; a static binary in `~/snap/idiot/common/bin` found by `idiot run` — the pkg check passed 41/41 locally against a core26 stand-in
+- [x] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
