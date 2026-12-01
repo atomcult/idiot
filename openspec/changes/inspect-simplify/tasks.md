@@ -7,8 +7,8 @@
 
 ## 2. inspect image: the seed side
 
-- [ ] 2.1 In `cmd/inspect/image`, drop `print_installed_snaps`, `print_connections` and `print_changes`. When `state.json` is readable, end with `snapd state: idiot inspect state <disk.img>`. Take `--extract-state` out of the help, and after saving say that `idiot inspect state -o <file> <disk.img>` is the way. Verify on a booted test image (bare-host's `mkbooted`, or a VM's disk) and a fresh one.
-- [ ] 2.2 Update the README (`inspect image` line and the `--extract-state` sentence), `skills/using-idiot/references/commands.md` and `SKILL.md`. Run `make check`, then commit `refactor(inspect): image shows the seed and points to inspect state`.
+- [x] 2.1 In `cmd/inspect/image`, drop `print_installed_snaps`, `print_connections` and `print_changes`. When `state.json` is readable, end with `snapd state: idiot inspect state <disk.img>`. Take `--extract-state` out of the help, and after saving say that `idiot inspect state -o <file> <disk.img>` is the way. Verify on a booted test image (bare-host's `mkbooted`, or a VM's disk) and a fresh one.
+- [x] 2.2 Update the README (`inspect image` line and the `--extract-state` sentence), `skills/using-idiot/references/commands.md` and `SKILL.md`. Run `make check`, then commit `refactor(inspect): image shows the seed and points to inspect state`.
 
 ## 3. bare-host
 

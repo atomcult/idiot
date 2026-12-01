@@ -340,12 +340,13 @@ VM; use `--in-place` if you need the image written.
 ## Inspecting images and assertions
 
 ```
-$ idiot inspect image core.img                 # model, first boot, seeded snaps, snapd state
+$ idiot inspect image core.img                 # model, first boot, seeded snaps
 $ idiot inspect diff old.img new.img           # only what differs (--tsv, --state)
 $ idiot assertion show pc.model                # headers, snaps, and is the signature good?
 $ snap known model | idiot assertion show -
 $ idiot inspect state core.img                 # explore snapd's state: snaps, connections, changes
 $ idiot inspect state --name a                 # an idiot vm VM's, running or stopped (--local: this machine's)
+$ idiot inspect state --local --view changes    # this machine's changes, their tasks and logs
 $ idiot inspect state --json st.json | jq .data.snaps
 ```
 
@@ -358,8 +359,8 @@ quits. It works at 80×24 over a serial console, follows `NO_COLOR`, and
 on a terminal smaller than 60×16 says to use `--json` instead. Secrets (macaroons,
 discharges, cookies, passwords, URL credentials, anything named like a
 key or token) are always redacted first, in every view and in `--json`
-and `-o` (mode 0600); `inspect image --extract-state` saves the same
-redacted state.
+and `-o` (mode 0600). `inspect image` shows what an image's seed says,
+and on a booted image names the `inspect state` command for the rest.
 | idiot assertion show -
 ```
 

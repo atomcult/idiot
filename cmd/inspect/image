@@ -51,25 +51,12 @@ print_seeded_snaps() {
 		done <"${work}/absent_optional"
 }
 
-# Prints installed snaps from state.json
-print_installed_snaps() {
-	say "${BOLD}Installed snaps:${RESET}"
-	CYAN="${CYAN}" DIM="${DIM}" RESET="${RESET}" \
-		"$(helper_path idiot-helper)" snapd-state --report snaps "${work}/state.json" >&2
-}
-
-# Prints interface connections from state.json
-print_connections() {
-	say "${BOLD}Connections:${RESET}"
-	CYAN="${CYAN}" DIM="${DIM}" RESET="${RESET}" \
-		"$(helper_path idiot-helper)" snapd-state --report connections "${work}/state.json" >&2
-}
-
-# Prints snap changes from state.json
-print_changes() {
-	say "${BOLD}Changes:${RESET}"
-	DIM="${DIM}" RESET="${RESET}" GREEN="${GREEN}" YELLOW="${YELLOW}" RED="${RED}" \
-		"$(helper_path idiot-helper)" snapd-state --report changes "${work}/state.json" >&2
+# $1 as the user would type it: quoted only when it needs to be
+_word() {
+	case "${1}" in
+	'' | *[!A-Za-z0-9._/+=:@,-]*) shell_quote "${1}" ;;
+	*) printf '%s' "${1}" ;;
+	esac
 }
 
 main() {
@@ -78,10 +65,12 @@ main() {
 	while [ $# -gt 0 ]; do
 		case "${1}" in
 		-h | --help | help)
-			help_heading "Usage:" "idiot inspect image [options] <disk.img>"
+			help_heading "Usage:" "idiot inspect image <disk.img>"
 			echo >&2
-			help_heading "Options:"
-			help_option "--extract-state [<file>]" "Save state.json, redacted (default: ./state.json)"
+			say "Prints what the image's seed says: the model, whether it is"
+			say "pre-seeded, its first boot and the seeded snaps. A booted image's"
+			say "snapd state (snaps, connections, changes) opens in the explorer:"
+			say "idiot inspect state <disk.img>."
 			exit 0
 			;;
 		--extract-state)
@@ -137,12 +126,9 @@ main() {
 	fi
 
 	echo >&2
-	print_installed_snaps
-	echo >&2
-	print_connections
-	echo >&2
-	print_changes
+	say "${BOLD}snapd state:${RESET} idiot inspect state $(_word "${image}")"
 
+	# --extract-state: the older way to save it (unlisted)
 	if [ -n "${extract_state}" ]; then
 		# redacted, as idiot inspect state shows it, and readable by the
 		# user only
@@ -151,6 +137,7 @@ main() {
 			die "can't save the state to ${extract_state}"
 		say ""
 		say "State saved to ${BOLD}${extract_state}${RESET} ${DIM}(${redacted#redacted } values redacted)${RESET}"
+		say "${CYAN}note:${RESET} the way to save it is now: idiot inspect state -o $(_word "${extract_state}") $(_word "${image}")"
 	fi
 }
 main "$@"
