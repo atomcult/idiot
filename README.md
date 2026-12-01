@@ -85,6 +85,7 @@ run host-side. There's no apt on Ubuntu Core, and this needs none:
 
 ```sh
 idiot pkg search ripgrep
+idiot pkg provides rg                    # which package has a command: ripgrep
 idiot pkg install ripgrep bat tmux vim   # lists what it fetches first
 idiot run rg TODO src/                   # or idiot run --shell
 idiot pkg upgrade                        # security fixes, any time
