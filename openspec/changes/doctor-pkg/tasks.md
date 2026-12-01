@@ -8,7 +8,7 @@
 
 ## 2. Docs and tests
 
-- [ ] 2.1 README's doctor example and the using-idiot skill (doctor reports pkg problems)
-- [ ] 2.2 `tests/bare-host.d/pkg`: after installing, doctor's packages section is `✓`; a deleted library makes its command `✗`; a backdated security `when` gives the stale `!`; a removed `state/series` gives the earlier-series `!`; `tests/bare-host.d/doctor`: no packages section without pkg, and the idiot-fetch line
-- [ ] 2.3 `make check`; commit `docs: doctor's package checks` and `test(bare-host): doctor's package checks`
+- [x] 2.1 README's doctor example and the using-idiot skill (doctor reports pkg problems)
+- [x] 2.2 `tests/bare-host.d/pkg`: after installing, doctor's packages section is `✓`; a deleted library makes its command `✗`; a backdated security `when` gives the stale `!`; a removed `state/series` gives the earlier-series `!`; `tests/bare-host.d/doctor`: no packages section without pkg, and the idiot-fetch line — the pkg check passed 33/33 locally against a core26 stand-in
+- [x] 2.3 `make check`; commit `docs: doctor's package checks` and `test(bare-host): doctor's package checks`
 - [ ] 2.4 `tests/bare-host` on `local:` after `snapcraft pack`

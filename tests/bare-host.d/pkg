@@ -146,6 +146,29 @@ idiot pkg remove "${py}" >/dev/null 2>&1 && idiot pkg source remove "${ppa}" >/d
 	[ -z "$(idiot pkg source list 2>/dev/null)" ] &&
 	ok "pkg: remove the package, then the source" || fail "pkg: removing the source"
 
+# doctor's Packages section: fine, then each problem it looks for
+o="$(idiot doctor 2>&1)"
+printf '%s\n' "${o}" | grep -q '✓ installed .* from ubuntu' &&
+	printf '%s\n' "${o}" | grep -q '✓ commands ' &&
+	printf '%s\n' "${o}" | grep -q '✓ security index ' &&
+	ok "pkg: doctor's Packages section is fine" ||
+	fail "pkg: doctor: $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
+tbin="$(readlink -f "${prefix}/root/usr/bin/tmux")"
+mv "${tbin}" "${tbin}.x"
+mv "${prefix}/state/series" "${prefix}/state/series.x"
+cp "${cache}/lists/resolute-security/when" "${cache}/when.x"
+echo 20200101T000000Z >"${cache}/lists/resolute-security/when"
+o="$(idiot doctor 2>&1)"
+rc=$?
+mv "${tbin}.x" "${tbin}"
+mv "${prefix}/state/series.x" "${prefix}/state/series"
+mv "${cache}/when.x" "${cache}/lists/resolute-security/when"
+[ "${rc}" -eq 1 ] && printf '%s\n' "${o}" | grep -q '✗ tmux: .* is gone' &&
+	printf '%s\n' "${o}" | grep -q '! installed for noble' &&
+	printf '%s\n' "${o}" | grep -q '! the security index was last fetched' &&
+	ok "pkg: doctor finds a missing command, an earlier series and a stale index" ||
+	fail "pkg: doctor problems: rc ${rc}, $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
+
 idiot clean pkg --yes >/dev/null 2>&1 && [ ! -e "${cache}" ] &&
 	idiot run rg --version >/dev/null 2>&1 </dev/null &&
 	ok "pkg: clean pkg drops the cache, rg still runs" || fail "pkg: clean pkg"

@@ -41,7 +41,9 @@ printf '%s\n' "${out}" | grep -q '✓ shell integration *bash, from the snap' &&
 	printf '%s\n' "${out}" | grep -q "✓ snap *idiot, revision ${rev}," &&
 	printf '%s\n' "${out}" | grep -q '✓ idiot-store helper *.*/libexec/idiot-store' &&
 	printf '%s\n' "${out}" | grep -q '✓ idiot-helper *.*/libexec/idiot-helper' &&
-	ok "doctor: integration, install and helpers ✓ (handed off)" ||
+	printf '%s\n' "${out}" | grep -q '✓ idiot-fetch *.*/libexec/idiot-fetch' &&
+	! printf '%s\n' "${out}" | grep -q '^Packages' &&
+	ok "doctor: integration, install and helpers ✓ (handed off), no Packages section without pkg" ||
 	fail "doctor: $(printf '%s\n' "${out}" | sed -n '1,8p' | tr '\n' '|')"
 if [ -e /dev/kvm ]; then
 	printf '%s\n' "${out}" | grep -q '! /dev/kvm is not accessible — .*usermod -aG kvm tester' &&
