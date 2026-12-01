@@ -76,7 +76,9 @@ out="$(idiot vm boot --detach --no-gfx --name b </dev/null 2>&1)" &&
 	ok "vm-second: a recorded forward that is taken moves up, and vm list shows it" ||
 	fail "vm-second: recorded forward: ${out} / $(row b)"
 # vm console: a detached VM's console is a socket; attach under script,
-# send a key and Ctrl-], the VM runs on; a second attachment is refused
+# send a key and Ctrl-], the VM runs on; a second attachment is refused.
+# script's shell has no idiot function: load the integration in it
+console="bash -c 'eval \"\$(idiot init bash)\" && idiot vm console a'"
 [ -S "${IDIOT_VM_DIR}/a/console.sock" ] && ok "vm-second: a detached VM has a console socket" ||
 	fail "vm-second: no console socket for a"
 before="$(wc -c <"${IDIOT_VM_DIR}/a/serial.log")"
@@ -85,7 +87,7 @@ before="$(wc -c <"${IDIOT_VM_DIR}/a/serial.log")"
 	printf 'x'
 	sleep 1
 	printf '\035'
-) | script -qfec "idiot vm console a" /dev/null >"${work}/con.out" 2>&1
+) | script -qfec "${console}" /dev/null >"${work}/con.out" 2>&1
 rc=$?
 [ "${rc}" -eq 0 ] && grep -aq 'Attached to a' "${work}/con.out" && grep -aq 'Detached from a' "${work}/con.out" &&
 	[ "$(row a | awk '{ print $3 }')" = running ] &&
@@ -94,9 +96,9 @@ rc=$?
 (
 	sleep 6
 	printf '\035'
-) | script -qfec "idiot vm console a" /dev/null >/dev/null 2>&1 &
+) | script -qfec "${console}" /dev/null >/dev/null 2>&1 &
 sleep 2
-script -qfec "idiot vm console a" /dev/null </dev/null 2>&1 | grep -aq 'already attached' &&
+script -qfec "${console}" /dev/null </dev/null 2>&1 | grep -aq 'already attached' &&
 	ok "vm-second: a second vm console is refused" || fail "vm-second: second attach not refused"
 wait
 [ "$(wc -c <"${IDIOT_VM_DIR}/a/serial.log")" -ge "${before}" ] &&

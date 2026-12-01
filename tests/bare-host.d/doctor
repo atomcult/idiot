@@ -31,6 +31,10 @@ before="$(cat "${count}" 2>/dev/null || echo 0)"
 out="$(idiot doctor 2>&1)"
 rc=$?
 after="$(cat "${count}" 2>/dev/null || echo 0)"
+# the pkg test (run first) may leave packages installed: then doctor has a
+# Packages section, skipped like the other host checks when confined
+pkg_used=0 skips=3
+[ -s "${HOME}/snap/idiot/common/pkg/state/installed" ] && pkg_used=1 skips=4
 bad="$(printf '%s\n' "${out}" | grep '✗')"
 [ "${rc}" -eq 0 ] && [ -z "${bad}" ] &&
 	ok "doctor: exit 0 and only warnings with every component" ||
@@ -42,7 +46,7 @@ printf '%s\n' "${out}" | grep -q '✓ shell integration *bash, from the snap' &&
 	printf '%s\n' "${out}" | grep -q '✓ idiot-store helper *.*/libexec/idiot-store' &&
 	printf '%s\n' "${out}" | grep -q '✓ idiot-helper *.*/libexec/idiot-helper' &&
 	printf '%s\n' "${out}" | grep -q '✓ idiot-fetch *.*/libexec/idiot-fetch' &&
-	! printf '%s\n' "${out}" | grep -q '^Packages' &&
+	{ [ "${pkg_used}" -eq 1 ] || ! printf '%s\n' "${out}" | grep -q '^Packages'; } &&
 	ok "doctor: integration, install and helpers ✓ (handed off), no Packages section without pkg" ||
 	fail "doctor: $(printf '%s\n' "${out}" | sed -n '1,8p' | tr '\n' '|')"
 if [ -e /dev/kvm ]; then
@@ -73,7 +77,7 @@ out="$(idiot doctor --quiet 2>&1)"
 out="$(/snap/bin/idiot doctor 2>&1)"
 rc=$?
 [ "${rc}" -eq 1 ] && printf '%s\n' "${out}" | grep -q '✗ shell integration (bash) is out of date' &&
-	[ "$(printf '%s\n' "${out}" | grep -c '! skipped — load the shell integration first')" -eq 3 ] &&
+	[ "$(printf '%s\n' "${out}" | grep -c '! skipped — load the shell integration first')" -eq "${skips}" ] &&
 	printf '%s\n' "${out}" | grep -q '^Credentials and stores' &&
 	ok "doctor: outdated integration: confined, host checks skipped, exit 1" ||
 	fail "doctor: outdated: rc=${rc} $(printf '%s' "${out}" | tr '\n' '|')"
