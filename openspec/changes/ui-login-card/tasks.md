@@ -8,8 +8,8 @@
 
 ## 2. The idiot-ui crate
 
-- [ ] 2.1 Create `tools/idiot-ui` with `theme`, `ansi`, `widgets` and the terminal layer (`Screen`, `Flow`, `Guard`, `usable`, `fits`, `run_screen`, `frame`, `dispatch`), and the TestBackend helpers behind a `test-util` feature. Switch idiot-helper's `state.rs` and `draft.rs` to `idiot_ui`. Verify that every idiot-helper test passes unchanged and that the explorer and the sheet look the same (`show_screens`, `show_sheet`).
-- [ ] 2.2 Add `run_card` (an inline viewport whose last frame stays in place, the cursor left below it, the same signal and panic handling) and `card_usable(height)` (tty, not dumb, width ≥ 60, height ≥ card + 4, the cursor position answered), with unit tests for the size rules. Run `make check`, then commit `refactor(ui): the terminal UI layer as the idiot-ui crate`.
+- [x] 2.1 Create `tools/idiot-ui` with `theme`, `ansi`, `widgets` and the terminal layer (`Screen`, `Flow`, `Guard`, `usable`, `fits`, `run_screen`, `frame`, `dispatch`), and the TestBackend helpers behind a `test-util` feature. Switch idiot-helper's `state.rs` and `draft.rs` to `idiot_ui`. Verify that every idiot-helper test passes unchanged and that the explorer and the sheet look the same (`show_screens`, `show_sheet`).
+- [x] 2.2 Add `run_card` (an inline viewport whose last frame stays in place, the cursor left below it, the same signal and panic handling) and `card_usable(height)` (tty, not dumb, width ≥ 60, height ≥ card + 4, the cursor position answered), with unit tests for the size rules. Run `make check`, then commit `refactor(ui): the terminal UI layer as the idiot-ui crate`.
 
 ## 3. The login card
 

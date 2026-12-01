@@ -2,8 +2,8 @@
 //! the bottom line (breadcrumb, keys), a filterable list that keeps its
 //! selection, the `?` overlay and the "terminal too small" line.
 
-use super::theme::Theme;
-use super::{MIN_H, MIN_W};
+use crate::theme::Theme;
+use crate::{MIN_H, MIN_W};
 use ratatui::layout::{Alignment, Constraint, Layout, Rect};
 use ratatui::text::{Line, Span};
 use ratatui::widgets::{Block, BorderType, Clear, List, ListItem, ListState, Padding, Paragraph};
