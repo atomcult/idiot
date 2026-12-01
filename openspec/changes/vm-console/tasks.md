@@ -2,8 +2,8 @@
 
 ## 1. idiot-helper
 
-- [ ] 1.1 `console <socket>`: connect, relay stdin→socket and socket→stdout on two threads, stop at `0x1d` from stdin or when the socket closes; exit 0 on detach, 1 when it can't connect; unit test the escape scan
-- [ ] 1.2 `make check`; commit `feat(helper): relay a terminal to a unix-socket console`
+- [x] 1.1 `console <socket>`: connect, relay stdin→socket and socket→stdout on two threads, stop at `0x1d` from stdin or when the socket closes; exit 0 on detach, 1 when it can't connect; unit test the escape scan
+- [x] 1.2 `make check`; commit `feat(helper): relay a terminal to a unix-socket console`
 
 ## 2. cmd/vm
 

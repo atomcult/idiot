@@ -12,6 +12,11 @@
 //! swtpm-shutdown <socket>
 //!   Send swtpm's control channel CMD_SHUTDOWN and wait for its answer.
 //!   Exit 0 when swtpm answered, 1 otherwise.
+//! console <socket>
+//!   Relay stdin to a VM's serial console socket and the socket to stdout
+//!   until Ctrl-] (0x1d) arrives on stdin (exit 0) or the socket closes
+//!   (exit 0: the VM went away). Exit 1 when it can't connect. The caller
+//!   puts the terminal in raw mode.
 
 use serde_json::{json, Value};
 use std::io::{BufRead, BufReader, Read, Write};
@@ -272,5 +277,135 @@ mod tests {
             dumps(&json!({"a": [1, "é\n"], "b": null})),
             "{\"a\": [1, \"\\u00e9\\n\"], \"b\": null}"
         );
+    }
+}
+
+/// Ctrl-], the byte that ends a console session.
+const DETACH: u8 = 0x1d;
+
+/// The bytes of `buf` before the detach key, and whether it was there.
+fn until_detach(buf: &[u8]) -> (&[u8], bool) {
+    match buf.iter().position(|&b| b == DETACH) {
+        Some(i) => (&buf[..i], true),
+        None => (buf, false),
+    }
+}
+
+pub fn console(args: &[String]) -> u8 {
+    let [path] = args else {
+        eprintln!("usage: idiot-helper console <socket>");
+        return 2;
+    };
+    relay(path, std::io::stdin(), std::io::stdout(), true)
+}
+
+/// Connect to `path`, copy what it sends to `output` (on a thread) and
+/// `input` to it until the detach key. With `exit_on_close`, the socket
+/// closing ends the process (the keyboard thread is blocked reading).
+fn relay(
+    path: &str,
+    mut input: impl Read,
+    mut output: impl Write + Send + 'static,
+    exit_on_close: bool,
+) -> u8 {
+    let sock = match UnixStream::connect(path) {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("{path}: {e}");
+            return 1;
+        }
+    };
+    let Ok(mut from_vm) = sock.try_clone() else {
+        eprintln!("{path}: can't use the socket");
+        return 1;
+    };
+    std::thread::spawn(move || {
+        let mut buf = [0u8; 4096];
+        loop {
+            match from_vm.read(&mut buf) {
+                Ok(0) | Err(_) => break,
+                Ok(n) => {
+                    if output
+                        .write_all(&buf[..n])
+                        .and_then(|()| output.flush())
+                        .is_err()
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+        if exit_on_close {
+            std::process::exit(0);
+        }
+    });
+    let mut to_vm = sock;
+    let mut buf = [0u8; 1024];
+    loop {
+        let n = match input.read(&mut buf) {
+            Ok(0) | Err(_) => return 0,
+            Ok(n) => n,
+        };
+        let (keys, detach) = until_detach(&buf[..n]);
+        if !keys.is_empty() && to_vm.write_all(keys).is_err() {
+            return 0;
+        }
+        if detach {
+            let _ = to_vm.shutdown(std::net::Shutdown::Write);
+            return 0;
+        }
+    }
+}
+
+#[cfg(test)]
+mod console_tests {
+    use super::*;
+
+    #[test]
+    fn detach_key() {
+        assert_eq!(until_detach(b"abc"), (&b"abc"[..], false));
+        assert_eq!(until_detach(b"ab\x1dcd"), (&b"ab"[..], true));
+        assert_eq!(until_detach(b"\x1d"), (&b""[..], true));
+    }
+
+    /// What the console thread writes, readable from the test.
+    #[derive(Clone)]
+    struct Shared(std::sync::Arc<std::sync::Mutex<Vec<u8>>>);
+    impl Write for Shared {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            self.0.lock().unwrap().extend_from_slice(b);
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn relays_until_detach() {
+        let dir = std::env::temp_dir().join(format!("idiot-console-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("c.sock");
+        let listener = std::os::unix::net::UnixListener::bind(&path).unwrap();
+        let server = std::thread::spawn(move || {
+            let (mut s, _) = listener.accept().unwrap();
+            s.write_all(b"login: ").unwrap();
+            let mut got = Vec::new();
+            s.read_to_end(&mut got).unwrap();
+            got
+        });
+        let seen = Shared(Default::default());
+        let rc = relay(
+            path.to_str().unwrap(),
+            &b"root\r\x1dignored"[..],
+            seen.clone(),
+            false,
+        );
+        assert_eq!(rc, 0);
+        assert_eq!(server.join().unwrap(), b"root\r");
+        std::thread::sleep(Duration::from_millis(100));
+        assert!(seen.0.lock().unwrap().starts_with(b"login:"));
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert_eq!(relay("/nonexistent/c.sock", &b""[..], seen, false), 1);
     }
 }

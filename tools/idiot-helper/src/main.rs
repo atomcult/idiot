@@ -29,6 +29,7 @@ commands:
   qmp             send one QMP command to a running qemu
   port-free       succeed if a TCP port can be bound
   swtpm-shutdown  ask swtpm to shut down over its control socket
+  console         relay the terminal to a VM's console socket (Ctrl-] ends)
   pkg-strip       strip archive Packages files into idiot's package index
   pkg-merge       merge the release index with verified update pockets
   pkg-resolve     resolve an install, upgrade or removal against a base
@@ -63,6 +64,7 @@ fn main() -> ExitCode {
         "qmp" => sockets::qmp(rest),
         "port-free" => sockets::port_free(rest),
         "swtpm-shutdown" => sockets::swtpm_shutdown(rest),
+        "console" => sockets::console(rest),
         "pkg-strip" => pkg::strip(rest),
         "pkg-merge" => pkg::merge(rest),
         "pkg-resolve" => pkg::resolve_cmd(rest),
