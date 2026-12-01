@@ -711,10 +711,13 @@ pub fn resolve(
             // a source that no longer has an installed package: keep it
             if let (Some(src), Some(i)) = (ctx.only.as_deref(), inst.get(r.name.as_str())) {
                 if !u.source_has(src, &r.name) && src_of(&i.pkg) == Some(src) {
-                    notes.push(format!(
-                        "{src} no longer has {}; keeping {} {}",
-                        r.name, r.name, i.pkg.version
-                    ));
+                    // a local .deb has nowhere newer to come from: no note
+                    if src != "local" {
+                        notes.push(format!(
+                            "{src} no longer has {}; keeping {} {}",
+                            r.name, r.name, i.pkg.version
+                        ));
+                    }
                     pick = Some((i.pkg.clone(), false));
                     break;
                 }
@@ -910,7 +913,7 @@ pub fn merge(args: &[String]) -> u8 {
 /// in the new set, then "drop\t<name>" per installed package that goes.
 pub fn resolve_cmd(args: &[String]) -> u8 {
     let u = "pkg-resolve --index <f> --base <dpkg.list|dpkg.yaml> [--base-name <name>] --installed <f> (--install <pkg>... [--from <source>=<pkg>]... | --upgrade | --remove <pkg>...)";
-    let (mut index, mut base, mut inst) = (None, None, None);
+    let (mut indexes, mut base, mut inst) = (Vec::new(), None, None);
     let mut base_name = "the base".to_string();
     let mut from: Vec<(String, String)> = Vec::new();
     let mut commands: Option<String> = None;
@@ -919,7 +922,11 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
-            "--index" => index = it.next(),
+            // more than once: their records together (a local .deb's line)
+            "--index" => match it.next() {
+                Some(i) => indexes.push(i.clone()),
+                None => return usage(u),
+            },
             "--base" => base = it.next(),
             "--installed" => inst = it.next(),
             "--base-name" => match it.next() {
@@ -945,13 +952,19 @@ pub fn resolve_cmd(args: &[String]) -> u8 {
             _ => return usage(u),
         }
     }
-    let (Some(index), Some(base), Some(inst), Some(mode)) = (index, base, inst, mode) else {
+    let (false, Some(base), Some(inst), Some(mode)) = (indexes.is_empty(), base, inst, mode) else {
         return usage(u);
     };
     if mode != Mode::Upgrade && names.is_empty() && from.is_empty() {
         return usage(u);
     }
-    let loaded = read_index(index).and_then(|p| Ok((p, read_base(base)?, read_installed(inst)?)));
+    let loaded = indexes
+        .iter()
+        .try_fold(Vec::new(), |mut all, i| {
+            all.extend(read_index(i)?);
+            Ok::<_, String>(all)
+        })
+        .and_then(|p| Ok((p, read_base(base)?, read_installed(inst)?)));
     let (pkgs, base, installed) = match loaded {
         Ok(x) => x,
         Err(e) => {
@@ -1829,6 +1842,27 @@ mod tests {
                 "tool\ty"
             ]
         );
+    }
+
+    #[test]
+    fn local_kept_quietly() {
+        let u = uni(vec![p("libx", "2", "")], &[]);
+        let inst = vec![
+            Installed {
+                pkg: sp("local", "tool", "1.0", "libx"),
+                asked: true,
+            },
+            Installed {
+                pkg: p("libx", "1", ""),
+                asked: false,
+            },
+        ];
+        let plan = resolve(&u, &inst, Mode::Upgrade, &[], &[]).unwrap();
+        assert!(plan.notes.is_empty());
+        let tool = plan.want.iter().find(|w| w.0.name == "tool").unwrap();
+        assert!(!tool.2);
+        let libx = plan.want.iter().find(|w| w.0.name == "libx").unwrap();
+        assert_eq!((libx.0.version.as_str(), libx.2), ("2", true));
     }
 
     #[test]

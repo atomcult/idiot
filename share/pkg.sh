@@ -70,12 +70,60 @@ pkg_src_exists() {
     [ -f "${IDIOT_PKG_DIR}/sources/$(pkg_src_id "${1}")/source" ]
 }
 
+# The dpkg-deb idiot pkg uses: the snap's (core26 has none), else the host's.
+pkg_dpkg_deb() {
+    _pdd="$(snap_root)/host/bin/dpkg-deb"
+    [ -x "${_pdd}" ] || _pdd="$(tool_path dpkg-deb)" || return 1
+    printf '%s' "${_pdd}"
+}
+
+# Where the index lines of the local .deb files a command was given go
+# (pkg_name_args writes them, pkg_resolve reads them).
+PKG_LOCAL_IDX="${IDIOT_PKG_CACHE}/local.idx"
+
+# The index line (with the pocket src:local) of local .deb file $1, or die
+# naming it when it isn't a binary package for this architecture.
+pkg_local_line() {
+    _pll_f="$(readlink -f "${1}")"
+    _pll_d="$(pkg_dpkg_deb)" || missing_tool dpkg-deb "install the dpkg package"
+    "${_pll_d}" -I "${_pll_f}" >/dev/null 2>&1 || die "${1} isn't a .deb package"
+    _pll_f1() { "${_pll_d}" -f "${_pll_f}" "${1}" 2>/dev/null | head -n 1 | tr '\t' ' '; }
+    _pll_name="$(_pll_f1 Package)"
+    _pll_arch="$(_pll_f1 Architecture)"
+    [ -n "${_pll_name}" ] && [ -n "$(_pll_f1 Version)" ] || die "${1} has no package name or version"
+    case "${_pll_arch}" in
+    all | "$(pkg_source arch)") ;;
+    *) die "${1} is for ${_pll_arch:-no architecture}, not $(pkg_source arch)" ;;
+    esac
+    printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\tlocal\t%s\tsrc:local\n' \
+        "${_pll_name}" "$(_pll_f1 Version)" "${_pll_arch}" \
+        "$("${_pll_d}" -f "${_pll_f}" Depends 2>/dev/null | tr '\n' ' ')" \
+        "$("${_pll_d}" -f "${_pll_f}" Pre-Depends 2>/dev/null | tr '\n' ' ')" \
+        "$("${_pll_d}" -f "${_pll_f}" Provides 2>/dev/null | tr '\n' ' ')" \
+        "${_pll_f}" "$(sha256sum "${_pll_f}" | cut -d' ' -f1)" "$(wc -c <"${_pll_f}" | tr -d ' ')" \
+        "$(_pll_f1 Description)"
+}
+
 # The resolver's arguments for the names a user gave install or show
-# (plain names, <source>/<name>, --from <source> <name>...), one word per
-# line; dies on an unknown source.
+# (plain names, <source>/<name>, --from <source> <name>..., a local .deb),
+# one word per line; dies on an unknown source or a bad .deb. A local .deb's
+# index line goes to PKG_LOCAL_IDX.
 pkg_name_args() {
     _pna_from=''
+    mkdir -p "${IDIOT_PKG_CACHE}"
+    : >"${PKG_LOCAL_IDX}"
     while [ $# -gt 0 ]; do
+        case "${1}" in
+        *.deb)
+            if [ -f "${1}" ]; then
+                _pna_line="$(pkg_local_line "${1}")" || exit 1
+                printf '%s\n' "${_pna_line}" >>"${PKG_LOCAL_IDX}"
+                printf -- '--from\nlocal=%s\n' "${_pna_line%%"$(printf '\t')"*}"
+                shift
+                continue
+            fi
+            ;;
+        esac
         case "${1}" in
         --from)
             [ $# -ge 2 ] || die "--from needs a source"
@@ -435,10 +483,12 @@ pkg_resolve() {
     : >>"${IDIOT_PKG_DIR}/state/installed"
     _prs_base="$(pkg_base_list)"
     [ ! -f "${PKG_SHARE}/commands.idx.xz" ] || set -- "$@" --commands "${PKG_SHARE}/commands.idx.xz"
+    [ ! -s "${PKG_LOCAL_IDX}" ] || set -- "$@" --index "${PKG_LOCAL_IDX}"
     if "${_prs_helper}" pkg-resolve --index "$(pkg_index)" \
         --base "${_prs_base}" --base-name "${IDIOT_BASE}" \
         --installed "${PKG_INSTALLED:-${IDIOT_PKG_DIR}/state/installed}" \
         "$@" 2>"${_prs_err}"; then
+        rm -f "${PKG_LOCAL_IDX}"
         # notes (a source no longer has an installed package)
         while IFS= read -r _prs_line; do
             say "${YELLOW}${_prs_line}${RESET}"
@@ -446,6 +496,7 @@ pkg_resolve() {
         rm -f "${_prs_err}"
         return 0
     fi
+    rm -f "${PKG_LOCAL_IDX}"
     while IFS= read -r _prs_line; do
         printf '%s\n' "${RED}idiot: error:${RESET} ${_prs_line}" >&2
     done <"${_prs_err}"
@@ -512,6 +563,15 @@ pkg_apply() {
             continue
         fi
         say "${DIM}Fetching ${_pg_file##*/} ($(pkg_size "${_pg_size}"))${RESET}"
+        # a local .deb is copied (then checked like any download)
+        if [ "${_pg_pocket}" = src:local ]; then
+            say "${YELLOW}${_pg_file##*/}: a local file, installed unverified${RESET}"
+            cp "${_pg_file}" "${_pg_deb}" ||
+                die "couldn't read ${_pg_file} — nothing was installed"
+            [ "$(sha256sum "${_pg_deb}" | cut -d' ' -f1)" = "${_pg_sha}" ] ||
+                die "${_pg_file} changed while installing — nothing was installed"
+            continue
+        fi
         # a source's package comes from that source, and only there
         case "${_pg_pocket}" in
         src:*) _pg_from="$(pkg_src_get "${_pg_pocket#src:}" url)" ;;

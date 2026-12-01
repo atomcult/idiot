@@ -102,7 +102,7 @@ main() {
 		shift 3
 		comps="$*"
 		case "${name}" in
-		ubuntu | ppa:*) die "a source can't be called ${name}" ;;
+		ubuntu | local | ppa:*) die "a source can't be called ${name}" ;;
 		*[!a-z0-9.+-]* | [!a-z0-9]*)
 			die "a source name is lowercase letters, digits, . + and -: ${name}"
 			;;
