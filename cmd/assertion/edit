@@ -142,9 +142,9 @@ main() {
 		as_arch="$(as_get architecture)"
 	fi
 	as_arch="${arch:-${as_arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}}"
-	[ "${as_tty}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
+	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 
-	as_mode=edit
+	as_mode=edit as_type="${type}"
 	case "${type}" in
 	model)
 		as_model_headers

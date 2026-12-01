@@ -2,8 +2,8 @@
 
 ## 1. Store fill-ins that report instead of dying
 
-- [ ] 1.1 Refactor `as_model_snap` and `as_vs_snap` in `share/assertion.sh` so that a store problem (a snap the store doesn't show, no revision in a channel) can be collected as a `level, at, message` line in `${work}/store.tsv` instead of dying. Plain mode keeps dying with today's messages. Verify that bare-host `assertion-writer` passes unchanged under `IDIOT_UI=plain`.
-- [ ] 1.2 In `tools/idiot-helper/src/draft.rs`, expose the checker as a function returning problems, which `check_cmd` and the sheet both call. Unit tests show `draft check` output is unchanged. Run `make check`, then commit `refactor(assertion): store problems as data, check as a function`.
+- [x] 1.1 Refactor `as_model_snap` and `as_vs_snap` in `share/assertion.sh` so that a store problem (a snap the store doesn't show, no revision in a channel) can be collected as a `level, at, message` line in `${work}/store.tsv` instead of dying. Plain mode keeps dying with today's messages. Verify that bare-host `assertion-writer` passes unchanged under `IDIOT_UI=plain`.
+- [x] 1.2 In `tools/idiot-helper/src/draft.rs`, expose the checker as a function returning problems, which `check_cmd` and the sheet both call. Unit tests show `draft check` output is unchanged. Run `make check`, then commit `refactor(assertion): store problems as data, check as a function`.
 
 ## 2. The draft sheet screen
 

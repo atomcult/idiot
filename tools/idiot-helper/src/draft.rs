@@ -81,7 +81,7 @@ pub fn run(args: &[String]) -> u8 {
     }
 }
 
-type Res<T> = Result<T, (u8, String)>;
+pub type Res<T> = Result<T, (u8, String)>;
 
 fn read_input(path: &str) -> Res<Vec<u8>> {
     if path == "-" {
@@ -479,7 +479,7 @@ pub fn read(bytes: &[u8]) -> Res<String> {
 
 // ---- check ---------------------------------------------------------------
 
-#[derive(Debug, PartialEq)]
+#[derive(Debug, PartialEq, Clone)]
 pub struct Problem {
     pub error: bool,
     pub at: String,
@@ -505,15 +505,21 @@ impl Report {
     }
 }
 
-fn check_cmd(bytes: &[u8]) -> u8 {
-    let problems = match parse_draft(bytes).and_then(|o| check(&o)) {
+/// Every problem `draft check` reports for a draft (or signed assertion):
+/// one at `-` when it can't be read as a draft at all.
+pub fn problems(bytes: &[u8]) -> Vec<Problem> {
+    match parse_draft(bytes).and_then(|o| check(&o)) {
         Ok(p) => p,
         Err((_, msg)) => vec![Problem {
             error: true,
             at: "-".into(),
             msg,
         }],
-    };
+    }
+}
+
+fn check_cmd(bytes: &[u8]) -> u8 {
+    let problems = problems(bytes);
     let mut out = String::new();
     for p in &problems {
         out += &format!(
@@ -1884,5 +1890,14 @@ mod tests {
         assert!(!valid_snap_name("a"));
         assert!(valid_username("dev.ops_1"));
         assert!(!valid_username("-dev"));
+    }
+
+    #[test]
+    fn problems_as_data() {
+        let p = problems(b"{ not json");
+        assert_eq!(p.len(), 1);
+        assert!(p[0].error && p[0].at == "-" && p[0].msg.starts_with("not a JSON draft"));
+        let p = problems(br#"{"type": "model", "series": "16"}"#);
+        assert!(p.iter().any(|p| p.error && p.at == "model"), "{p:?}");
     }
 }

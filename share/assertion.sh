@@ -8,7 +8,14 @@
 # tools/idiot-helper/src/draft.rs) and turned into JSON by `draft write`.
 # Values given with --set/--add/--snap are recorded first and never asked
 # again; on a terminal everything else is asked on /dev/tty with its
-# default in brackets.
+# default in brackets (plain mode), or the whole draft opens in the draft
+# sheet (as_ui=sheet: idiot-helper ui draft, see as_sheet).
+#
+# as_tty: stdin and stderr are a terminal. as_asking: prompts and pickers
+# run (a terminal, in plain mode). In sheet mode the header and snap
+# functions run as they would without a terminal, but nothing required is
+# refused (the sheet shows it), and a store problem is collected in
+# ${work}/store.tsv (as_fail) for the sheet instead of ending the command.
 
 # shellcheck disable=SC2154 # work, as_arch, cred, no_edit: set by the caller
 AS_TAB="$(printf '\t')"
@@ -22,6 +29,9 @@ as_init() {
     if [ -t 0 ] && [ -t 2 ] && { : </dev/tty; } 2>/dev/null; then
         as_tty=1
     fi
+    as_ui=plain
+    as_asking="${as_tty}"
+    : >"${work}/store.tsv"
     as_account_done=0
     as_account=''
 }
@@ -37,6 +47,31 @@ as_put() {
     else
         printf '%s\t%s\n' "${1}" "${2}" >>"${as_rec}"
     fi
+}
+
+# A problem the store (or a value) gives at $1 (a header or snaps[<name>]):
+# message $2. In sheet mode it is collected for the sheet and the call
+# fails; otherwise the command dies with it.
+as_fail() {
+    [ "${as_ui}" = sheet ] || die "${2}"
+    printf 'error\t%s\t%s\n' "${1}" "${2}" >>"${work}/store.tsv"
+    return 1
+}
+
+# A warning at $1: said on stderr, or in sheet mode collected (and said
+# when the sheet is done with: as_sheet_warnings).
+as_warn() {
+    if [ "${as_ui}" = sheet ]; then
+        printf 'warning\t%s\t%s\n' "${1}" "${2}" >>"${work}/store.tsv"
+    else
+        say "${YELLOW}!${RESET} ${2}"
+    fi
+}
+
+# Use the draft sheet: no prompts or pickers.
+as_use_sheet() {
+    as_ui=sheet
+    as_asking=0
 }
 
 # Print header $1's value; fails when it isn't set.
@@ -141,7 +176,7 @@ as_header() {
     fi
     # a value the records already hold (edit: from the file) is the default
     _ah_def="$(as_get "${1}" || printf '%s' "${3:-}")"
-    if [ "${as_tty}" -eq 1 ]; then
+    if [ "${as_asking}" -eq 1 ]; then
         while :; do
             as_ask "${2}" "${_ah_def}"
             [ -n "${answer}" ] || [ "${4:-0}" -eq 0 ] || {
@@ -211,13 +246,14 @@ as_track() {
 }
 
 # Look snap $1 up in the active store, as the credential sees it, into
-# ${work}/info.$1. Returns 0 found, 4 when the store doesn't show it;
-# dies on another error.
+# ${work}/info.$1. Returns 0 found, 4 when the store doesn't show it, 5
+# on another error (as_fail: in sheet mode, collected once).
 as_lookup() {
     _al_f="${work}/info.${1}"
     # looked up already: found, or the store doesn't show it
     [ ! -s "${_al_f}" ] || return 0
     [ ! -f "${_al_f}.none" ] || return 4
+    [ ! -f "${_al_f}.fail" ] || return 5
     _al_h="$(store_helper)" || exit 1
     query_cred "${cred:-}" || :
     _al_rc=0
@@ -231,7 +267,9 @@ as_lookup() {
         : >"${_al_f}.none"
         return 4
     fi
-    die "can't look ${1} up in the store: $(sed 's/^idiot-store: //' "${work}/info.err" | head -n 1)"
+    : >"${_al_f}.fail"
+    as_fail "snaps[${1}]" "can't look ${1} up in the store: $(sed 's/^idiot-store: //' "${work}/info.err" | head -n 1)"
+    return 5
 }
 
 # Print snap $1's channels with a revision for ${as_arch}, $2 first.
@@ -262,10 +300,10 @@ as_channel_field() {
         '$1 == "channel" && $2 == c && $3 == a { print $f; exit }' "${work}/info.${1}"
 }
 
-# Die saying snap $1 has no ${as_arch} revision in channel $2.
+# Fail (as_fail) saying snap $1 has no ${as_arch} revision in channel $2.
 as_not_released() {
     _anr="$(as_channels "${1}" | paste -sd ' ' - | sed 's/ /, /g')"
-    die "${1} has no ${as_arch} revision in ${2}${_anr:+ — it has one in: ${_anr}}"
+    as_fail "snaps[${1}]" "${1} has no ${as_arch} revision in ${2}${_anr:+ — it has one in: ${_anr}}"
 }
 
 # Ask for a snap name on the terminal, offering the snaps the credential
@@ -287,22 +325,27 @@ as_pick_snap() {
 # Add snap $1 to a model, in channel $2 (empty: pick on a terminal, else
 # latest/stable). Fills its id, type and default-channel from the store;
 # essential snaps get no presence, others presence required. $3 is the
-# type to give a snap the store doesn't show (an essential snap's role).
+# type to give a snap the store doesn't show. Fails (as_fail) on a store
+# problem, leaving the records as they were.
 as_model_snap() {
     _ams_grade="$(as_get grade || printf signed)"
     _ams_base="$(as_get base || :)"
     _ams_rc=0
     as_lookup "${1}" || _ams_rc=$?
-    as_drop_snap "${1}"
+    [ "${_ams_rc}" -ne 5 ] || return 1
     if [ "${_ams_rc}" -eq 4 ]; then
-        [ "${_ams_grade}" = dangerous ] ||
-            die "the store doesn't show ${1} — find out why: idiot store check ${1} (or use a dangerous model)"
-        say "${YELLOW}!${RESET} ${1}: no id — the store doesn't show this snap (allowed in a dangerous model)"
+        if [ "${_ams_grade}" != dangerous ]; then
+            as_fail "snaps[${1}]" "the store doesn't show ${1} — find out why: idiot store check ${1} (or use a dangerous model)"
+            return 1
+        fi
+        _ams_ch="$(as_track "${2:-latest/stable}")"
+        as_warn "snaps[${1}]" "${1}: no id — the store doesn't show this snap (allowed in a dangerous model)"
+        as_drop_snap "${1}"
         as_put s "${1}"
         _ams_type="${3:-}"
         [ "${1}" != "${_ams_base}" ] || _ams_type=base
         [ -z "${_ams_type}" ] || as_put f type "${_ams_type}"
-        as_put f default-channel "$(as_track "${2:-latest/stable}")"
+        as_put f default-channel "${_ams_ch}"
         case "${_ams_type}" in
         snapd | kernel | gadget | base) ;;
         *) as_put f presence required ;;
@@ -311,7 +354,7 @@ as_model_snap() {
     fi
     _ams_ch="${2:-}"
     if [ -z "${_ams_ch}" ]; then
-        if [ "${as_tty}" -eq 1 ]; then
+        if [ "${as_asking}" -eq 1 ]; then
             _ams_ch="$(as_pick_channel "${1}" latest/stable)" || as_cancel
         else
             _ams_ch=latest/stable
@@ -319,19 +362,23 @@ as_model_snap() {
     fi
     _ams_ch="$(as_track "${_ams_ch}")"
     _ams_rev="$(as_channel_field "${1}" "${_ams_ch}" 4)"
-    [ -n "${_ams_rev}" ] || as_not_released "${1}" "${_ams_ch}"
+    if [ -z "${_ams_rev}" ]; then
+        as_not_released "${1}" "${_ams_ch}"
+        return 1
+    fi
     _ams_type="$(as_channel_field "${1}" "${_ams_ch}" 7)"
     [ -n "${_ams_type}" ] || _ams_type=app
     # snapd's model calls a classic core "core"; the store says "os"
     [ "${_ams_type}" != os ] || _ams_type=core
     _ams_conf="$(as_channel_field "${1}" "${_ams_ch}" 8)"
+    as_drop_snap "${1}"
     as_put s "${1}"
     as_put f id "$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
     as_put f type "${_ams_type}"
     as_put f default-channel "${_ams_ch}"
     if [ "${_ams_conf}" = classic ]; then
         if [ "${as_classic:-0}" -eq 0 ]; then
-            say "${YELLOW}!${RESET} ${1} has classic confinement in ${_ams_ch}: an Ubuntu Core device can't install it"
+            as_warn "snaps[${1}]" "${1} has classic confinement in ${_ams_ch}: an Ubuntu Core device can't install it"
         elif [ "${_ams_type}" = app ]; then
             as_put f classic true
         fi
@@ -345,15 +392,19 @@ as_model_snap() {
 # Add snap $1 to a validation set, at the ${as_arch} revision in channel
 # $2 (empty: pick on a terminal, else latest/stable), or as invalid
 # ($2 = invalid). Warns when another architecture has another revision
-# there.
+# there. Fails (as_fail) on a store problem, leaving the records as they
+# were.
 as_vs_snap() {
     _avs_rc=0
     as_lookup "${1}" || _avs_rc=$?
-    [ "${_avs_rc}" -eq 0 ] ||
-        die "the store doesn't show ${1} — find out why: idiot store check ${1}"
-    as_drop_snap "${1}"
+    [ "${_avs_rc}" -ne 5 ] || return 1
+    if [ "${_avs_rc}" -ne 0 ]; then
+        as_fail "snaps[${1}]" "the store doesn't show ${1} — find out why: idiot store check ${1}"
+        return 1
+    fi
     _avs_id="$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
     if [ "${2:-}" = invalid ]; then
+        as_drop_snap "${1}"
         as_put s "${1}"
         as_put f id "${_avs_id}"
         as_put f presence invalid
@@ -361,7 +412,7 @@ as_vs_snap() {
     fi
     _avs_ch="${2:-}"
     if [ -z "${_avs_ch}" ]; then
-        if [ "${as_tty}" -eq 1 ]; then
+        if [ "${as_asking}" -eq 1 ]; then
             _avs_ch="$(as_pick_channel "${1}" latest/stable)" || as_cancel
         else
             _avs_ch=latest/stable
@@ -369,12 +420,16 @@ as_vs_snap() {
     fi
     _avs_ch="$(as_track "${_avs_ch}")"
     _avs_rev="$(as_channel_field "${1}" "${_avs_ch}" 4)"
-    [ -n "${_avs_rev}" ] || as_not_released "${1}" "${_avs_ch}"
+    if [ -z "${_avs_rev}" ]; then
+        as_not_released "${1}" "${_avs_ch}"
+        return 1
+    fi
     _avs_other="$(awk -F '\t' -v c="${_avs_ch}" -v a="${as_arch}" -v r="${_avs_rev}" \
         '$1 == "channel" && $2 == c && $3 != a && $4 != r { printf "%s%s %s", s, $3, $4; s = ", " }' \
         "${work}/info.${1}")"
     [ -z "${_avs_other}" ] ||
-        say "${YELLOW}!${RESET} ${1}: revision ${_avs_rev} is ${as_arch}'s in ${_avs_ch}; other architectures have ${_avs_other} — a validation set's revision holds for all of them"
+        as_warn "snaps[${1}]" "${1}: revision ${_avs_rev} is ${as_arch}'s in ${_avs_ch}; other architectures have ${_avs_other} — a validation set's revision holds for all of them"
+    as_drop_snap "${1}"
     as_put s "${1}"
     as_put f id "${_avs_id}"
     as_put f presence required
@@ -433,7 +488,21 @@ EOF
 # terminal more snaps until an empty answer.
 as_model_snaps() {
     as_given_snaps as_model_snap
-    _ams_base="$(as_get base)"
+    as_model_essentials
+    [ "${as_asking}" -eq 1 ] || return 0
+    while :; do
+        _amsn="$(as_pick_snap 'add a snap')"
+        [ -n "${_amsn}" ] || break
+        as_model_snap "${_amsn}" ''
+    done
+}
+
+# Each essential snap of the model's base not yet there: asked on a
+# terminal (plain mode), else its default; in sheet mode one without a
+# default is left to the sheet (the check asks for it).
+as_model_essentials() {
+    _ams_base="$(as_get base || :)"
+    [ -n "${_ams_base}" ] || return 0
     as_essentials "${_ams_base}" >"${work}/essentials"
     while read -r _role _name _chan; do
         # optional (a classic model's gadget and kernel): no default
@@ -461,8 +530,9 @@ as_model_snaps() {
             if [ -n "${_name}" ] && as_lookup "${_name}" &&
                 [ -z "$(as_channel_field "${_name}" "${_chan}" 2)" ]; then
                 [ "${as_tty}" -eq 1 ] || as_not_released "${_name}" "${_chan}"
-                say "${YELLOW}!${RESET} ${_name} has no ${as_arch} revision in ${_chan} —" \
-                    "give the ${_role}"
+                [ "${as_ui}" = sheet ] ||
+                    say "${YELLOW}!${RESET} ${_name} has no ${as_arch} revision in ${_chan} —" \
+                        "give the ${_role}"
                 _name=''
                 _chan=''
             fi
@@ -474,7 +544,7 @@ as_model_snaps() {
                 ! awk -F '\t' '$1 == "f" && $2 == "type" && $3 == "gadget" { f = 1 } END { exit !f }' "${as_rec}"; then
                 continue
             fi
-            [ "${as_tty}" -eq 1 ] || continue
+            [ "${as_asking}" -eq 1 ] || continue
             as_ask "${_role} snap (optional: name or name=channel; empty: none)" ''
             case "${answer}" in
             '') ;;
@@ -483,7 +553,7 @@ as_model_snaps() {
             esac
             continue
         fi
-        if [ "${as_tty}" -eq 1 ]; then
+        if [ "${as_asking}" -eq 1 ]; then
             while :; do
                 as_ask "${_role} snap (name or name=channel)" "${_name:+${_name}=${_chan}}"
                 [ -n "${answer}" ] && break
@@ -495,23 +565,17 @@ as_model_snaps() {
             esac
         elif [ -n "${_name}" ]; then
             as_model_snap "${_name}" "${_chan}" "${_role}"
-        else
+        elif [ "${as_ui}" != sheet ]; then
             die "no default ${_role} for ${as_arch} — pass --snap <${_role}>=<channel>"
         fi
     done <"${work}/essentials"
-    [ "${as_tty}" -eq 1 ] || return 0
-    while :; do
-        _amsn="$(as_pick_snap 'add a snap')"
-        [ -n "${_amsn}" ] || break
-        as_model_snap "${_amsn}" ''
-    done
 }
 
 # The validation set's snaps: the --snap ones, then on a terminal more
 # until an empty answer.
 as_vs_snaps() {
     as_given_snaps as_vs_snap
-    [ "${as_tty}" -eq 1 ] || return 0
+    [ "${as_asking}" -eq 1 ] || return 0
     while :; do
         _avsn="$(as_pick_snap 'add a snap')"
         [ -n "${_avsn}" ] || break
@@ -572,7 +636,7 @@ as_build() {
     _ab_h="$(helper idiot-helper)" || exit 1
     "${_ab_h}" draft write "${1}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
         die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
-    if [ "${no_edit:-0}" -eq 1 ] || [ "${as_tty}" -eq 0 ]; then
+    if [ "${no_edit:-0}" -eq 1 ] || [ "${as_asking}" -eq 0 ]; then
         as_check "${work}/draft.json" ||
             die "the draft has errors — nothing written"
         return 0
@@ -704,20 +768,25 @@ as_unset_snap_field() {
 as_refresh_snap() {
     _ars_rc=0
     as_lookup "${1}" || _ars_rc=$?
-    _ars_type="$(as_get type)"
+    [ "${_ars_rc}" -ne 5 ] || return 1
+    _ars_type="${as_type}"
     if [ "${_ars_rc}" -eq 4 ]; then
         if [ "${_ars_type}" = model ] && [ "$(as_get grade || :)" = dangerous ]; then
-            say "${YELLOW}!${RESET} ${1}: the store doesn't show this snap — kept as it is"
+            as_warn "snaps[${1}]" "${1}: the store doesn't show this snap — kept as it is"
             return 0
         fi
-        die "the store doesn't show ${1} — find out why: idiot store check ${1}"
+        as_fail "snaps[${1}]" "the store doesn't show ${1} — find out why: idiot store check ${1}"
+        return 1
     fi
     as_set_snap_field "${1}" id "$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
     if [ "${_ars_type}" = model ]; then
         _ars_ch="$(as_snap_field "${1}" default-channel)"
         if [ -n "${2:-}" ]; then
             _ars_ch="$(as_track "${2}")"
-            [ -n "$(as_channel_field "${1}" "${_ars_ch}" 4)" ] || as_not_released "${1}" "${_ars_ch}"
+            if [ -z "$(as_channel_field "${1}" "${_ars_ch}" 4)" ]; then
+                as_not_released "${1}" "${_ars_ch}"
+                return 1
+            fi
             as_set_snap_field "${1}" default-channel "${_ars_ch}"
         fi
         _ars_t="$(as_channel_field "${1}" "${_ars_ch:-latest/stable}" 7)"
@@ -725,7 +794,7 @@ as_refresh_snap() {
         if [ -n "${_ars_t}" ]; then
             as_set_snap_field "${1}" type "${_ars_t}"
         else
-            say "${YELLOW}!${RESET} ${1}: no ${as_arch} revision in ${_ars_ch:-latest/stable} — its type is kept"
+            as_warn "snaps[${1}]" "${1}: no ${as_arch} revision in ${_ars_ch:-latest/stable} — its type is kept"
         fi
         return 0
     fi
@@ -735,13 +804,16 @@ as_refresh_snap() {
         as_unset_snap_field "${1}" revision
         return 0
     fi
-    if [ -z "${_ars_ch}" ] && [ "${as_tty}" -eq 1 ]; then
+    if [ -z "${_ars_ch}" ] && [ "${as_asking}" -eq 1 ]; then
         _ars_ch="$(as_pick_channel "${1}" latest/stable)" || as_cancel
     fi
     [ -n "${_ars_ch}" ] || return 0
     _ars_ch="$(as_track "${_ars_ch}")"
     _ars_rev="$(as_channel_field "${1}" "${_ars_ch}" 4)"
-    [ -n "${_ars_rev}" ] || as_not_released "${1}" "${_ars_ch}"
+    if [ -z "${_ars_rev}" ]; then
+        as_not_released "${1}" "${_ars_ch}"
+        return 1
+    fi
     [ "$(as_snap_field "${1}" presence)" != invalid ] || as_set_snap_field "${1}" presence required
     as_set_snap_field "${1}" revision "${_ars_rev}"
 }
@@ -768,7 +840,7 @@ as_timestamp() {
 # distribution (an os-release ID).
 as_model_kind() {
     if [ "${as_mode}" = new ] && [ -z "${as_src_type:-}" ] && ! as_is_given classic &&
-        ! as_has classic && [ "${as_tty}" -eq 1 ]; then
+        ! as_has classic && [ "${as_asking}" -eq 1 ]; then
         while :; do
             as_ask "Ubuntu Core or classic model (core/classic)" core
             case "${answer}" in
@@ -788,7 +860,7 @@ as_model_kind() {
     _amk_d="$(as_get distribution)"
     case "${_amk_d}" in
     '' | *[!a-z0-9._-]*)
-        die "'${_amk_d}' isn't an os-release ID — lowercase letters, digits, '.', '_' and '-' (e.g. ubuntu)"
+        as_fail distribution "'${_amk_d}' isn't an os-release ID — lowercase letters, digits, '.', '_' and '-' (e.g. ubuntu)"
         ;;
     esac
 }
@@ -818,7 +890,7 @@ as_model_headers() {
         '' | *[!0-9]*) _amh_rev=0 ;;
         esac
         _amh_yes=y
-        if [ "${as_tty}" -eq 1 ]; then
+        if [ "${as_asking}" -eq 1 ]; then
             as_ask "Raise the model's revision to $((_amh_rev + 1))? [Y/n]" ''
             _amh_yes="${answer}"
         fi
@@ -839,14 +911,14 @@ as_system_user_headers() {
     as_header name "Name (optional)" ''
     as_account_headers brand-id "Brand (account ID)"
     as_is_given series || as_has series || as_add series 16
-    if ! as_is_given models && ! as_has models && [ "${as_tty}" -eq 1 ]; then
+    if ! as_is_given models && ! as_has models && [ "${as_asking}" -eq 1 ]; then
         _ash_saved="$(as_saved_models "$(as_get brand-id)" | paste -sd ' ' - | sed 's/ /, /g')"
         [ -z "${_ash_saved}" ] || say "${DIM}Saved models for $(as_get brand-id): ${_ash_saved}${RESET}"
         as_ask "Models it is for (comma-separated; empty: any of the brand's models, for at most a year)" ''
         printf '%s\n' "${answer}" | tr ',' '\n' | sed 's/^ *//; s/ *$//; /^$/d' >"${work}/models"
         while IFS= read -r _ash_m; do as_add models "${_ash_m}"; done <"${work}/models"
     fi
-    if ! as_is_given ssh-keys && ! as_has ssh-keys && [ "${as_tty}" -eq 1 ]; then
+    if ! as_is_given ssh-keys && ! as_has ssh-keys && [ "${as_asking}" -eq 1 ]; then
         for _ash_k in "${HOME}"/.ssh/*.pub; do
             [ -f "${_ash_k}" ] || continue
             as_ask "Include ${_ash_k##*/} ($(cut -d ' ' -f 3- "${_ash_k}"))? [Y/n]" ''
@@ -856,7 +928,7 @@ as_system_user_headers() {
             esac
         done
     fi
-    if ! as_is_given password && [ "${as_tty}" -eq 1 ]; then
+    if ! as_is_given password && [ "${as_asking}" -eq 1 ]; then
         if as_has password; then
             as_ask "Set a new password? [y/N]" ''
         else
@@ -870,16 +942,38 @@ as_system_user_headers() {
         esac
     fi
     as_header since "Valid from" "$(as_now)" 1
-    as_header until "Valid until" "$(as_year_later "$(as_get since)")" 1
-    if ! as_is_given format; then
-        _ash_f="$(as_get format || printf 0)"
-        if as_has user-presence && [ "${_ash_f}" -lt 2 ] 2>/dev/null; then
-            as_unset format
-            as_set format 2
-        elif as_has serials && [ "${_ash_f}" -lt 1 ] 2>/dev/null; then
-            as_unset format
-            as_set format 1
-        fi
+    as_header until "Valid until" "$(as_year_later "$(as_get since || as_now)")" 1
+    as_su_format
+}
+
+# A system-user's format: raised to what its headers need, unless given.
+as_su_format() {
+    as_is_given format && return 0
+    _ash_f="$(as_get format || printf 0)"
+    if as_has user-presence && [ "${_ash_f}" -lt 2 ] 2>/dev/null; then
+        as_unset format
+        as_set format 2
+    elif as_has serials && [ "${_ash_f}" -lt 1 ] 2>/dev/null; then
+        as_unset format
+        as_set format 1
+    fi
+}
+
+# The sequence after the store's latest of the draft's validation set
+# (1 when it has none, or can't be asked: said once).
+as_vs_next_sequence() {
+    _avn_acct="$(as_get account-id || :)"
+    _avn_name="$(as_get name || :)"
+    if [ -z "${_avn_acct}" ] || [ -z "${_avn_name}" ]; then
+        printf 1
+        return 0
+    fi
+    if _avn_latest="$(as_latest_sequence "${_avn_acct}" "${_avn_name}")" &&
+        [ -n "${_avn_latest}" ]; then
+        printf '%s' "$((_avn_latest + 1))"
+    else
+        as_warn sequence "couldn't ask the store for the latest sequence of ${_avn_acct}/${_avn_name} — defaulting to 1"
+        printf 1
     fi
 }
 
@@ -901,17 +995,10 @@ as_vs_headers() {
     as_is_given series || as_has series || as_set series 16
     as_account_headers account-id "Account ID"
     as_header name "Name" '' 1
-    _avh_acct="$(as_get account-id)"
-    _avh_name="$(as_get name)"
+    _avh_acct="$(as_get account-id || :)"
+    _avh_name="$(as_get name || :)"
     if [ "${as_mode}" = new ] && ! as_is_given sequence; then
-        if _avh_latest="$(as_latest_sequence "${_avh_acct}" "${_avh_name}")" &&
-            [ -n "${_avh_latest}" ]; then
-            _avh_seq=$((_avh_latest + 1))
-        else
-            say "${YELLOW}!${RESET} couldn't ask the store for the latest sequence of ${_avh_acct}/${_avh_name} — defaulting to 1"
-            _avh_seq=1
-        fi
-        as_header sequence "Sequence" "${_avh_seq}" 1
+        as_header sequence "Sequence" "$(as_vs_next_sequence)" 1
     elif [ "${as_mode}" = edit ] && ! as_is_given sequence && ! as_is_given revision; then
         _avh_seq="$(as_get sequence || printf 1)"
         _avh_rev="$(as_get revision || printf 0)"
@@ -919,8 +1006,12 @@ as_vs_headers() {
         [ "${_avh_store}" -le "${_avh_rev}" ] 2>/dev/null || _avh_rev="${_avh_store}"
         _avh_latest="$(as_latest_sequence "${_avh_acct}" "${_avh_name}")" || _avh_latest=0
         [ "${_avh_latest}" -ge "${_avh_seq}" ] 2>/dev/null || _avh_latest="${_avh_seq}"
+        # the sheet offers both (as_sheet_choices)
+        # shellcheck disable=SC2034 # read by as_sheet_choices
+        as_vs_next="r	${_avh_seq}	$((_avh_rev + 1))
+s	$((_avh_latest + 1))	"
         _avh_pick=r
-        if [ "${as_tty}" -eq 1 ]; then
+        if [ "${as_asking}" -eq 1 ]; then
             as_ask "New revision $((_avh_rev + 1)) of sequence ${_avh_seq} [r], or new sequence $((_avh_latest + 1)) [s]?" r
             _avh_pick="${answer}"
         fi

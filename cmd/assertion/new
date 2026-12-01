@@ -150,10 +150,10 @@ main() {
 		as_arch="${arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
 	fi
 	_require_offline
-	[ "${as_tty}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
+	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 	helper idiot-helper >/dev/null || exit 1
 
-	as_mode=new
+	as_mode=new as_type="${type}"
 	case "${type}" in
 	model)
 		as_model_headers
