@@ -90,7 +90,10 @@ Values the writer fills in from the store or derives (`id`, `type`,
 dim and SHALL NOT be editable in the sheet.
 
 `w` SHALL write the draft. While it has an error it SHALL refuse, saying
-how many errors remain. After `w` the writer SHALL look up what the store
+how many errors remain. An error that the writer's store lookups may
+settle (on a snap still to be looked up, or a model's list of snaps while
+one is) SHALL be marked … instead of ✗ and SHALL NOT keep `w` from
+writing; if it remains after the lookups, the sheet opens again with it. After `w` the writer SHALL look up what the store
 fills in. If the store reports a problem (a snap it doesn't show in a
 model that isn't dangerous, or no revision in a channel), the sheet SHALL
 open again with that problem marked on the snap, and nothing is written

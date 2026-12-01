@@ -51,9 +51,11 @@ guard, theme, list and chrome widgets, size checks).
  loop:
    idiot-helper ui draft draft.json --type T --arch A
         --choices <dir> --snaps-cmd ... --channels-cmd ...
-        [--problems store.tsv] [--given <headers>]
+        [--problems store.tsv] [--given <headers>] [--kept <headers>]
+        [--pending <file>] [--mode new|edit]
      -> exit 0: the edited draft on stdout, and a result file
-               (password=ask|keep)
+               (password=keep|ask|none, and a "snap <name> <channel>
+               <new|changed>" line for each snap to look up)
      -> exit 1: cancelled  => as_cancel (exit 0, nothing written)
    sh: read the draft back into records
    sh: derive (sequence for a new name, essentials for a changed base,
@@ -71,6 +73,21 @@ Alternative: the sheet calls back into sh for each change, to recompute
 defaults live. That would mean a protocol per edit and an sh process per
 keystroke. Defaults that depend on other answers are applied when
 writing, and the sheet shows them dim as "set when writing" until then.
+
+### What waits for the store
+A snap the sheet adds or moves to another channel has no `id` (or an
+old one) until the writer looks it up after `w`, so the check finds
+errors the lookup will settle: its `id` in a signed model, or a model
+without a gadget while the new snap's type is unknown. Those are marked
+… ("may be settled when writing") and don't block `w`. The store's own
+problems (`--problems`) always block, until their snap changes or goes.
+After the lookups the writer runs `draft check` itself, and opens the
+sheet again on any error, so nothing wrong is written. A snap the store
+couldn't fill in stays in the records as a row, so its problem has a
+place and `d` can remove it.
+
+In the sheet, Enter commits an edit in place and Tab commits and moves
+on; `d` also clears a header that isn't required.
 
 ### Choices are files, except the two store lists
 Before opening the sheet, sh writes the fixed choices to a directory:
