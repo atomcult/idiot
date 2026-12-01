@@ -64,7 +64,8 @@ the host's), as root with `idiot run --sudo <tool>` (plain `sudo` resets
 `PATH`, so it can't find one), or open a shell with every installed
 component's tools first on `PATH` with `idiot run --shell`.
 `idiot run --list` prints each component, whether it's installed, and its
-tools, tab-separated. A command that needs a tool you don't have says
+tools, tab-separated, and `idiot run --which <tool>` which copy idiot would
+run and where it's from (`--all`: every copy). A command that needs a tool you don't have says
 which component to install. Tools Ubuntu Core 26's base (core26) itself
 ships (ip, iptables, unsquashfs, cryptsetup, nc, openssl) are on `PATH`
 on Ubuntu Core and aren't repeated. `swtpm_setup` can't create EK or
