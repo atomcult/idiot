@@ -33,8 +33,8 @@
 
   Unit tests cover the spec's scenarios (kept revisions, failed change, tree at a snap, filtering the tree, `(none)`).
 - [x] 3.2 Add the back stack of (view, row, filter, tree path) and the filter that Escape clears first. A unit test covers "Back to where you were" with scripted keys.
-- [ ] 3.3 Replace `_view_once` and `_explore` in `cmd/inspect/state` with one `helper idiot-helper` call to `ui state`. Pass the source label and the redacted count, keep `--view`, and keep the no-terminal error and the `--json`/`-o` paths. Verify by running `idiot inspect state` on a saved state file at 120×40 and 80×24, and with `NO_COLOR=1`.
-- [ ] 3.4 Update the README, `idiot inspect state --help` and `skills/using-idiot` with the new keys (Tab/`1`–`4`, `/`, Backspace, `q`, `?`). Run `make check`, then commit `feat(inspect): the state explorer in idiot's terminal UI`.
+- [x] 3.3 Replace `_view_once` and `_explore` in `cmd/inspect/state` with one `helper idiot-helper` call to `ui state`. Pass the source label and the redacted count, keep `--view`, and keep the no-terminal error and the `--json`/`-o` paths. Verify by running `idiot inspect state` on a saved state file at 120×40 and 80×24, and with `NO_COLOR=1`.
+- [x] 3.4 Update the README, `idiot inspect state --help` and `skills/using-idiot` with the new keys (Tab/`1`–`4`, `/`, Backspace, `q`, `?`). Run `make check`, then commit `feat(inspect): the state explorer in idiot's terminal UI`.
 
 ## 4. bare-host
 

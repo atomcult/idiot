@@ -349,9 +349,13 @@ $ idiot inspect state --name a                 # an idiot vm VM's, running or st
 $ idiot inspect state --json st.json | jq .data.snaps
 ```
 
-`inspect state` opens an fzf explorer of snapd's `state.json`: each
-snap's kept revisions, how interfaces were connected, every change with
-its tasks and their logs, and the raw tree. Secrets (macaroons,
+`inspect state` opens a full-screen explorer of snapd's `state.json`:
+tabs for each snap's kept revisions, how interfaces were connected, every
+change with its tasks and their logs, and the raw tree, which folds.
+Enter opens a change's tasks or the tree at an item, Backspace goes back
+to the row you left, `/` filters as you type, `?` lists the keys and `q`
+quits. It works at 80×24 over a serial console, follows `NO_COLOR`, and
+on a terminal smaller than 60×16 says to use `--json` instead. Secrets (macaroons,
 discharges, cookies, passwords, URL credentials, anything named like a
 key or token) are always redacted first, in every view and in `--json`
 and `-o` (mode 0600); `inspect image --extract-state` saves the same

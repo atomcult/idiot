@@ -151,81 +151,23 @@ _read_source() {
 	say "${DIM}${redacted} values redacted${RESET}"
 }
 
-# Prints JSON Pointer token for member name $1.
-_token() {
-	printf '%s' "${1}" | sed 's/~/~0/g; s|/|~1|g'
-}
-
-# One fzf run of the explorer on view ${view}; sets key and pick.
-_view_once() {
-	case "${view}" in
-	snaps) set -- --list snaps && _show=snap ;;
-	connections) set -- --list connections && _show=connection ;;
-	changes) set -- --list changes && _show=change ;;
-	tasks) set -- --list tasks "${change}" && _show=task ;;
-	tree) set -- --list tree "${pointer}" && _show=path ;;
-	esac
-	_title="${view}"
-	[ "${view}" != tasks ] || _title="tasks of change ${change}"
-	[ "${view}" != tree ] || [ -z "${pointer}" ] || _title="tree at ${pointer}"
-	_back='esc exit'
-	case "${view}" in
-	tasks) _back='esc changes' ;;
-	tree) [ -z "${tree_from}" ] || _back="esc ${tree_from}" ;;
-	esac
-	_header="${_title} · ${source_label} · ${redacted} redacted
-alt-s snaps  alt-c connections  alt-h changes  alt-t tree  enter open  ${_back}"
-	_out="$("${helper}" snapd-state "$@" "${state}" |
-		SHELL=/bin/sh fzf --ansi --no-sort --layout=reverse \
-			--delimiter="$(printf '\t')" --with-nth=2.. \
-			--expect=alt-s,alt-c,alt-h,alt-t,enter \
-			--header="${_header}" --prompt="${view}> " \
-			--preview="[ -z {1} ] || \"\${IDIOT_STATE_HELPER}\" snapd-state --show ${_show} {1} \"\${IDIOT_STATE_FILE}\"" \
-			--preview-window='right:55%:wrap')" || _rc=$?
-	key="$(printf '%s\n' "${_out}" | sed -n 1p)"
-	pick="$(printf '%s\n' "${_out}" | sed -n 2p | cut -f 1)"
-}
-
-# The explorer: one fzf run per view until Escape on a top-level view.
+# The explorer, idiot-helper's terminal UI, on the redacted state ${state}.
+# A terminal it can't use (too small, TERM=dumb) fails saying why.
 _explore() {
-	require fzf "install fzf for interactive selection"
-	IDIOT_STATE_HELPER="${helper}" IDIOT_STATE_FILE="${state}"
-	export IDIOT_STATE_HELPER IDIOT_STATE_FILE BOLD CYAN DIM RESET GREEN YELLOW RED
-	view="${view:-snaps}"
-	change=''
-	pointer=''
-	tree_from=''
-	while :; do
-		_rc=0
-		_view_once
-		if [ "${_rc}" -eq 130 ] || { [ "${_rc}" -ne 0 ] && [ -z "${key}" ]; }; then
-			case "${view}" in
-			tasks) view=changes ;;
-			tree)
-				[ -n "${tree_from}" ] || return 0
-				view="${tree_from}"
-				tree_from=''
-				;;
-			*) return 0 ;;
-			esac
-			continue
-		fi
-		case "${key}" in
-		alt-s) view=snaps tree_from='' ;;
-		alt-c) view=connections tree_from='' ;;
-		alt-h) view=changes tree_from='' ;;
-		alt-t) view=tree pointer='' tree_from='' ;;
-		enter)
-			[ -n "${pick}" ] || continue
-			case "${view}" in
-			changes) view=tasks change="${pick}" ;;
-			snaps) tree_from=snaps pointer="/data/snaps/$(_token "${pick}")" view=tree ;;
-			connections) tree_from=connections pointer="/data/conns/$(_token "${pick}")" view=tree ;;
-			tasks) tree_from=tasks pointer="/tasks/$(_token "${pick}")" view=tree ;;
-			esac
-			;;
-		esac
-	done
+	_ex_rc=0
+	"${helper}" ui state "${state}" ${view:+--view "${view}"} \
+		--source "${source_label}" --redacted "${redacted}" 2>"${work}/ui.err" || _ex_rc=$?
+	case "${_ex_rc}" in
+	0) ;;
+	3)
+		_ex_why="$(sed -n 's/^idiot-helper ui: //p' "${work}/ui.err" | head -n 1)"
+		die "the explorer ${_ex_why:-needs a terminal it can use} — use --json or -o <file>"
+		;;
+	*)
+		cat "${work}/ui.err" >&2
+		exit "${_ex_rc}"
+		;;
+	esac
 }
 
 main() {
@@ -254,6 +196,12 @@ main() {
 			say "A file is a state.json or an Ubuntu Core disk image (raw or qcow2);"
 			say "- reads a state.json from stdin. Macaroons, cookies, passwords and"
 			say "other secrets are always redacted before anything is shown or saved."
+			echo >&2
+			help_heading "Explorer keys:"
+			help_option "1-4  Tab" "Snaps, Connections, Changes, Tree"
+			help_option "Enter  Backspace" "Open (tasks, the tree at an item), back"
+			help_option "/" "Filter as you type (Esc clears it)"
+			help_option "?  q" "All the keys, quit"
 			exit 0
 			;;
 		--name)
