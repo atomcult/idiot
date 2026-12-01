@@ -30,4 +30,4 @@
 - [x] 4.1 README (sources, the rule, restricted/multiverse), CLAUDE.md layout, the using-idiot skill (ask before adding a source: it trusts a new key)
 - [x] 4.2 `tests/bare-host.d/pkg`: add `ppa:deadsnakes/ppa --yes`, `source list`, install `ppa:deadsnakes/ppa/python3.13` (or whichever Python it publishes for resolute) and run it, a plain name from Ubuntu, remove refused while in use, remove the package then the source; a source whose recorded fingerprint is changed by hand is set aside on refresh; a multiverse install — passed 31/31 locally against a core26 stand-in snap
 - [x] 4.3 `make check`; commit `docs: idiot pkg sources` and `test(bare-host): idiot pkg sources`
-- [ ] 4.4 `snapcraft pack` and `tests/bare-host` on `local:`
+- [ ] 4.4 `snapcraft pack` and `tests/bare-host` on `local:` — archived with this open: the bare-host run was in progress (its pkg checks passed 31/31 against a local core26 stand-in)
