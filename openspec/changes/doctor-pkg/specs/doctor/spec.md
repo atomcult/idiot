@@ -1,0 +1,123 @@
+## MODIFIED Requirements
+
+### Requirement: Doctor report
+`idiot doctor` SHALL print a report on stderr, grouped into sections
+(shell integration, install, tools, VMs, credentials and stores, data
+directories, packages), with one line per check starting with `✓` (fine), `!`
+(degraded or optional: something some commands need is missing, or a
+setting is unusual) or `✗` (broken: something idiot needs is missing or
+misconfigured, or a credential is exposed). Every `!` and `✗` line SHALL
+say what to do about it. The report SHALL end with the number of problems
+(`✗`) and warnings (`!`), or say that nothing was found. The command SHALL
+exit 1 when any check is `✗` and 0 otherwise. It SHALL write nothing to
+stdout and SHALL NOT change any file, setting or environment variable
+other than the usage counter (and, with credential expiry, the
+once-a-day warning stamp) every counted command updates. It
+SHALL NOT contact the network, and SHALL NOT print any part of a
+credential.
+
+#### Scenario: Healthy setup
+- **WHEN** everything checks out and the user runs `idiot doctor`
+- **THEN** every line is `✓`, the report ends saying nothing was found, and the exit status is zero
+
+#### Scenario: Warnings only
+- **WHEN** the only findings are a missing optional component and no `/dev/kvm`
+- **THEN** those lines are `!` with a hint each, and the exit status is zero
+
+#### Scenario: Something broken
+- **WHEN** a saved credential file is readable by the group
+- **THEN** its line is `✗` with a hint to `chmod 600` it, and the exit status is 1
+
+#### Scenario: Nothing on stdout
+- **WHEN** the user runs `idiot doctor | wc -c`
+- **THEN** `wc` prints `0` and the report is on the terminal
+
+#### Scenario: Read-only and offline
+- **WHEN** the user runs `idiot doctor` with no network
+- **THEN** it completes, contacts nothing, and no file under idiot's data or cache directories changes apart from the usage counter
+
+### Requirement: Shell integration and install checks
+`idiot doctor` SHALL report:
+- `✗` when `IDIOT_SHELL` is unset (no integration) or `IDIOT_EVAL_FILE` is
+  not a writable file (outdated integration), with the command to load
+  it;
+- under the snap, `✗` when `IDIOT_SNAP` is unset or not an existing
+  directory, and `!` when `IDIOT_DATA_HOME` is not the snap's common
+  directory;
+- the kind of install (snap with its instance, revision and version, or
+  source with its location and version), and `!` when both a source
+  install and the snap are present, naming the one this shell uses;
+- `✗` when the `idiot-store` helper is missing or does not run (`auth add`
+  and `auth status` need it);
+- `✗` when the `idiot-helper` binary is missing or does not run (`inspect
+  image`, `inspect diff`, `assertion show`, `vm vars` and `vm` need
+  it);
+- `✗` when the `idiot-fetch` binary is missing or does not run (`pkg
+  install`, `pkg upgrade`, `pkg refresh` and `pkg source add` need it).
+When the integration is missing or outdated the command SHALL still run,
+directly (confined under the snap), report those checks, and mark the
+checks that need the host as skipped with `!`.
+
+#### Scenario: No integration
+- **WHEN** `IDIOT_SHELL` is unset and the user runs `idiot doctor`
+- **THEN** the integration line is `✗` suggesting `eval "$(idiot init bash)"` or `idiot init fish | source`, and the exit status is 1
+
+#### Scenario: Outdated integration under the snap
+- **WHEN** a shell loaded an integration without `IDIOT_EVAL_FILE` and the user runs `idiot doctor` from the snap
+- **THEN** the integration line is `✗`, the host checks are reported as skipped, and the exit status is 1
+
+#### Scenario: Two installs
+- **WHEN** both `~/.local/bin/idiot` and the snap are installed and the shell loaded the snap's integration
+- **THEN** a `!` line says both are installed and that this shell uses the snap
+
+#### Scenario: idiot-helper missing
+- **WHEN** a source install's `lib/idiot/libexec/idiot-helper` was removed and the user runs `idiot doctor`
+- **THEN** an install line is `✗` naming `idiot-helper` and the commands that need it, with `make install` to rebuild it, and the exit status is 1
+
+#### Scenario: idiot-fetch missing
+- **WHEN** a source install's `lib/idiot/libexec/idiot-fetch` was removed and the user runs `idiot doctor`
+- **THEN** an install line is `✗` naming `idiot-fetch` and the pkg commands that need it, with `make install` to rebuild it, and the exit status is 1
+
+## ADDED Requirements
+
+### Requirement: Package checks
+Under the snap, when idiot pkg has installed packages or has a source,
+`idiot doctor` SHALL report a packages section:
+- `✓` with the number of installed packages, from Ubuntu and from each
+  source;
+- `!` when they were installed for an earlier series than the snap's
+  (for example noble under the core26 build), and `!` when the base's
+  revision differs from the one they were resolved against, each with
+  `idiot pkg upgrade`;
+- `✗` for each command whose launcher points at a missing file or one of
+  whose libraries isn't found, naming the command and suggesting
+  `idiot pkg upgrade` or reinstalling its package;
+- `!` for each command with a library found outside the package prefix
+  and the base, naming the command and the library;
+- `!` for each source with no verified index, with `idiot pkg refresh`;
+- `!` when the last verified `-security` index is more than 7 days old,
+  with `idiot pkg upgrade`.
+With nothing installed and no source, the section SHALL be left out. It
+SHALL be skipped, like the other host-side sections, when doctor runs
+confined. These checks SHALL be as read-only and offline as the rest of
+the report.
+
+#### Scenario: Healthy packages
+- **WHEN** ripgrep and tmux are installed, the indexes were refreshed today, and the user runs `idiot doctor`
+- **THEN** the packages section has a `✓` line counting them, and nothing else
+
+#### Scenario: Earlier series
+- **WHEN** packages installed by the core24 build are still there under the core26 build
+- **THEN** a `!` line says they were installed for noble and suggests `idiot pkg upgrade`
+
+#### Scenario: Broken command
+- **WHEN** a library file in the package prefix was deleted by hand
+- **THEN** the command that needs it is reported `✗`, naming it, and the exit status is 1
+
+#### Scenario: Stale security index
+- **WHEN** the last verified `resolute-security` index is ten days old
+- **THEN** a `!` line says so and suggests `idiot pkg upgrade`
+
+#### Scenario: No packages
+- **WHEN** idiot pkg was never used
+- **THEN** the report has no packages section
