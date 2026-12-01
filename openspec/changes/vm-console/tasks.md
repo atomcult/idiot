@@ -13,6 +13,6 @@
 
 ## 3. Docs and tests
 
-- [ ] 3.1 README, the using-idiot skill (attach, Ctrl-] to leave)
-- [ ] 3.2 `tests/bare-host.d/vm-second`: a detached blank-image VM has `console.sock`; a scripted console session (under `script`, sending keys then `Ctrl-]`) returns 0 with the VM still running; a second attach while one is held is refused; a foreground VM is refused; the log grows meanwhile
-- [ ] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
+- [x] 3.1 README, the using-idiot skill (attach, Ctrl-] to leave)
+- [x] 3.2 `tests/bare-host.d/vm-second`: a detached blank-image VM has `console.sock`; a scripted console session (under `script`, sending keys then `Ctrl-]`) returns 0 with the VM still running; a second attach while one is held is refused; a foreground VM is refused; the log grows meanwhile — not run here (needs the snap's vm and tpm components); the same steps were run by hand against the host qemu
+- [x] 3.3 `make check`; commits `docs: …`, `test(bare-host): …`
