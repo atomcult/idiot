@@ -24,8 +24,9 @@
 _cp_help() {
     _cph_f="${1}"
     shift
+    # a time limit when timeout can run here (confined, it can't)
     _cph_t=''
-    command -v timeout >/dev/null 2>&1 && _cph_t='timeout 2'
+    timeout 2 true 2>/dev/null && _cph_t='timeout 2'
     # shellcheck disable=SC2086 # _cph_t is empty or two words
     NO_COLOR=1 IDIOT_ROOT="${IDIOT_ROOT}" ${_cph_t} "${_cph_f}" "$@" --help 2>&1 >/dev/null </dev/null |
         awk '
@@ -49,14 +50,14 @@ _cp_help() {
                 }
                 for (j = 1; j <= k; j++) {
                     print "o\t" f[j] "\t" (takes ? "v" : "-")
-                    for (w in lit) print "l\t" f[j] "\t" w
+                    for (lv in lit) print "l\t" f[j] "\t" lv
                 }
                 delete lit
             } else if (col <= 18) {
-                split(name, w, " ")
-                if (w[1] !~ /^[a-z][a-z0-9-]*$/) next
-                if (h ~ /[Ss]ubcommands/) print "s\t" w[1]
-                else print "p\t" w[1]
+                split(name, nm, " ")
+                if (nm[1] !~ /^[a-z][a-z0-9-]*$/) next
+                if (h ~ /[Ss]ubcommands/) print "s\t" nm[1]
+                else print "p\t" nm[1]
             }
         }'
 }
@@ -138,7 +139,7 @@ complete_values() {
 
 # Keep the lines on stdin that start with $1, sorted, unique.
 _cp_filter() {
-    awk -v p="${1}" 'index($0, p) == 1' | sort -u
+    awk -v p="${1}" 'p == "" || index($0, p) == 1' | sort -u
 }
 
 # shellcheck disable=SC2154 # _cw_cur, _cw_w and _cw_prev are set by eval
