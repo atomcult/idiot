@@ -26,6 +26,6 @@
 
 ## 4. CI (optional: drop this group if CI isn't wanted)
 
-- [ ] 4.1 Add `.github/workflows/check.yml`: on push and pull_request to `main`, on `ubuntu-latest`, install shellcheck, shfmt, zsh and fish, Rust 1.91.1 with rustfmt and clippy, and openspec (npm), then run `make check test`. Verify: `actionlint` if available, and a push to a branch shows the workflow passing (ask the user to push).
-- [ ] 4.2 Mention the workflow in the README's Development section. Verify: grep.
-- [ ] 4.3 Run `make check` until it passes, then commit: `ci: run make check and make test on GitHub Actions`.
+- [x] 4.1 Add `.github/workflows/check.yml`: on push and pull_request to `main`, on `ubuntu-latest`, install shellcheck, shfmt, zsh and fish, Rust 1.91.1 with rustfmt and clippy, and openspec (npm), then run `make check test`. Verify: `actionlint` if available, and a push to a branch shows the workflow passing (ask the user to push).
+- [x] 4.2 Mention the workflow in the README's Development section. Verify: grep.
+- [x] 4.3 Run `make check` until it passes, then commit: `ci: run make check and make test on GitHub Actions`.

@@ -792,6 +792,11 @@ make test-sh  # tests/unit/ alone (seconds; the pre-commit hook runs it)
 make purge    # uninstall + delete all user data
 ```
 
+GitHub Actions runs `make check` and `make test` on every push and pull
+request to `main` (`.github/workflows/check.yml`), with the snap's Rust
+channel and the same shellcheck. bare-host needs LXD and a built snap, so
+it stays a local check.
+
 After `snapcraft pack`, test the snap and its components on a bare host
 (a throwaway LXD container with none of their packages):
 
