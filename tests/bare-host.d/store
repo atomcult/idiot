@@ -137,6 +137,20 @@ out="$(idiot store channels 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'usage: idiot store channels <snap>' &&
 	ok "store channels: usage without a snap" || fail "store channels usage: ${out}"
+# store metrics: help through the handoff, refusals before contacting the store
+out="$(idiot store metrics --help 2>&1)"
+rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${out}" | grep -q 'package_metrics' &&
+	ok "store metrics --help" || fail "store metrics --help: rc=${rc} ${out}"
+for args in "ce-dummy|metrics need a credential with package_metrics" \
+	"ce-dummy --metric downloads|one of: channel, version, os, country, arch, device-change" \
+	"ce-dummy --from 2026-13-01|no such day"; do
+	# shellcheck disable=SC2086 # the arguments are split on purpose
+	out="$(idiot store metrics ${args%%|*} 2>&1)"
+	rc=$?
+	[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -qF -- "${args#*|}" &&
+		ok "store metrics ${args%%|*}: refused" || fail "store metrics ${args%%|*}: rc=${rc} ${out}"
+done
 out="$(idiot store import </dev/null 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'picking stores needs a terminal — save them all with: idiot store import --all' &&
