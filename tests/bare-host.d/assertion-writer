@@ -394,6 +394,35 @@ out="$(UBUNTU_STORE_AUTH=not-a-credential idiot assertion push push-set.assert 2
 [ "${_rc}" -ne 0 ] && [ -z "${out}" ] && grep -q 're-run with --yes' "${work}/err" &&
 	ok "assertion push: no terminal and no --yes publishes nothing" ||
 	fail "assertion push (no tty): rc ${_rc}, $(tail -n 3 "${work}/err" | tr '\n' ' ')"
+# a confdb schema: a draft from files, the check's refusals, signed with
+# its storage as the body, push's checks before it would publish
+printf '{"wifi-setup": {"rules": [{"request": "ssid", "storage": "wifi.ssid", "access": "read-write"}]}}\n' >views.json
+printf '{"schema": {"wifi": {"schema": {"ssid": "string"}}}, "aliases": {"n": {"type": "int", "min": 1}}}\n' >storage.json
+out="$(idiot assertion new confdb-schema --set account-id=abcDEF123 --set name=network \
+	--views views.json --storage storage.json --no-edit -o - 2>"${work}/err" </dev/null)"
+printf '%s' "${out}" | grep -q '"type": "confdb-schema"' && printf '%s' "${out}" | grep -q '"authority-id": "abcDEF123"' &&
+	printf '%s' "${out}" | grep -q '"min": 1' && printf '%s' "${out}" | grep -q '"wifi-setup"' &&
+	ok "assertion new confdb-schema: a draft from --views and --storage, numbers kept" ||
+	fail "assertion new confdb-schema: $(printf '%s' "${out}" | head -n 3 | tr '\n' ' ') $(cat "${work}/err")"
+fails "new confdb-schema: no views" 'pass --views <file>' new confdb-schema --set account-id=abcDEF123 --set name=network --no-edit
+printf '%s\n' "${out}" >network.json
+sed 's/"read-write"/"readwrite"/' network.json >bad-access.json
+fails "check: a confdb rule's access" 'access must be read, write or read-write' check bad-access.json
+sed 's/"storage": "wifi.ssid"/"request": "x"/' network.json >no-storage.json
+fails "check: a confdb rule without storage" 'storage is required' check no-storage.json
+idiot assertion sign network.json -k bare-host 2>"${work}/err" </dev/null
+awk '/^body-length:/ { b = 1 } b' network.assert 2>/dev/null | grep -q '"storage"' &&
+	grep -q 'Publish it with: idiot assertion push network.assert' "${work}/err" &&
+	ok "assertion sign: a confdb schema, its storage the body" || fail "assertion sign confdb-schema: $(tail -n 3 "${work}/err" | tr '\n' ' ')"
+sed 's/"wifi.ssid"/"nowhere.ssid"/; s/"network"/"network2"/' network.json >network2.json
+fails "sign: a confdb schema snapd refuses" 'nowhere' sign network2.json -k bare-host
+[ ! -e network2.assert ] && ok "assertion sign: nothing written when snapd refuses a confdb schema" ||
+	fail "assertion sign: network2.assert written"
+out="$(UBUNTU_STORE_AUTH=not-a-credential idiot assertion push network.assert 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -ne 0 ] && grep -q 'Publishing the confdb-schema abcDEF123/network' "${work}/err" && grep -q 're-run with --yes' "${work}/err" &&
+	ok "assertion push: a signed confdb schema passes the checks, nothing published without --yes" ||
+	fail "assertion push confdb-schema: rc ${_rc}, $(tail -n 3 "${work}/err" | tr '\n' ' ')"
+
 # auth keys: the local keys without a credential, and register's refusals
 idiot auth keys --help 2>&1 | grep -q 'modify_account_key' &&
 	ok "auth keys --help" || fail "auth keys --help: $(idiot auth keys --help 2>&1 | head -n 2 | tr '\n' ' ')"

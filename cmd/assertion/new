@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# cmd/assertion/new - write an unsigned model, system-user or validation-set
+# cmd/assertion/new - write an unsigned model, system-user, validation-set or confdb-schema
 # idiot: host
 # shellcheck disable=SC2034,SC2154 # as_* and no_edit are shared with share/assertion.sh
 
@@ -10,10 +10,10 @@ include models.sh
 include assertion.sh
 include fzf.sh
 
-USAGE="usage: idiot assertion new <model|system-user|validation-set> [options]"
+USAGE="usage: idiot assertion new <model|system-user|validation-set|confdb-schema> [options]"
 
 usage() {
-	help_heading "Usage:" "idiot assertion new <model|system-user|validation-set> [options]"
+	help_heading "Usage:" "idiot assertion new <model|system-user|validation-set|confdb-schema> [options]"
 	echo >&2
 	help_heading "Options:"
 	help_option "--set <header>=<value>" "Give a header (never asked)"
@@ -25,6 +25,8 @@ usage() {
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 	help_option "--from <file|->" "Start from another assertion of this type (draft or signed)"
 	help_option "--from-store <key>" "...fetched from the store: <brand>/<model>, <account>/<name>[=<seq>]"
+	help_option "--views <file>" "Confdb schema: its views, a JSON object"
+	help_option "--storage <file>" "Confdb schema: its storage schema, a JSON object with \"schema\""
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
 	echo >&2
@@ -47,6 +49,11 @@ usage() {
 	say "With --from or --from-store, another assertion's snaps and headers are"
 	say "the defaults; its identity (authority, brand or account, name, revision,"
 	say "times; a system-user's username, email and password) is not."
+	echo >&2
+	say "A confdb schema's views and storage are JSON: from --views and --storage,"
+	say "else edited in \$EDITOR (from an example view) or in the sheet with e."
+	say "idiot checks their structure; snap sign checks the rest. Devices need"
+	say "${BOLD}snap set system experimental.confdb=true${RESET} to use them."
 }
 
 _cleanup() {
@@ -64,10 +71,10 @@ _require_offline() {
 		as_require email
 		as_require username
 		;;
-	validation-set) as_require name ;;
+	validation-set | confdb-schema) as_require name ;;
 	esac
 	case "${type}" in
-	validation-set) _acct=account-id ;;
+	validation-set | confdb-schema) _acct=account-id ;;
 	*) _acct=brand-id ;;
 	esac
 	as_have_cred || as_require "${_acct}" "no credential to take it from"
@@ -82,7 +89,7 @@ main() {
 		[ -n "${1:-}" ] || exit 2
 		exit 0
 		;;
-	model | system-user | validation-set) type="${1}" ;;
+	model | system-user | validation-set | confdb-schema) type="${1}" ;;
 	*) die "${USAGE}" ;;
 	esac
 	shift
@@ -93,7 +100,7 @@ main() {
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
 	as_init
-	arch='' cred='' no_edit=0 out='' from='' from_store=''
+	arch='' cred='' no_edit=0 out='' from='' from_store='' views='' storage=''
 	as_snaps_given=''
 	as_no_snaps=''
 	# --set/--add are applied after a template, so they win
@@ -109,8 +116,19 @@ main() {
 			printf '%s\t%s\n' "${1}" "${2}" >>"${work}/opts"
 			shift
 			;;
+		--views | --storage)
+			[ -n "${2:-}" ] || die "${1} needs a JSON file"
+			[ "${type}" = confdb-schema ] || die "${1} is for a confdb schema"
+			[ -f "${2}" ] || die "${1}: file not found: ${2}"
+			case "${1}" in
+			--views) views="${2}" ;;
+			--storage) storage="${2}" ;;
+			esac
+			shift
+			;;
 		--snap)
 			[ -n "${2:-}" ] || die "--snap needs <name>[=<channel>]"
+			[ "${type}" != confdb-schema ] || die "a confdb schema has no snaps"
 			as_snaps_given="${as_snaps_given}${2}
 "
 			shift
@@ -191,6 +209,10 @@ main() {
 		as_vs_snaps
 		[ "${as_ui}" = sheet ] || [ -n "$(as_snap_names)" ] ||
 			die "a validation set needs at least one snap — pass --snap <name>[=<channel>]"
+		;;
+	confdb-schema)
+		as_confdb_headers
+		as_confdb_parts "${views}" "${storage}"
 		;;
 	esac
 

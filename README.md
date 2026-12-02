@@ -622,6 +622,23 @@ name now; it publishes only on a `y` at the terminal, or with `--yes`.
 Devices that track a validation set see what you publish, and a sequence
 can only be superseded by a newer one.
 
+A confdb schema is written the same way, its views and storage schema as
+JSON:
+
+```
+$ idiot assertion new confdb-schema --set name=network --views views.json --storage storage.json
+$ idiot assertion sign network.json            # the storage becomes the body {"storage": …}
+$ idiot assertion push network.assert
+$ idiot assertion edit confdb-schema my-brand/network   # the next revision of the published one
+```
+
+Without `--views` and `--storage` they open in your editor (or in the
+sheet, with `e`), starting from an example view. `check` checks their
+structure (names, each view's rules, `storage`, `request` and `access`,
+a `schema` in the storage); `sign` shows snapd's message for anything
+deeper, such as a rule whose path the storage schema hasn't got. confdb
+is experimental: devices need `snap set system experimental.confdb=true`.
+
 ---
 
 ## Profiles

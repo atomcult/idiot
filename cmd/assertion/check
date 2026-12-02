@@ -9,8 +9,9 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot assertion check <file.json|->"
 		echo >&2
-		say "Checks an unsigned model, system-user or validation-set against the"
-		say "rules snapd applies when it signs, offline. Exits 1 on an error."
+		say "Checks an unsigned model, system-user, validation-set or confdb-schema"
+		say "against the rules snapd applies when it signs, offline (a confdb"
+		say "schema's structure only: snap sign checks its storage). Exits 1 on an error."
 		exit 0
 		;;
 	esac

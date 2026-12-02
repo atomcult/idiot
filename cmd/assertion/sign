@@ -142,10 +142,21 @@ main() {
 	*) say "${YELLOW}!${RESET} couldn't ask the store which account key ${BOLD}${key}${RESET} is registered to — signing anyway" ;;
 	esac
 
+	# a confdb schema's storage is the body snap sign takes as a string
+	signee="${file}"
+	if [ "${type}" = confdb-schema ]; then
+		_st="$(awk -F '\t' '$1 == "x" && $2 == "storage" { print $3; exit }' "${work}/read")"
+		{
+			awk -F '\t' '!($1 == "x" && $2 == "storage") && $1 != "o"' "${work}/read" | sed 1d
+			printf 'h\tbody\t{"storage":%s}\n' "${_st}"
+		} | "${h}" draft write confdb-schema >"${work}/signee.json" 2>"${work}/read.err" ||
+			die "${file}: $(sed 's/^idiot-helper draft: //' "${work}/read.err")"
+		signee="${work}/signee.json"
+	fi
 	# on the terminal: gpg asks for the key's passphrase there
 	# shellcheck disable=SC2086 # chain is empty or --chain
-	snap sign -k "${key}" ${chain} "${file}" >"${work}/signed" ||
-		die "snap sign failed — nothing written"
+	snap sign -k "${key}" ${chain} "${signee}" >"${work}/signed" ||
+		die "snap sign failed (above) — nothing written"
 	if [ "${out}" = - ]; then
 		cat "${work}/signed"
 	else
@@ -161,7 +172,7 @@ main() {
 	'') say "Signature: ${YELLOW}couldn't check it${RESET}" ;;
 	*) say "Signature: ${YELLOW}${verdict}${RESET}" ;;
 	esac
-	if [ "${type}" = validation-set ] && [ "${out}" != - ]; then
+	if { [ "${type}" = validation-set ] || [ "${type}" = confdb-schema ]; } && [ "${out}" != - ]; then
 		case "${out}" in
 		*[!A-Za-z0-9._/+-]*) word="$(shell_quote "${out}")" ;;
 		*) word="${out}" ;;

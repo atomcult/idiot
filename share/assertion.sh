@@ -1333,8 +1333,135 @@ as_default_name() {
         END {
             if (t == "model") print h["model"] ".json"
             else if (t == "system-user") print h["username"] ".json"
+            else if (t == "confdb-schema") print h["name"] ".json"
             else print h["name"] "-" h["sequence"] ".json"
         }'
+}
+
+# ---- confdb schemas ----------------------------------------------------------
+
+# A confdb schema's example parts, for a new one with none given: one view
+# and the storage it maps to.
+AS_CONFDB_EXAMPLE='{
+  "views": {
+    "wifi-setup": {
+      "summary": "Set up the Wi-Fi network",
+      "rules": [
+        {"request": "ssid", "storage": "wifi.ssid", "access": "read-write"},
+        {"request": "password", "storage": "wifi.psk", "access": "write"}
+      ]
+    }
+  },
+  "storage": {
+    "schema": {
+      "wifi": {
+        "schema": {
+          "ssid": "string",
+          "psk": "string"
+        }
+      }
+    }
+  }
+}'
+
+# Read the JSON object in file $1 (the confdb parts: views and/or
+# storage, or $2 alone when $1 holds just that part) into x records,
+# replacing the ones there. Fails, saying why on stderr, on bad JSON.
+as_confdb_read() {
+    _acr_h="$(helper idiot-helper)" || exit 1
+    if [ -n "${2:-}" ]; then
+        {
+            printf '{"type": "confdb-schema", "%s": ' "${2}"
+            cat "${1}"
+            printf '}\n'
+        } >"${work}/confdb.in"
+    else
+        # the object's first { opens it: put the type in after it
+        awk '!done && sub(/\{/, "{\"type\": \"confdb-schema\", ") { done = 1 } { print }' \
+            "${1}" >"${work}/confdb.in"
+    fi
+    "${_acr_h}" draft read "${work}/confdb.in" >"${work}/confdb.read" 2>"${work}/confdb.err" || {
+        say "${RED}${1}:${RESET} $(sed 's/^idiot-helper draft: //' "${work}/confdb.err")"
+        return 1
+    }
+    for _acr_p in views storage; do
+        grep -q "^x${AS_TAB}${_acr_p}${AS_TAB}" "${work}/confdb.read" || continue
+        as_unset "${_acr_p}"
+        grep "^x${AS_TAB}${_acr_p}${AS_TAB}" "${work}/confdb.read" >>"${as_rec}"
+    done
+    if [ -n "${2:-}" ] && ! grep -q "^x${AS_TAB}${2}${AS_TAB}" "${work}/confdb.read"; then
+        say "${RED}${1}:${RESET} ${2} must be a JSON object"
+        return 1
+    fi
+}
+
+# The confdb schema's headers: the account (as a validation set's), the
+# name, a summary; an edit offers the next revision.
+as_confdb_headers() {
+    as_account_headers account-id "Account ID"
+    as_header name "Name" '' 1
+    as_header summary "Summary (optional)" ''
+    if [ "${as_mode}" = edit ] && ! as_is_given revision; then
+        _ach_rev="$(as_get revision || printf 0)"
+        case "${_ach_rev}" in
+        '' | *[!0-9]*) _ach_rev=0 ;;
+        esac
+        # shellcheck disable=SC2034 # read by as_sheet_choices
+        as_was_revision="${_ach_rev}"
+        _ach_yes=y
+        if [ "${as_asking}" -eq 1 ]; then
+            as_ask "Raise the confdb schema's revision to $((_ach_rev + 1))? [Y/n]" ''
+            _ach_yes="${answer}"
+        fi
+        case "${_ach_yes}" in
+        n* | N*) ;;
+        *)
+            as_unset revision
+            as_set revision "$((_ach_rev + 1))"
+            ;;
+        esac
+    fi
+    as_timestamp timestamp
+}
+
+# The confdb schema's views and storage: from --views $1 and --storage $2
+# (files), else what the records hold (a template, the file edited); a new
+# one missing either opens in the editor in plain mode, starts from the
+# example in the sheet, and fails without a terminal (or with --no-edit).
+as_confdb_parts() {
+    [ -z "${1}" ] || as_confdb_read "${1}" views || die "--views: can't use ${1}"
+    [ -z "${2}" ] || as_confdb_read "${2}" storage || die "--storage: can't use ${2}"
+    as_has views && as_has storage && return 0
+    if [ "${as_ui}" = sheet ]; then
+        # the example fills in the missing part; what is there stays
+        awk -F '\t' '$1 == "x" && ($2 == "views" || $2 == "storage")' "${as_rec}" >"${work}/confdb.keep"
+        printf '%s\n' "${AS_CONFDB_EXAMPLE}" >"${work}/confdb.example"
+        as_confdb_read "${work}/confdb.example" >/dev/null || :
+        while IFS="${AS_TAB}" read -r _ _acp_p _; do
+            as_unset "${_acp_p}"
+        done <"${work}/confdb.keep"
+        cat "${work}/confdb.keep" >>"${as_rec}"
+        return 0
+    fi
+    if [ "${as_asking}" -eq 0 ] || [ "${no_edit:-0}" -eq 1 ]; then
+        as_has views || die "a confdb schema needs its views — pass --views <file> (a JSON object of views)"
+        die "a confdb schema needs its storage — pass --storage <file> (a JSON object with a \"schema\")"
+    fi
+    _acp_f="${work}/confdb.json"
+    printf '%s\n' "${AS_CONFDB_EXAMPLE}" >"${_acp_f}"
+    _acp_ed="$(as_editor)"
+    say "Opening the views and storage in ${_acp_ed}"
+    while :; do
+        # shellcheck disable=SC2016 # $1 is the editor's shell's
+        sh -c "${_acp_ed}"' "$1"' sh "${_acp_f}" </dev/tty >/dev/tty ||
+            say "${YELLOW}!${RESET} the editor exited with an error"
+        as_confdb_read "${_acp_f}" && as_has views && as_has storage && return 0
+        as_has views || say "${RED}views are missing${RESET}"
+        as_ask "Edit the views and storage again? [Y/n]" ''
+        case "${answer}" in
+        n* | N*) die "nothing written" ;;
+        esac
+    done
 }
 
 # Fetch assertion $1 (model or validation-set) by key $2 from the active
@@ -1343,11 +1470,18 @@ as_default_name() {
 # serve it.
 as_source_fetch() {
     case "${1}" in
-    model | validation-set) ;;
-    *) die "only models and validation sets can be fetched from the store, not ${1}" ;;
+    model | validation-set) set -- "${1}" "${2}" ;;
+    confdb-schema)
+        case "${2}" in
+        */*) ;;
+        *) die "a confdb schema is fetched as <account-id>/<name>, not ${2}" ;;
+        esac
+        set -- "${1}" "account-id=${2%%/*}" "name=${2#*/}"
+        ;;
+    *) die "only models, validation sets and confdb schemas can be fetched from the store, not ${1}" ;;
     esac
     _asf_rc=0
-    "${IDIOT_ROOT}/cmd/assertion/fetch" --raw ${cred:+--cred "${cred}"} "${1}" "${2}" \
+    "${IDIOT_ROOT}/cmd/assertion/fetch" --raw ${cred:+--cred "${cred}"} "$@" \
         >"${work}/source" || _asf_rc=$?
     [ "${_asf_rc}" -eq 0 ] || exit "${_asf_rc}"
     as_src_from="the store"
@@ -1392,6 +1526,7 @@ as_template_strip() {
     model) _ats='authority-id brand-id model display-name revision timestamp' ;;
     validation-set) _ats='authority-id account-id name sequence revision timestamp' ;;
     system-user) _ats='authority-id brand-id username email name password since until revision timestamp' ;;
+    confdb-schema) _ats='authority-id account-id name revision timestamp' ;;
     esac
     for _ats_h in ${_ats}; do as_unset "${_ats_h}"; done
 }
@@ -1441,6 +1576,9 @@ as_sheet_choices() {
         ;;
     validation-set)
         [ -z "${as_vs_next:-}" ] || printf '%s\n' "${as_vs_next}" >"${_asc}/next"
+        ;;
+    confdb-schema)
+        [ -z "${as_was_revision:-}" ] || printf 'revision\t%s\n' "${as_was_revision}" >"${_asc}/was"
         ;;
     esac
 }
@@ -1537,7 +1675,7 @@ as_sheet_derive() {
         ;;
     esac
     case "${as_type}" in
-    model | validation-set)
+    model | validation-set | confdb-schema)
         if ! as_is_given timestamp; then
             as_unset timestamp
             as_set timestamp "$(as_now)"

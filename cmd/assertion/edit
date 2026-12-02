@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# cmd/assertion/edit - edit a model, system-user or validation-set (a draft,
+# cmd/assertion/edit - edit a model, system-user, validation-set or confdb-schema (a draft,
 #   a signed one, or one fetched from the store)
 # idiot: host
 # shellcheck disable=SC2034,SC2154 # as_* and no_edit are shared with share/assertion.sh
@@ -11,12 +11,13 @@ include models.sh
 include assertion.sh
 include fzf.sh
 
-USAGE="usage: idiot assertion edit <file|-> [options]  or: idiot assertion edit <model|validation-set> <key> [options]"
+USAGE="usage: idiot assertion edit <file|-> [options]  or: idiot assertion edit <model|validation-set|confdb-schema> <key> [options]"
 
 usage() {
 	help_heading "Usage:" "idiot assertion edit <file|-> [options]"
 	say "       idiot assertion edit model <brand-id>/<model> [options]"
 	say "       idiot assertion edit validation-set <account-id>/<name>[=<sequence>] [options]"
+	say "       idiot assertion edit confdb-schema <account-id>/<name> [options]"
 	echo >&2
 	help_heading "Options:"
 	help_option "--refresh" "Look every snap's ID (and type, or revision) up again"
@@ -119,8 +120,8 @@ main() {
 	}
 	if [ -n "${key}" ]; then
 		case "${file}" in
-		model | validation-set) ;;
-		*) die "unknown assertion type '${file}' to fetch (model or validation-set) — ${USAGE}" ;;
+		model | validation-set | confdb-schema) ;;
+		*) die "unknown assertion type '${file}' to fetch (model, validation-set or confdb-schema) — ${USAGE}" ;;
 		esac
 		as_source_fetch "${file}" "${key}"
 	else
@@ -160,8 +161,12 @@ main() {
 		as_vs_headers
 		as_vs_snaps
 		;;
+	confdb-schema)
+		as_confdb_headers
+		as_confdb_parts '' ''
+		;;
 	esac
-	if [ "${refresh}" -eq 1 ] && [ "${type}" != system-user ]; then
+	if [ "${refresh}" -eq 1 ] && [ "${type}" != system-user ] && [ "${type}" != confdb-schema ]; then
 		as_snap_names >"${work}/names"
 		while IFS= read -r _n; do
 			printf '%s' "${as_snaps_given}" | sed 's/[=,].*//' | grep -qx -- "${_n}" && continue
