@@ -41,8 +41,8 @@
 
 ## 4. Finishing an interrupted change
 
-- [ ] 4.1 Move the stage to `${IDIOT_PKG_DIR}/stage` (update the top-of-file layout comment). After step 2 of `pkg_apply`, write the new state (`installed`, `files/<pkg>`, `alt/<pkg>`, the old owned-file list, the drop names) into `stage/state/`, then `stage/commit` via a rename. Then `trap '' INT TERM` and call the new `pkg_finish`. Verify: `make check`; a normal install and remove still work and leave no stage.
-- [ ] 4.2 Write `pkg_finish` from steps 3 to 5:
+- [x] 4.1 Move the stage to `${IDIOT_PKG_DIR}/stage` (update the top-of-file layout comment). After step 2 of `pkg_apply`, write the new state (`installed`, `files/<pkg>`, `alt/<pkg>`, the old owned-file list, the drop names) into `stage/state/`, then `stage/commit` via a rename. Then `trap '' INT TERM` and call the new `pkg_finish`. Verify: `make check`; a normal install and remove still work and leave no stage.
+- [x] 4.2 Write `pkg_finish` from steps 3 to 5:
   - move each listed file whose stage copy exists;
   - rename the staged state into `state/`;
   - write `base` and `series`;
@@ -51,12 +51,12 @@
   - remove the stage last.
 
   It must be safe to run twice. Verify: run it twice on a committed stage (from the source tree); the second run changes nothing.
-- [ ] 4.3 Make `pkg_unlock` keep a stage that has `commit`. Make `pkg_lock`, once the lock is held, call `pkg_finish` for a committed stage (saying "Finishing an interrupted idiot pkg change") and delete an uncommitted one. Verify: kill `idiot pkg install vim` with `kill -9` after `stage/commit` appears (poll for it); `idiot pkg list` (no lock) still lists the old state, and the next `idiot pkg install tmux` says it is finishing, then `idiot run vim --version` works.
-- [ ] 4.4 Add to `tests/bare-host.d/pkg`:
+- [x] 4.3 Make `pkg_unlock` keep a stage that has `commit`. Make `pkg_lock`, once the lock is held, call `pkg_finish` for a committed stage (saying "Finishing an interrupted idiot pkg change") and delete an uncommitted one. Verify: kill `idiot pkg install vim` with `kill -9` after `stage/commit` appears (poll for it); `idiot pkg list` (no lock) still lists the old state, and the next `idiot pkg install tmux` says it is finishing, then `idiot run vim --version` works.
+- [x] 4.4 Add to `tests/bare-host.d/pkg`:
   - the interrupted install of 4.3;
   - an install interrupted during download (`kill -INT` before `commit`): nothing changes;
   - a tampered `.deb`: edit a package's SHA256 in `merged.idx` and install it: fails naming the file, nothing unpacked;
   - `idiot clean pkg` with a committed stage leaves it.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 4.5 Run `make check` until it passes, then commit: `fix(pkg): finish an interrupted change on the next pkg command`.
+- [x] 4.5 Run `make check` until it passes, then commit: `fix(pkg): finish an interrupted change on the next pkg command`.

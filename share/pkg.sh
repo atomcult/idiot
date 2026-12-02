@@ -14,10 +14,13 @@
 #                        state/installed (index line + asked|dep),
 #                        state/files/<pkg>, state/alt/<pkg>, state/base,
 #                        state/series (the suite they came from),
-#                        .lock (flock'd while packages change; the pid)
+#                        .lock (flock'd while packages change; the pid),
+#                        stage/ (a change being made; with stage/commit,
+#                        one pkg_finish completes, by the next command if
+#                        this one is stopped)
 #   ${IDIOT_PKG_CACHE}   lists/<suite>-<pocket>/ (verified InRelease text,
 #                        <comp>.xz, <comp>.sha256, when), merged.idx(.key),
-#                        debs/, stage/, series/<suite>-<pocket>-<arch>/ (any
+#                        debs/, series/<suite>-<pocket>-<arch>/ (any
 #                        series' -updates/-security for inspect snap
 #                        --packages, pkg_series_lists: never merged, never
 #                        pruned by pkg_refresh)
@@ -252,9 +255,20 @@ pkg_lock() {
     rm -rf "${IDIOT_PKG_DIR:?}/lock"
     trap 'pkg_unlock' EXIT
     trap 'pkg_unlock; exit 130' INT TERM
+    # a change an earlier command committed but didn't finish
+    if [ -f "${IDIOT_PKG_DIR}/stage/commit" ]; then
+        say "${DIM}Finishing an interrupted idiot pkg change${RESET}"
+        pkg_finish
+    else
+        rm -rf "${IDIOT_PKG_DIR:?}/stage"
+    fi
 }
 
+# On exit: an uncommitted stage goes (nothing installed changed); a
+# committed one is kept for the next command to finish (pkg_lock).
 pkg_unlock() {
+    [ -f "${IDIOT_PKG_DIR}/stage/commit" ] || rm -rf "${IDIOT_PKG_DIR:?}/stage"
+    # where an older idiot staged
     rm -rf "${IDIOT_PKG_CACHE:?}/stage"
     rm -f "${PKG_LOCAL_IDX:?}"
 }
@@ -640,7 +654,7 @@ pkg_apply() {
     _pa_root="${IDIOT_PKG_DIR}/root"
     _pa_state="${IDIOT_PKG_DIR}/state"
     _pa_debs="${IDIOT_PKG_CACHE}/debs"
-    _pa_stage="${IDIOT_PKG_CACHE}/stage"
+    _pa_stage="${IDIOT_PKG_DIR}/stage"
     mkdir -p "${_pa_root}" "${_pa_state}/files" "${_pa_state}/alt" "${_pa_debs}"
 
     # name version filename sha256 size pocket (none has spaces; IFS=tab
@@ -795,55 +809,85 @@ pkg_apply() {
             done
     done
 
-    # 3. move into root/, file by file (each rename is atomic)
-    printf '%s\n' "${_pa_get}" | while read -r _pm_name _; do
-        [ -n "${_pm_name}" ] || continue
-        _pm_dir="${_pa_stage}/${_pm_name}"
-        while IFS= read -r _pm_f; do
-            mkdir -p "${_pa_root}/$(dirname "${_pm_f}")"
-            mv -f "${_pm_dir}/files/${_pm_f}" "${_pa_root}/${_pm_f}" ||
-                die "couldn't move ${_pm_f} into ${_pa_root}"
-        done <"${_pm_dir}/list"
-    done || exit 1
-
-    # 4. state: what is installed now, what each package owns
+    # the commit point: what steps 3 to 5 need, written into the stage,
+    # then stage/commit. From here the change is finished even if this
+    # command is stopped: the next pkg command does it (pkg_lock).
+    mkdir -p "${_pa_stage}/state"
     awk -F'\t' -v OFS='\t' '$1 == "want" {
         line = $2; for (i = 3; i <= 14; i++) line = line OFS $i; print line }' \
-        "${_pa_plan}" >"${_pa_state}/installed.new"
-    _pa_old="$(mktemp)"
-    for _pa_n in $(printf '%s\n' "${_pa_drop}") \
-        $(printf '%s\n' "${_pa_get}" | awk '{ print $1 }'); do
-        [ -f "${_pa_state}/files/${_pa_n}" ] && cat "${_pa_state}/files/${_pa_n}"
-    done | sort -u >"${_pa_old}"
-    for _pa_n in $(printf '%s\n' "${_pa_drop}"); do
-        rm -f "${_pa_state}/files/${_pa_n}" "${_pa_state}/alt/${_pa_n}"
-    done
-    for _pa_n in $(printf '%s\n' "${_pa_get}" | awk '{ print $1 }'); do
-        cp "${_pa_stage}/${_pa_n}/list" "${_pa_state}/files/${_pa_n}"
-        cp "${_pa_stage}/${_pa_n}/alt" "${_pa_state}/alt/${_pa_n}"
-    done
-    mv "${_pa_state}/installed.new" "${_pa_state}/installed"
-    readlink -f "${PKG_BASE}" >"${_pa_state}/base" 2>/dev/null || :
-    pkg_suite >"${_pa_state}/series"
+        "${_pa_plan}" >"${_pa_stage}/state/installed"
+    printf '%s\n' "${_pa_get}" | awk 'NF { print $1 }' >"${_pa_stage}/state/names"
+    printf '%s\n' "${_pa_get}" | awk 'NF { n = $3; sub(/.*\//, "", n); print n }' >"${_pa_stage}/state/debs"
+    printf '%s\n' "${_pa_drop}" | grep -v '^$' >"${_pa_stage}/state/drop" || :
+    # the files the changed packages owned (step 5 deletes the unowned ones)
+    cat "${_pa_stage}/state/drop" "${_pa_stage}/state/names" | while IFS= read -r _pa_n; do
+        [ ! -f "${_pa_state}/files/${_pa_n}" ] || cat "${_pa_state}/files/${_pa_n}"
+    done | sort -u >"${_pa_stage}/state/old"
+    : >"${_pa_stage}/commit.new"
+    mv "${_pa_stage}/commit.new" "${_pa_stage}/commit" || die "couldn't commit the change"
+    trap '' INT TERM
+    pkg_finish
+    return 0
+}
+
+# Finish a committed change (${IDIOT_PKG_DIR}/stage/commit): 3. move each
+# staged file into root/ (each rename atomic), 4. write the state (what is
+# installed, what each package owns, base and series), 5. delete files no
+# installed package owns any more, then the launchers; the stage goes
+# last. Safe to run again after being stopped anywhere: what was moved is
+# no longer in the stage, and the rest only writes what the stage says.
+pkg_finish() {
+    _pfn_stage="${IDIOT_PKG_DIR}/stage"
+    [ -f "${_pfn_stage}/commit" ] || return 0
+    _pfn_root="${IDIOT_PKG_DIR}/root"
+    _pfn_state="${IDIOT_PKG_DIR}/state"
+    mkdir -p "${_pfn_root}" "${_pfn_state}/files" "${_pfn_state}/alt"
+
+    # 3. move into root/, file by file
+    while IFS= read -r _pfn_name; do
+        [ -n "${_pfn_name}" ] || continue
+        _pfn_dir="${_pfn_stage}/${_pfn_name}"
+        while IFS= read -r _pfn_f; do
+            [ -e "${_pfn_dir}/files/${_pfn_f}" ] || [ -L "${_pfn_dir}/files/${_pfn_f}" ] || continue
+            mkdir -p "${_pfn_root}/$(dirname "${_pfn_f}")"
+            mv -f "${_pfn_dir}/files/${_pfn_f}" "${_pfn_root}/${_pfn_f}" ||
+                die "couldn't move ${_pfn_f} into ${_pfn_root}"
+        done <"${_pfn_dir}/list"
+    done <"${_pfn_stage}/state/names" || exit 1
+
+    # 4. state: what is installed now, what each package owns
+    while IFS= read -r _pfn_n; do
+        [ -n "${_pfn_n}" ] && rm -f "${_pfn_state}/files/${_pfn_n}" "${_pfn_state}/alt/${_pfn_n}"
+    done <"${_pfn_stage}/state/drop"
+    while IFS= read -r _pfn_n; do
+        [ -n "${_pfn_n}" ] || continue
+        cp "${_pfn_stage}/${_pfn_n}/list" "${_pfn_state}/files/${_pfn_n}"
+        cp "${_pfn_stage}/${_pfn_n}/alt" "${_pfn_state}/alt/${_pfn_n}"
+    done <"${_pfn_stage}/state/names"
+    if ! cp "${_pfn_stage}/state/installed" "${_pfn_state}/installed.new" ||
+        ! mv "${_pfn_state}/installed.new" "${_pfn_state}/installed"; then
+        die "couldn't write ${_pfn_state}/installed"
+    fi
+    readlink -f "${PKG_BASE}" >"${_pfn_state}/base" 2>/dev/null || :
+    pkg_suite >"${_pfn_state}/series"
 
     # 5. delete files no installed package owns any more
-    _pa_keep="$(mktemp)"
-    cat "${_pa_state}"/files/* 2>/dev/null | sort -u >"${_pa_keep}"
-    comm -23 "${_pa_old}" "${_pa_keep}" | while IFS= read -r _pa_f; do
-        rm -f "${_pa_root:?}/${_pa_f}"
-        _pa_d="$(dirname "${_pa_f}")"
-        while [ "${_pa_d}" != . ] && rmdir "${_pa_root}/${_pa_d}" 2>/dev/null; do
-            _pa_d="$(dirname "${_pa_d}")"
+    _pfn_keep="$(mktemp)"
+    cat "${_pfn_state}"/files/* 2>/dev/null | sort -u >"${_pfn_keep}"
+    comm -23 "${_pfn_stage}/state/old" "${_pfn_keep}" | while IFS= read -r _pfn_f; do
+        rm -f "${_pfn_root:?}/${_pfn_f}"
+        _pfn_d="$(dirname "${_pfn_f}")"
+        while [ "${_pfn_d}" != . ] && rmdir "${_pfn_root}/${_pfn_d}" 2>/dev/null; do
+            _pfn_d="$(dirname "${_pfn_d}")"
         done
     done
-    rm -f "${_pa_old}" "${_pa_keep}"
+    rm -f "${_pfn_keep}"
 
     pkg_launchers
-    printf '%s\n' "${_pa_get}" | while read -r _ _ _pc_file _; do
-        [ -n "${_pc_file}" ] && rm -f "${_pa_debs}/${_pc_file##*/}"
-    done
-    rm -rf "${_pa_stage:?}"
-    return 0
+    while IFS= read -r _pfn_deb; do
+        [ -n "${_pfn_deb}" ] && rm -f "${IDIOT_PKG_CACHE}/debs/${_pfn_deb}"
+    done <"${_pfn_stage}/state/debs"
+    rm -rf "${_pfn_stage:?}"
 }
 
 # Rebuild bin/: a launcher per executable an installed package ships in a

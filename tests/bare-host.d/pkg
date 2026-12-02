@@ -306,6 +306,53 @@ mv "${cache}/when.x" "${cache}/lists/resolute-security/when"
 	ok "pkg: doctor finds a missing command, an earlier series and a stale index" ||
 	fail "pkg: doctor problems: rc ${rc}, $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
 
+# an install stopped after its commit point: pkg list still shows what
+# was there, and the next pkg command finishes it
+idiot pkg install htop >/dev/null 2>&1 &
+inst=$!
+for _ in $(seq 600); do
+	[ -e "${prefix}/stage/commit" ] && break
+	sleep 0.1
+done
+pkill -KILL -f 'lib/idiot/idiot pkg install htop' 2>/dev/null || :
+wait "${inst}" 2>/dev/null
+before="$(idiot pkg list 2>/dev/null | grep -c '^htop	')"
+o="$(idiot pkg install tmux 2>&1)"
+[ "${before}" -eq 0 ] && printf '%s' "${o}" | grep -q 'Finishing an interrupted idiot pkg change' &&
+	idiot run htop --version >/dev/null 2>&1 </dev/null && [ ! -e "${prefix}/stage" ] &&
+	ok "pkg: an install stopped after its commit is finished by the next command" ||
+	fail "pkg: interrupted install: listed before ${before}, ${o}"
+idiot pkg remove htop >/dev/null 2>&1
+# one stopped while downloading (before its commit point): nothing changes
+idiot pkg install mc >/dev/null 2>&1 &
+inst=$!
+sleep 1
+pkill -INT -f 'lib/idiot/idiot pkg install mc' 2>/dev/null || :
+wait "${inst}" 2>/dev/null
+! idiot pkg list | grep -q '^mc	' && [ ! -e "${prefix}/stage" ] && [ ! -e "${prefix}/root/usr/bin/mc" ] &&
+	ok "pkg: an install stopped while downloading changes nothing" ||
+	fail "pkg: interrupted download: $(find "${prefix}/stage" -maxdepth 1 2>&1 | head -3)"
+# a .deb that doesn't match the index's SHA256: refused, nothing unpacked
+cp "${cache}/merged.idx" "${cache}/merged.idx.bh"
+awk -F'\t' -v OFS='\t' '$1 == "sl" { $8 = "0000000000000000000000000000000000000000000000000000000000000000" } { print }' \
+	"${cache}/merged.idx.bh" >"${cache}/merged.idx"
+o="$(idiot pkg install sl 2>&1)" && rc=0 || rc=$?
+mv "${cache}/merged.idx.bh" "${cache}/merged.idx"
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -qi 'sl_.*deb\|sha256\|mismatch' &&
+	! idiot pkg list | grep -q '^sl	' && [ ! -e "${prefix}/root/usr/games/sl" ] &&
+	ok "pkg: a tampered .deb is refused naming it, nothing unpacked" ||
+	fail "pkg: tampered .deb: rc ${rc}, ${o}"
+# idiot clean pkg leaves a committed change for the next command to finish
+mkdir -p "${prefix}/stage/state"
+cp "${prefix}/state/installed" "${prefix}/stage/state/installed"
+for f in names drop debs old; do : >"${prefix}/stage/state/${f}"; done
+: >"${prefix}/stage/commit"
+idiot clean pkg --yes >/dev/null 2>&1
+[ -e "${prefix}/stage/commit" ] && o="$(idiot pkg refresh 2>&1)" &&
+	printf '%s' "${o}" | grep -q 'Finishing an interrupted' && [ ! -e "${prefix}/stage" ] &&
+	ok "pkg: clean pkg leaves a committed change, and it is finished next" ||
+	fail "pkg: committed stage and clean pkg: $(find "${prefix}" -maxdepth 1 | tr '\n' ' ')"
+
 # the snap's own checks of what gpgv and an InRelease say, on fixtures
 # (serving a wrong-suite or expired-key InRelease for real would need a
 # signing key and a web server here)
