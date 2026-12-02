@@ -90,6 +90,7 @@ out="$(idiot auth status --cached --cred bare-old 2>&1)" && rc=0 || rc=$?
 	ok "auth: status --cached --cred of an expired credential says so, exits 2, drops the cache" ||
 	fail "auth: status of an expired credential: rc ${rc}, '${out}', cache entry $([ -e "${cache}/bare-old" ] && echo kept || echo gone)"
 refused "auth status --cred ../x" auth status --cred ../x
+# shellcheck disable=SC2030 # the subshell's own environment, on purpose
 out="$(
 	export UBUNTU_STORE_AUTH=set-by-hand
 	unset SNAPCRAFT_STORE_CREDENTIALS IDIOT_ACTIVE_CRED
@@ -99,6 +100,21 @@ out="$(
 	ok "auth: status reads UBUNTU_STORE_AUTH as the store commands do" ||
 	fail "auth: status with only UBUNTU_STORE_AUTH: ${out}"
 idiot auth remove bare-old 2>/dev/null
+
+# removing the active credential deactivates it, and nothing is cached
+# for it afterwards
+_cred "$(date -u -d '+30 days' +%Y-%m-%dT%H:%M:%S.000123)" >"${work}/act.cred"
+idiot auth import bare-act "${work}/act.cred" 2>/dev/null
+idiot auth use bare-act 2>/dev/null
+idiot auth remove bare-act 2>/dev/null
+# shellcheck disable=SC2031 # this shell's, which the wrapper changed
+[ -z "${UBUNTU_STORE_AUTH+set}" ] && [ -z "${SNAPCRAFT_STORE_CREDENTIALS+set}" ] &&
+	[ -z "${IDIOT_ACTIVE_CRED+set}" ] && [ -z "${IDIOT_CRED_EXPIRES+set}" ] &&
+	ok "auth: removing the active credential unsets its four variables" ||
+	fail "auth: after removing the active credential: IDIOT_ACTIVE_CRED=${IDIOT_ACTIVE_CRED-unset}"
+idiot auth status --cached >/dev/null 2>&1
+[ ! -e "${cache}/bare-act" ] &&
+	ok "auth: no cached status for a removed credential" || fail "auth: a cache entry for removed bare-act"
 
 idiot store remove bare-auth-store 2>/dev/null
 idiot auth remove bare-auth 2>/dev/null

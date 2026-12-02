@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 # cmd/store/remove - remove a saved store
 # Usage: idiot store remove <name>
+#
+# Removing the active store also deactivates it (queues its unsets).
 
 . "$(dirname "${0}")/../../share/common.sh"
 include stores.sh
@@ -19,8 +21,17 @@ main() {
 	mkdir -p "${IDIOT_STORES_DIR}"
 	require_store "${name}"
 	store_file="${IDIOT_STORES_DIR}/${name}"
+	# the active store goes too: its unsets need the shell integration,
+	# checked before anything is deleted
+	active=0
+	[ "${name}" != "${IDIOT_ACTIVE_STORE:-}" ] || active=1
+	[ "${active}" -eq 0 ] || require_wrapper
 
 	rm "${store_file}"
 	say "Removed store '${BOLD}${name}${RESET}'"
+	if [ "${active}" -eq 1 ]; then
+		emit_store_unset
+		say "${DIM}It was the active store: the global store is active now${RESET}"
+	fi
 }
 main "$@"

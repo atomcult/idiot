@@ -629,11 +629,17 @@ $ idiot store channels ce-dummy          # revisions per channel and arch (--tsv
 $ idiot store channels idiot --components  # each channel's component revisions (snap+comp)
 $ idiot store tracks ce-dummy            # tracks, guardrails, the default (publishers see all)
 $ idiot store list --account             # your stores and roles, the active one marked
+$ idiot store list --tsv                 # saved stores for scripts: active (*), name, ID
+$ idiot store status                     # the active store's ID, or global (stdout)
 $ idiot store snaps                      # the snaps in the active store (--pick: fzf)
 $ idiot store snaps --cred ce-admin      # with another saved credential, once
 $ idiot store members --role admin       # who is in the store, and with which roles
 $ idiot store import                     # save your stores (pick and name them; --all for all)
 ```
+
+Removing the active store (`idiot store remove`) or the active credential
+(`idiot auth remove`) deactivates it too, as `store unset` or `auth unset`
+would.
 
 `idiot store metrics` shows how many devices run a snap you publish or
 collaborate on, from the store's metrics (a credential with

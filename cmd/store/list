@@ -1,6 +1,6 @@
 #!/usr/bin/env sh
 # cmd/store/list - list saved stores, or the stores the account belongs to
-# Usage: idiot store list [--account [--tsv] [--cred <name>]]
+# Usage: idiot store list [--tsv] [--account [--cred <name>]]
 #
 # Confined (idiot's state only), except --account, which asks the store:
 # under the snap it hands itself to the host.
@@ -10,15 +10,16 @@ include creds.sh
 include stores.sh
 
 usage() {
-	help_heading "Usage:" "idiot store list [--account [--tsv] [--cred <name>]]"
+	help_heading "Usage:" "idiot store list [--tsv] [--account [--cred <name>]]"
 	echo >&2
-	say "Lists the saved stores and their IDs. With --account, lists the stores"
-	say "your account belongs to and your roles in each (admin, review, view,"
-	say "access), marking the active one (*), on stdout."
+	say "Lists the saved stores and their IDs, marking the active one (*). With"
+	say "--account, lists the stores your account belongs to and your roles in"
+	say "each (admin, review, view, access), marking the active one (*), on"
+	say "stdout."
 	echo >&2
 	help_heading "Options:"
 	help_option "--account" "The account's stores and roles (asks the store)"
-	help_option "--tsv" "Tab-separated: active, saved name, ID, roles, display name"
+	help_option "--tsv" "On stdout, tab-separated: active, saved name, ID (--account: then roles, display name)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 }
 
@@ -33,6 +34,17 @@ _saved() {
 		[ "${len}" -gt "${max_len}" ] && max_len="${len}"
 	done
 
+	if [ "${tsv}" -eq 1 ]; then
+		# active, name, ID: the first three fields of --account --tsv
+		for f in "${IDIOT_STORES_DIR}"/*; do
+			[ -f "${f}" ] || continue
+			name="$(basename "${f}")"
+			mark=''
+			[ "${name}" != "${IDIOT_ACTIVE_STORE:-}" ] || mark='*'
+			printf '%s\t%s\t%s\n' "${mark}" "${name}" "$(cat "${f}")"
+		done
+		exit 0
+	fi
 	[ "${max_len}" -ne 0 ] || {
 		say "No stores saved yet (use 'idiot store add <name> <store-id>')"
 		exit 0
@@ -45,7 +57,9 @@ _saved() {
 		name="$(basename "${f}")"
 		store_id="$(cat "${f}")"
 		padded="$(printf "%-${max_len}s" "${name}")"
-		say "  ${BOLD}${padded}${RESET}  ${store_id}"
+		mark=' '
+		[ "${name}" != "${IDIOT_ACTIVE_STORE:-}" ] || mark='*'
+		say "${mark} ${BOLD}${padded}${RESET}  ${store_id}"
 	done
 }
 
@@ -107,13 +121,13 @@ main() {
 			cred="${2}"
 			shift
 			;;
-		*) die "usage: idiot store list [--account [--tsv] [--cred <name>]]" ;;
+		*) die "usage: idiot store list [--tsv] [--account [--cred <name>]]" ;;
 		esac
 		shift
 	done
 	if [ "${account}" -eq 0 ]; then
-		[ "${tsv}" -eq 0 ] && [ -z "${cred}" ] ||
-			die "--tsv and --cred go with --account: idiot store list --account"
+		[ -z "${cred}" ] ||
+			die "--cred goes with --account: idiot store list --account --cred <name>"
 		_saved
 		exit 0
 	fi

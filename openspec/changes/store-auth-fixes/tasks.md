@@ -42,17 +42,17 @@
 
 ## 5. Removing the active one, and status for scripts
 
-- [ ] 5.1 `cmd/store/remove`: when the name is `IDIOT_ACTIVE_STORE`, call `require_wrapper` before deleting, then `emit_store_unset` and say the global store is active. `cmd/auth/remove`: the same with `IDIOT_ACTIVE_CRED`, `emit_cred_logout`, and say no credential is active. Verify: through the wrapper, removing the active store leaves `UBUNTU_STORE_ID` unset; removing another leaves it set.
-- [ ] 5.2 `cmd/store/status`: print the ID or `global` on stdout with `stdout_colors`. `cmd/store/list`: mark the active saved store `*`, and accept `--tsv` without `--account` (active, name, ID on stdout; nothing when none saved). Keep refusing `--cred` without `--account`. Update the help. Verify: `idiot store status | cat` prints the ID with no escape codes; `idiot store list --tsv` prints the rows.
-- [ ] 5.3 Add to `tests/bare-host.d/store`:
+- [x] 5.1 `cmd/store/remove`: when the name is `IDIOT_ACTIVE_STORE`, call `require_wrapper` before deleting, then `emit_store_unset` and say the global store is active. `cmd/auth/remove`: the same with `IDIOT_ACTIVE_CRED`, `emit_cred_logout`, and say no credential is active. Verify: through the wrapper, removing the active store leaves `UBUNTU_STORE_ID` unset; removing another leaves it set.
+- [x] 5.2 `cmd/store/status`: print the ID or `global` on stdout with `stdout_colors`. `cmd/store/list`: mark the active saved store `*`, and accept `--tsv` without `--account` (active, name, ID on stdout; nothing when none saved). Keep refusing `--cred` without `--account`. Update the help. Verify: `idiot store status | cat` prints the ID with no escape codes; `idiot store list --tsv` prints the rows.
+- [x] 5.3 Add to `tests/bare-host.d/store`:
   - `store status` on stdout, active and global;
   - `store list --tsv` with two stores, one active;
   - `store remove` of the active store unsets both variables;
   - `store remove` of another one doesn't.
 
   Add to `tests/bare-host.d/auth`: `auth remove` of the active credential unsets all four variables and writes no whoami cache for it afterwards (`auth status --cached`). Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 5.4 Update README.md and `skills/using-idiot/references/commands.md`: `store status` on stdout, `store list --tsv`, and removing the active one deactivating it. Verify: grep for `store list --tsv` in both.
-- [ ] 5.5 Run `make check` until it passes, then commit: `feat(store): store status and store list --tsv on stdout; deactivate a removed store or credential`.
+- [x] 5.4 Update README.md and `skills/using-idiot/references/commands.md`: `store status` on stdout, `store list --tsv`, and removing the active one deactivating it. Verify: grep for `store list --tsv` in both.
+- [x] 5.5 Run `make check` until it passes, then commit: `feat(store): store status and store list --tsv on stdout; deactivate a removed store or credential`.
 
 ## 6. Same-named stores in a partial snap list
 

@@ -31,10 +31,19 @@ main() {
 
 	require_cred "${name}"
 	cred_file="${IDIOT_AUTH_DIR}/${name}"
+	# the active credential goes too: its unsets need the shell integration,
+	# checked before anything is deleted
+	active=0
+	[ "${name}" != "${IDIOT_ACTIVE_CRED:-}" ] || active=1
+	[ "${active}" -eq 0 ] || require_wrapper
 
 	rm "${cred_file}"
 	rm -f "$(whoami_cache_path "${name}")" "$(cred_store_path "${name}")" \
 		"$(expiry_record_path "${name}")" "$(expiry_stamp_path "${name}")"
 	say "Removed credentials '${BOLD}${name}${RESET}'"
+	if [ "${active}" -eq 1 ]; then
+		emit_cred_logout
+		say "${DIM}It was the active credential: no credential is active now${RESET}"
+	fi
 }
 main "$@"

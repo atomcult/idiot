@@ -267,6 +267,26 @@ rc=$?
 	ok "store add: an existing name is refused, its ID unchanged" || fail "store add st-dup again: rc=${rc} ${out}"
 idiot store remove st-dup 2>/dev/null
 
+# store status on stdout; store list --tsv; removing the active store
+# deactivates it, removing another doesn't
+idiot store unset 2>/dev/null
+[ "$(idiot store status 2>/dev/null)" = global ] &&
+	ok "store status: global on stdout with no store active" || fail "store status (global): '$(idiot store status 2>&1)'"
+idiot store add st-a st-a-id 2>/dev/null
+idiot store add st-b st-b-id 2>/dev/null
+idiot store use st-a 2>/dev/null
+[ "$(idiot store status 2>/dev/null)" = st-a-id ] &&
+	ok "store status: the active ID on stdout" || fail "store status (st-a): '$(idiot store status 2>&1)'"
+out="$(idiot store list --tsv 2>/dev/null | grep '	st-[ab]	')"
+[ "${out}" = "$(printf '*\tst-a\tst-a-id\n\tst-b\tst-b-id')" ] &&
+	ok "store list --tsv: active marker, name, ID" || fail "store list --tsv: '${out}'"
+idiot store remove st-b 2>/dev/null
+[ "${UBUNTU_STORE_ID:-}" = st-a-id ] && [ "${IDIOT_ACTIVE_STORE:-}" = st-a ] &&
+	ok "store remove: another store leaves the active one" || fail "store remove st-b: UBUNTU_STORE_ID=${UBUNTU_STORE_ID-unset}"
+idiot store remove st-a 2>/dev/null
+[ -z "${UBUNTU_STORE_ID+set}" ] && [ -z "${IDIOT_ACTIVE_STORE+set}" ] &&
+	ok "store remove: the active store deactivates it" || fail "store remove st-a: UBUNTU_STORE_ID=${UBUNTU_STORE_ID-unset} IDIOT_ACTIVE_STORE=${IDIOT_ACTIVE_STORE-unset}"
+
 # the login: under script (output to a file) the terminal can't say where
 # its cursor is, so no card; the line prompts ask, and an empty email ends
 # it before anything is contacted, saving nothing. The helpers built from the one workspace all run.

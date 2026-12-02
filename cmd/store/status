@@ -1,6 +1,8 @@
 #!/usr/bin/env sh
 # cmd/store/status - show the current store ID
 # Usage: idiot store status
+#
+# Prints the active store ID, or global, on stdout.
 
 . "$(dirname "${0}")/../../share/common.sh"
 
@@ -8,13 +10,17 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot store status"
+		echo >&2
+		say "Prints the active store's ID, or global when no store is active, on stdout."
 		exit 0
 		;;
 	esac
+	# on stdout, so $(idiot store status) works; bold only on a terminal
+	stdout_colors
 	if [ -n "${UBUNTU_STORE_ID:-}" ]; then
-		say "${BOLD}${UBUNTU_STORE_ID}${RESET}"
+		printf '%s\n' "${OUT_BOLD}${UBUNTU_STORE_ID}${OUT_RESET}"
 	else
-		say "${DIM}global${RESET}"
+		printf '%s\n' "${OUT_DIM}global${OUT_RESET}"
 	fi
 }
 main "$@"
