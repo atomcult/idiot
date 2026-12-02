@@ -74,7 +74,10 @@ The writer SHALL default:
 With no credential it SHALL still work, without account defaults: those
 headers SHALL be asked for, or be required with `--set` when there is no
 terminal. A credential SHALL be used only to read the account ID and to
-see the store as that account does.
+see the store as that account does. For a saved credential that has a
+cached account (from `idiot auth status`) and hasn't expired, the writer
+SHALL take the account ID from the cache without asking the store;
+otherwise it SHALL ask the store.
 
 #### Scenario: Brand from the credential
 - **WHEN** the active credential belongs to account `abcDEF123` and the user runs `idiot assertion new model`
@@ -87,6 +90,10 @@ see the store as that account does.
 #### Scenario: Global store active
 - **WHEN** no store is active and the user writes a model accepting the defaults
 - **THEN** the model has no `store` header
+
+#### Scenario: Cached account
+- **WHEN** the active credential `work` has a cached account `abcDEF123`, hasn't expired, and the user runs `idiot assertion new model`
+- **THEN** `brand-id` defaults to `abcDEF123` without a `whoami` request to the store
 
 ### Requirement: Snaps from the store
 For each snap in a model or validation set, the writer SHALL take the name
@@ -202,6 +209,13 @@ the default, and the answer `none` SHALL leave it out. Without a
 terminal it SHALL be included unless `--no-snap console-conf` is given.
 When the store has no revision for the architecture in that channel, it
 SHALL be left out, saying so on stderr.
+
+In the draft sheet these proposals SHALL NOT wait for the store: they
+SHALL be shown as rows still to be looked up, and checked when writing.
+A proposed gadget or kernel with no revision for the architecture SHALL
+then reopen the sheet with its row marked, listing the channels that
+have one; a proposed `console-conf` with no revision SHALL be left out,
+with a note on stderr.
 
 For any other architecture, and for a proposed gadget or kernel the store
 has no revision of for the architecture in that channel, it SHALL ask for
@@ -634,6 +648,15 @@ Values the writer fills in from the store or derives (`id`, `type`,
 `revision`, a default `sequence`, `timestamp`, `format`) SHALL be shown
 dim and SHALL NOT be editable in the sheet.
 
+The sheet SHALL open without waiting for the store to look up the snaps
+the writer proposes; only the account ID may be asked for first (see
+"Defaults from the environment"), and snaps given with `--snap`, whose
+types decide which essential snaps are still missing, all in one lookup
+run. While it is open, the writer SHALL look up the snaps still
+to be looked up in the background, one after another, and writing SHALL
+use those answers. A channel menu for a snap already looked up SHALL use
+that answer instead of asking the store again.
+
 `w` SHALL write the draft. While it has an error it SHALL refuse, saying
 how many errors remain. An error that the writer's store lookups may
 settle (on a snap still to be looked up, or a model's list of snaps while
@@ -705,6 +728,14 @@ When editing (`idiot assertion edit`):
 #### Scenario: Presence on an essential snap
 - **WHEN** the user highlights `pc` in a model's sheet and presses `p`
 - **THEN** nothing changes, and the sheet says `pc` is an essential snap and always required
+
+#### Scenario: Opens before the lookups
+- **WHEN** the user runs `idiot assertion new model` on a terminal with a cached account
+- **THEN** the sheet opens before any snap lookup finishes, showing the proposed snaps as still to be looked up
+
+#### Scenario: Proposed kernel with no revision
+- **WHEN** the user writes an armhf core26 model in the sheet and `pi-kernel` has no armhf revision in `26/stable`
+- **THEN** pressing `w` reopens the sheet with `pi-kernel` marked, listing the channels where it has an armhf revision, and nothing is written
 
 ### Requirement: Listing published assertions
 `idiot assertion list validation-set|confdb-schema [<name>] [--sequence
