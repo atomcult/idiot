@@ -1,0 +1,17 @@
+# shellcheck shell=sh
+# tests/unit/lib - sourced by the checks in tests/unit/
+#
+# ok/fail/skip/known print one result line each; tests/unit/run counts
+# FAIL lines. known is a failure that a pending change fixes: name it.
+# ROOT is the source tree; HOME, IDIOT_DATA_HOME, IDIOT_CACHE_DIR and
+# XDG_RUNTIME_DIR are a temporary directory's.
+
+ok() { printf 'ok    %s\n' "$*"; }
+fail() { printf 'FAIL  %s\n' "$*"; }
+skip() { printf 'skip  %s\n' "$*"; }
+known() { printf 'known %s\n' "$*"; }
+
+# have <shell>: succeed when that shell is on PATH
+have() { command -v "${1}" >/dev/null 2>&1; }
+
+idiot() { "${ROOT}/idiot" "$@"; }

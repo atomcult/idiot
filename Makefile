@@ -11,7 +11,7 @@ CACHE_DIR  = $(CACHE_HOME)/idiot
 VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || printf 'unknown')
 
 SHARE_FILES := $(wildcard share/*.sh)
-SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d -type f ! -name '*.model')
+SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d tests/unit -type f ! -name '*.model')
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
 # client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
@@ -22,7 +22,7 @@ WORKSPACE   = --manifest-path tools/Cargo.toml
 
 LOG := printf '  \033[1;36m%-12s\033[0m %s\n'
 
-.PHONY: check fmt fmt-check hooks install install-sh install-helper helper uninstall purge
+.PHONY: check fmt fmt-check test test-rust test-sh hooks install install-sh install-helper helper uninstall purge
 
 hooks:
 	@$(LOG) "GIT" "core.hooksPath = .githooks"
@@ -34,9 +34,22 @@ check: fmt-check
 	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host || rc=1; \
 	find tests/bare-host.d -type f ! -name '*.model' | xargs shellcheck -x || rc=1; \
 	find cmd -type f | xargs shellcheck -x || rc=1; \
+	find tests/unit -type f | xargs shellcheck -x || rc=1; \
 	exit $$rc
 	@$(LOG) "CLIPPY" "tools (workspace)"
 	@$(CARGO) clippy --quiet --locked --workspace --all-targets $(WORKSPACE) -- -D warnings
+
+# the workspace's unit tests and the sh checks in tests/unit/ (no snap,
+# LXD or network); bare-host is the full check, in a container
+test: test-rust test-sh
+
+test-rust:
+	@$(LOG) "CARGO TEST" "tools (workspace)"
+	@$(CARGO) test --quiet --locked --workspace $(WORKSPACE)
+
+test-sh:
+	@$(LOG) "UNIT" "tests/unit"
+	@tests/unit/run
 
 fmt:
 	@$(LOG) "SHFMT" "(writing)"

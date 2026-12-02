@@ -43,6 +43,8 @@ which runs outside confinement. Outside a snap every command runs directly.
 ```sh
 make hooks      # configure git to use .githooks/ (run once after cloning)
 make check      # shfmt + shellcheck, cargo fmt --check + clippy (before every commit)
+make test       # cargo test --workspace + tests/unit/ (sh checks: no snap, LXD or network)
+make test-sh    # tests/unit/ alone (the pre-commit hook runs it after make check)
 make fmt        # rewrite files to match shfmt / rustfmt style
 make install    # install to $PREFIX (default: ~/.local); builds idiot-store,
                 #   idiot-helper and idiot-fetch (needs cargo)

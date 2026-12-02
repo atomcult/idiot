@@ -787,7 +787,8 @@ when it's needed.
 ```sh
 make check    # shfmt + shellcheck, cargo fmt --check + clippy
 make fmt      # auto-format shell and Rust files
-cargo test --manifest-path tools/idiot-store/Cargo.toml   # helper unit tests (offline)
+make test     # the Rust helpers' unit tests and tests/unit/ (offline, no snap)
+make test-sh  # tests/unit/ alone (seconds; the pre-commit hook runs it)
 make purge    # uninstall + delete all user data
 ```
 

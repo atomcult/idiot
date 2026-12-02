@@ -1,0 +1,43 @@
+#!/bin/sh
+# tests/unit/run - fast checks of idiot's shell code
+#
+# Usage: tests/unit/run [<check>...]
+# Runs each tests/unit/*.sh (or the named ones) in a fresh temporary HOME,
+# data, cache and runtime directory, with a clean environment: no snap,
+# LXD, network or credentials. Each check prints ok/FAIL/skip/known lines
+# (tests/unit/lib); the run fails if any line is FAIL.
+
+unit="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "${unit}/../.." && pwd)"
+log="$(mktemp)" || exit 1
+trap 'rm -f "${log}"' EXIT
+
+if [ "$#" -eq 0 ]; then
+	set -- "${unit}"/*.sh
+	[ -f "${1}" ] || set --
+fi
+for check in "$@"; do
+	case "${check}" in
+	*/*) ;;
+	*) check="${unit}/${check%.sh}.sh" ;;
+	esac
+	[ -f "${check}" ] || {
+		printf 'FAIL  %s: no such check\n' "${check}" | tee -a "${log}"
+		continue
+	}
+	t="$(mktemp -d)" || exit 1
+	mkdir -p "${t}/home" "${t}/data" "${t}/cache" "${t}/run"
+	chmod 700 "${t}/run"
+	(cd "${t}" && env -i PATH="${PATH}" TERM=dumb NO_COLOR=1 LANG=C.UTF-8 \
+		HOME="${t}/home" IDIOT_DATA_HOME="${t}/data" IDIOT_CACHE_DIR="${t}/cache" \
+		XDG_RUNTIME_DIR="${t}/run" UNIT="${unit}" ROOT="${root}" TMPDIR="${t}" \
+		sh "${check}" 2>&1) | tee -a "${log}"
+	rm -rf "${t:?}"
+done
+
+passed="$(grep -c '^ok ' "${log}")"
+failed="$(grep -c '^FAIL ' "${log}")"
+skipped="$(grep -c '^skip ' "${log}")"
+known="$(grep -c '^known ' "${log}")"
+printf '== unit: %s passed, %s failed, %s skipped, %s known\n' "${passed}" "${failed}" "${skipped}" "${known}"
+[ "${failed}" -eq 0 ]

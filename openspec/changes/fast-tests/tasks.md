@@ -2,10 +2,10 @@
 
 ## 1. Test runner and `make test`
 
-- [ ] 1.1 Add `tests/unit/run`: for each `tests/unit/*.sh`, make a temporary directory, set `HOME`, `IDIOT_DATA_HOME`, `IDIOT_CACHE_DIR`, `XDG_RUNTIME_DIR` and `NO_COLOR` for it, run the file with `ok`/`fail`/`skip`/`known` helpers, and remove the directory. Exit 1 if any line is `FAIL`. Verify: a scratch check file with one `fail` makes `tests/unit/run` exit 1; removing it exits 0.
-- [ ] 1.2 Add `test-rust` (`cargo test --quiet --locked --workspace` on tools/Cargo.toml), `test-sh` (`tests/unit/run`) and `test` (both) to the Makefile, and add `tests/unit/*` to the shfmt and shellcheck lists. Verify: `make test` runs the tests of all four crates (the output names idiot-store, idiot-helper, idiot-fetch and idiot-ui) and the sh runner.
-- [ ] 1.3 Replace the `cargo test --manifest-path tools/idiot-store/Cargo.toml` line in the README's Development section with `make test` and `make test-sh`, and add both to CLAUDE.md's Commands block. Verify: grep finds no `--manifest-path tools/idiot-store` in README.md.
-- [ ] 1.4 Run `make check` until it passes, then commit: `test: add make test with a sh runner and the workspace's cargo tests`.
+- [x] 1.1 Add `tests/unit/run`: for each `tests/unit/*.sh`, make a temporary directory, set `HOME`, `IDIOT_DATA_HOME`, `IDIOT_CACHE_DIR`, `XDG_RUNTIME_DIR` and `NO_COLOR` for it, run the file with `ok`/`fail`/`skip`/`known` helpers, and remove the directory. Exit 1 if any line is `FAIL`. Verify: a scratch check file with one `fail` makes `tests/unit/run` exit 1; removing it exits 0.
+- [x] 1.2 Add `test-rust` (`cargo test --quiet --locked --workspace` on tools/Cargo.toml), `test-sh` (`tests/unit/run`) and `test` (both) to the Makefile, and add `tests/unit/*` to the shfmt and shellcheck lists. Verify: `make test` runs the tests of all four crates (the output names idiot-store, idiot-helper, idiot-fetch and idiot-ui) and the sh runner.
+- [x] 1.3 Replace the `cargo test --manifest-path tools/idiot-store/Cargo.toml` line in the README's Development section with `make test` and `make test-sh`, and add both to CLAUDE.md's Commands block. Verify: grep finds no `--manifest-path tools/idiot-store` in README.md.
+- [x] 1.4 Run `make check` until it passes, then commit: `test: add make test with a sh runner and the workspace's cargo tests`.
 
 ## 2. First checks
 
