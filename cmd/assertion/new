@@ -18,7 +18,7 @@ usage() {
 	help_heading "Options:"
 	help_option "--set <header>=<value>" "Give a header (never asked)"
 	help_option "--add <header>=<value>" "Add to a list header (models, ssh-keys, serials…)"
-	help_option "--snap <name>[=<channel>]" "Add a snap (validation set: =invalid marks it invalid)"
+	help_option "--snap <name>[=<channel>][,optional]" "Add a snap; =optional without a channel (validation set: =invalid)"
 	help_option "--classic" "Model: a classic model (default: asked on a terminal, else Ubuntu Core)"
 	help_option "--arch <arch>" "Target architecture (default: UBUNTU_STORE_ARCH, else the host's)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"

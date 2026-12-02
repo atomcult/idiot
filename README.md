@@ -431,6 +431,7 @@ $ sudo snap ack hello.assert && sudo snap install ./hello-world_29.snap
 $ idiot assertion new model                    # the whole draft in one sheet, checked as you go
 $ idiot assertion new model --classic          # a classic model: distribution, optional gadget/kernel
 $ idiot assertion new validation-set --snap core26=latest/stable --no-edit
+$ idiot assertion new validation-set --snap hello=optional --snap core26=latest/stable,optional --no-edit
 $ idiot assertion new system-user              # SSH keys from ~/.ssh, an optional password
 $ idiot assertion edit kiosk.json --refresh    # bump the revision, look the snaps up again
 $ IDIOT_UI=plain idiot assertion new model     # one header at a time, then $EDITOR

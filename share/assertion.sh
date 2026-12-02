@@ -325,12 +325,15 @@ as_pick_snap() {
     printf '%s' "${_aps_p:-${_aps_q}}"
 }
 
-# Add snap $1 to a model, in channel $2 (empty: pick on a terminal, else
-# latest/stable). Fills its id, type and default-channel from the store;
-# essential snaps get no presence, others presence required. $3 is the
-# type to give a snap the store doesn't show. Fails (as_fail) on a store
-# problem, leaving the records as they were.
+# Add snap $1 to a model, in channel $2 (empty or "-": pick on a terminal,
+# else latest/stable). Fills its id, type and default-channel from the
+# store; essential snaps get no presence, others presence $4 (default
+# required). $3 is the type to give a snap the store doesn't show. Fails
+# (as_fail) on a store problem, or a presence for an essential snap,
+# leaving the records as they were.
 as_model_snap() {
+    _ams_pres="${4:-}"
+    [ "${2:-}" != - ] || set -- "${1}" '' "${3:-}" "${_ams_pres}"
     _ams_grade="$(as_get grade || printf signed)"
     _ams_base="$(as_get base || :)"
     _ams_rc=0
@@ -351,7 +354,7 @@ as_model_snap() {
         as_put f default-channel "${_ams_ch}"
         case "${_ams_type}" in
         snapd | kernel | gadget | base) ;;
-        *) as_put f presence required ;;
+        *) as_put f presence "${_ams_pres:-required}" ;;
         esac
         return 0
     fi
@@ -374,6 +377,14 @@ as_model_snap() {
     # snapd's model calls a classic core "core"; the store says "os"
     [ "${_ams_type}" != os ] || _ams_type=core
     _ams_conf="$(as_channel_field "${1}" "${_ams_ch}" 8)"
+    if [ -n "${_ams_pres}" ]; then
+        case "${_ams_type}" in
+        snapd | kernel | gadget | base)
+            as_fail "snaps[${1}]" "${1} is the model's ${_ams_type} snap, an essential one: it can't be given a presence"
+            return 1
+            ;;
+        esac
+    fi
     as_drop_snap "${1}"
     as_put s "${1}"
     as_put f id "$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
@@ -388,15 +399,15 @@ as_model_snap() {
     fi
     case "${_ams_type}" in
     snapd | kernel | gadget) ;;
-    *) [ "${1}" = "${_ams_base}" ] || as_put f presence required ;;
+    *) [ "${1}" = "${_ams_base}" ] || as_put f presence "${_ams_pres:-required}" ;;
     esac
 }
 
 # Add snap $1 to a validation set, at the ${as_arch} revision in channel
-# $2 (empty: pick on a terminal, else latest/stable), or as invalid
-# ($2 = invalid). Warns when another architecture has another revision
-# there. Fails (as_fail) on a store problem, leaving the records as they
-# were.
+# $2 (empty: pick on a terminal, else latest/stable), with no revision
+# ($2 = "-"), or as invalid ($2 = invalid). Its presence is $3 (default
+# required). Warns when another architecture has another revision there.
+# Fails (as_fail) on a store problem, leaving the records as they were.
 as_vs_snap() {
     _avs_rc=0
     as_lookup "${1}" || _avs_rc=$?
@@ -411,6 +422,14 @@ as_vs_snap() {
         as_put s "${1}"
         as_put f id "${_avs_id}"
         as_put f presence invalid
+        return 0
+    fi
+    if [ "${2:-}" = - ]; then
+        # no channel: any revision
+        as_drop_snap "${1}"
+        as_put s "${1}"
+        as_put f id "${_avs_id}"
+        as_put f presence "${3:-required}"
         return 0
     fi
     _avs_ch="${2:-}"
@@ -435,7 +454,7 @@ as_vs_snap() {
     as_drop_snap "${1}"
     as_put s "${1}"
     as_put f id "${_avs_id}"
-    as_put f presence required
+    as_put f presence "${3:-required}"
     as_put f revision "${_avs_rev}"
 }
 
@@ -466,20 +485,68 @@ as_essentials() {
     fi
 }
 
-# The --snap answers (name[=channel] lines in ${as_snaps_given}), each
-# looked up and added with function $1 (as_model_snap or as_vs_snap).
+# Split a --snap answer, <name>[=<channel>][,<presence>], into as_sa_name,
+# as_sa_chan and as_sa_pres. A presence with no channel (=optional,
+# =required, or name,optional) gives the channel "-": none, so a
+# validation set gets no new revision. =invalid stays a channel (as the
+# sheet's menu gives it). Dies on a presence other than required or
+# optional, and on invalid after a comma.
+as_snap_arg() {
+    as_sa_pres=''
+    _asa="${1}"
+    case "${_asa}" in
+    *,*)
+        as_sa_pres="${_asa##*,}"
+        _asa="${_asa%,*}"
+        case "${as_sa_pres}" in
+        required | optional) ;;
+        invalid) die "--snap ${1}: invalid goes without a channel — --snap ${_asa%%=*}=invalid" ;;
+        *) die "--snap ${1}: the presence after the comma is required or optional, not '${as_sa_pres}'" ;;
+        esac
+        ;;
+    esac
+    as_sa_name="${_asa%%=*}"
+    as_sa_chan=''
+    [ "${as_sa_name}" = "${_asa}" ] || as_sa_chan="${_asa#*=}"
+    case "${as_sa_chan}" in
+    required | optional)
+        [ -z "${as_sa_pres}" ] || die "--snap ${1}: give the presence once"
+        as_sa_pres="${as_sa_chan}"
+        as_sa_chan=-
+        ;;
+    '') [ -z "${as_sa_pres}" ] || as_sa_chan=- ;;
+    esac
+}
+
+# The names of a model's essential snaps known before any lookup: snapd,
+# the base, and the gadget and kernel as_essentials proposes.
+as_essential_names() {
+    printf 'snapd\n'
+    _aen_b="$(as_get base || printf core26)"
+    printf '%s\n' "${_aen_b}"
+    as_essentials "${_aen_b}" | awk '($1 == "gadget" || $1 == "kernel") && $2 != "" { print $2 }'
+}
+
+# The --snap answers (lines in ${as_snaps_given}, see as_snap_arg), each
+# looked up and added with function $1 (as_model_snap or as_vs_snap). A
+# model's essential snap given a presence fails here, before any lookup.
 as_given_snaps() {
     [ -n "${as_snaps_given:-}" ] || return 0
     while IFS= read -r _ags; do
         [ -n "${_ags}" ] || continue
-        _ags_n="${_ags%%=*}"
-        _ags_c=''
-        [ "${_ags_n}" = "${_ags}" ] || _ags_c="${_ags#*=}"
+        as_snap_arg "${_ags}"
+        _ags_n="${as_sa_name}" _ags_c="${as_sa_chan}" _ags_p="${as_sa_pres}"
+        if [ -n "${_ags_p}" ] && [ "${as_type}" = model ] &&
+            as_essential_names | grep -qx -- "${_ags_n}"; then
+            die "${_ags_n} is an essential snap of the model: it can't be given a presence (--snap ${_ags})"
+        fi
         # edit: a snap the file has is updated in place, keeping its fields
         if [ "${as_mode:-new}" = edit ] && as_snap_names | grep -qx -- "${_ags_n}"; then
-            as_refresh_snap "${_ags_n}" "${_ags_c}"
+            as_refresh_snap "${_ags_n}" "${_ags_c}" "${_ags_p}"
+        elif [ "${1}" = as_model_snap ]; then
+            as_model_snap "${_ags_n}" "${_ags_c}" '' "${_ags_p}" || as_keep_snap "${_ags_n}" "${_ags_c#-}"
         else
-            "${1}" "${_ags_n}" "${_ags_c}" || as_keep_snap "${_ags_n}" "${_ags_c}"
+            as_vs_snap "${_ags_n}" "${_ags_c}" "${_ags_p}" || as_keep_snap "${_ags_n}" "${_ags_c#-}"
         fi
     done <<EOF
 ${as_snaps_given}
@@ -780,9 +847,12 @@ as_unset_snap_field() {
 # keeping the fields idiot doesn't set: a model snap's id and type (and
 # default-channel when channel $2 is given); a validation-set snap's id
 # and, from channel $2 (asked on a terminal), its revision, or with
-# $2 = invalid its presence. Without a channel off a terminal a
-# validation-set snap keeps its revision.
+# $2 = invalid its presence. Without a channel off a terminal, or with
+# $2 = "-", a validation-set snap keeps its revision. A presence $3 is
+# set (refused for a model's essential snap); without one the snap keeps
+# its own, except that an invalid snap given a channel becomes required.
 as_refresh_snap() {
+    _ars_pres="${3:-}"
     _ars_rc=0
     as_lookup "${1}" || _ars_rc=$?
     [ "${_ars_rc}" -ne 5 ] || return 1
@@ -798,7 +868,7 @@ as_refresh_snap() {
     as_set_snap_field "${1}" id "$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
     if [ "${_ars_type}" = model ]; then
         _ars_ch="$(as_snap_field "${1}" default-channel)"
-        if [ -n "${2:-}" ]; then
+        if [ -n "${2:-}" ] && [ "${2}" != - ]; then
             _ars_ch="$(as_track "${2}")"
             if [ -z "$(as_channel_field "${1}" "${_ars_ch}" 4)" ]; then
                 as_not_released "${1}" "${_ars_ch}"
@@ -813,6 +883,20 @@ as_refresh_snap() {
         else
             as_warn "snaps[${1}]" "${1}: no ${as_arch} revision in ${_ars_ch:-latest/stable} — its type is kept"
         fi
+        if [ -n "${_ars_pres}" ]; then
+            _ars_t="$(as_snap_field "${1}" type)"
+            case "${_ars_t}" in
+            snapd | kernel | gadget | base)
+                as_fail "snaps[${1}]" "${1} is the model's ${_ars_t} snap, an essential one: it can't be given a presence"
+                return 1
+                ;;
+            esac
+            [ "${1}" != "$(as_get base || :)" ] || {
+                as_fail "snaps[${1}]" "${1} is the model's base, an essential snap: it can't be given a presence"
+                return 1
+            }
+            as_set_snap_field "${1}" presence "${_ars_pres}"
+        fi
         return 0
     fi
     _ars_ch="${2:-}"
@@ -821,17 +905,29 @@ as_refresh_snap() {
         as_unset_snap_field "${1}" revision
         return 0
     fi
+    # a presence without a channel keeps the revision
+    if [ "${_ars_ch}" = - ]; then
+        as_set_snap_field "${1}" presence "${_ars_pres:-required}"
+        return 0
+    fi
     if [ -z "${_ars_ch}" ] && [ "${as_asking}" -eq 1 ]; then
         _ars_ch="$(as_pick_channel "${1}" latest/stable)" || as_cancel
     fi
-    [ -n "${_ars_ch}" ] || return 0
+    if [ -z "${_ars_ch}" ]; then
+        [ -z "${_ars_pres}" ] || as_set_snap_field "${1}" presence "${_ars_pres}"
+        return 0
+    fi
     _ars_ch="$(as_track "${_ars_ch}")"
     _ars_rev="$(as_channel_field "${1}" "${_ars_ch}" 4)"
     if [ -z "${_ars_rev}" ]; then
         as_not_released "${1}" "${_ars_ch}"
         return 1
     fi
-    [ "$(as_snap_field "${1}" presence)" != invalid ] || as_set_snap_field "${1}" presence required
+    if [ -n "${_ars_pres}" ]; then
+        as_set_snap_field "${1}" presence "${_ars_pres}"
+    elif [ "$(as_snap_field "${1}" presence)" = invalid ]; then
+        as_set_snap_field "${1}" presence required
+    fi
     as_set_snap_field "${1}" revision "${_ars_rev}"
 }
 
@@ -1173,12 +1269,19 @@ as_sheet_fill() {
     grep "^snap${AS_TAB}" "${work}/result" >"${work}/fill" || :
     while IFS="${AS_TAB}" read -r _ _asf_n _asf_c _asf_k; do
         _asf_rc=0
+        # the presence the sheet left (p), kept through the lookup; an
+        # invalid one is the invalid "channel"
+        _asf_p="$(as_snap_field "${_asf_n}" presence)"
+        [ "${_asf_p}" != invalid ] || {
+            _asf_c=invalid
+            _asf_p=''
+        }
         if [ "${_asf_k}" = changed ]; then
-            as_refresh_snap "${_asf_n}" "${_asf_c}" || _asf_rc=1
+            as_refresh_snap "${_asf_n}" "${_asf_c}" "${_asf_p}" || _asf_rc=1
         elif [ "${as_type}" = model ]; then
-            as_model_snap "${_asf_n}" "${_asf_c}" "$(as_snap_field "${_asf_n}" type)" || _asf_rc=1
+            as_model_snap "${_asf_n}" "${_asf_c}" "$(as_snap_field "${_asf_n}" type)" "${_asf_p}" || _asf_rc=1
         else
-            as_vs_snap "${_asf_n}" "${_asf_c}" || _asf_rc=1
+            as_vs_snap "${_asf_n}" "${_asf_c}" "${_asf_p}" || _asf_rc=1
         fi
         [ "${_asf_rc}" -eq 0 ] || printf '%s\t%s\n' "${_asf_n}" "${_asf_c}" >>"${work}/pending"
     done <"${work}/fill"

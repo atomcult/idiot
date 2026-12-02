@@ -20,7 +20,7 @@ usage() {
 	echo >&2
 	help_heading "Options:"
 	help_option "--refresh" "Look every snap's ID (and type, or revision) up again"
-	help_option "--snap <name>[=<channel>]" "Update a snap from that channel, or add it"
+	help_option "--snap <name>[=<channel>][,optional]" "Update a snap from that channel, or add it; ,required too"
 	help_option "--set <header>=<value>" "Give a header (never asked)"
 	help_option "--add <header>=<value>" "Add to a list header"
 	help_option "--arch <arch>" "Target architecture (default: the model's, else UBUNTU_STORE_ARCH or the host's)"
@@ -161,7 +161,7 @@ main() {
 	if [ "${refresh}" -eq 1 ] && [ "${type}" != system-user ]; then
 		as_snap_names >"${work}/names"
 		while IFS= read -r _n; do
-			printf '%s' "${as_snaps_given}" | sed 's/=.*//' | grep -qx -- "${_n}" && continue
+			printf '%s' "${as_snaps_given}" | sed 's/[=,].*//' | grep -qx -- "${_n}" && continue
 			as_refresh_snap "${_n}" ''
 		done <"${work}/names"
 	fi

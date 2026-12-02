@@ -112,6 +112,36 @@ grep -q '"sequence": "1"' bare-host-set-1.json &&
 	ok "assertion new validation-set: sequence 1, a revision from the channel" ||
 	fail "assertion new validation-set: $(head -n 3 "${work}/err" | tr '\n' ' ')"
 
+# snapf <draft> <snap> <field>: that snap entry's field (empty when absent)
+snapf() {
+	awk -v n="${2}" -v f="${3}" '
+		/^    \{/ { cur = 0 }
+		$0 ~ "^      \"name\": \"" n "\"" { cur = 1 }
+		cur && $0 ~ "^      \"" f "\": " { sub(/^[^:]*: "/, ""); sub(/",?$/, ""); print; exit }' "${1}"
+}
+# a presence on --snap: optional with no channel (no revision), optional at
+# a channel's revision, kept when editing, and refused for an essential snap
+idiot assertion new validation-set --set account-id=abcDEF123 --set name=bh-opt \
+	--snap hello=optional --snap core24=latest/stable,optional --arch amd64 --no-edit 2>"${work}/err" </dev/null
+[ "$(snapf bh-opt-1.json hello presence)" = optional ] && [ -z "$(snapf bh-opt-1.json hello revision)" ] &&
+	[ "$(snapf bh-opt-1.json core24 presence)" = optional ] && [ -n "$(snapf bh-opt-1.json core24 revision)" ] &&
+	ok "assertion new validation-set: =optional has no revision, =<channel>,optional has one" ||
+	fail "assertion new validation-set --snap …optional: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+rev="$(snapf bare-host-set-1.json core24 revision)"
+cp bare-host-set-1.json bh-pin.json
+idiot assertion edit bh-pin.json --snap core24=optional --no-edit 2>"${work}/err" </dev/null
+[ "$(snapf bh-pin.json core24 presence)" = optional ] && [ -n "${rev}" ] && [ "$(snapf bh-pin.json core24 revision)" = "${rev}" ] &&
+	ok "assertion edit: a pinned snap made optional keeps its revision" ||
+	fail "assertion edit --snap core24=optional: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+idiot assertion new model --set model=bh-opt --set brand-id=abcDEF123 --set base=core24 --arch amd64 \
+	--snap hello=latest/stable,optional --no-edit -o bh-opt-model.json 2>"${work}/err" </dev/null
+[ "$(snapf bh-opt-model.json hello presence)" = optional ] &&
+	[ "$(snapf bh-opt-model.json hello default-channel)" = latest/stable ] &&
+	ok "assertion new model: an app snap at a channel, optional" ||
+	fail "assertion new model --snap hello=latest/stable,optional: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+fails "new model: an essential snap can't be given a presence" 'pc is an essential snap' \
+	new model --set model=k --set brand-id=a --set base=core24 --snap pc=24/stable,optional --arch amd64 --no-edit -o -
+
 idiot assertion new system-user --set email=dev@example.com --set username=dev \
 	--set brand-id=abc --add models=kiosk --add ssh-keys='ssh-ed25519 AAAA dev@host' \
 	--no-edit 2>"${work}/err" </dev/null

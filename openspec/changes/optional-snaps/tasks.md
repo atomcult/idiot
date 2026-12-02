@@ -1,27 +1,27 @@
 ## 1. Presence on `--snap`
 
-- [ ] 1.1 In `share/assertion.sh` `as_given_snaps`, parse `<name>[=<channel>][,<presence>]`:
+- [x] 1.1 In `share/assertion.sh` `as_given_snaps`, parse `<name>[=<channel>][,<presence>]`:
   - `=optional`, `=required` and `=invalid` with no comma are a presence with no channel.
   - A presence other than `required` or `optional` after a comma is refused.
   - `invalid` after a comma is refused: `invalid` goes without a channel.
 
   Verify: `make check`, and the bare-host checks in 1.4.
-- [ ] 1.2 Give `as_model_snap`, `as_vs_snap` and `as_refresh_snap` a presence argument (empty: keep the draft's, or the default).
+- [x] 1.2 Give `as_model_snap`, `as_vs_snap` and `as_refresh_snap` a presence argument (empty: keep the draft's, or the default).
   - Refuse a presence on an essential snap: by name (snapd, the base, `as_essentials`' gadget and kernel names) before any lookup, and by looked-up type before writing the record.
   - Keep "an invalid snap given a channel becomes required" only when no presence is given.
   - Update the functions' header comments.
 
   Verify: on amd64, `idiot assertion new validation-set --no-edit -o - --snap core24=latest/stable,optional` gives `optional` with a revision; `--snap hello=optional` gives no revision; a model with `--snap pc=24/stable,optional` fails before contacting the store.
-- [ ] 1.3 Make `as_sheet_fill` pass each snap's presence from the records to those functions, so the sheet's choice holds. Verify: covered by 3.3's bare-host check.
-- [ ] 1.4 Add checks to `tests/bare-host.d/assertion-writer`:
+- [x] 1.3 Make `as_sheet_fill` pass each snap's presence from the records to those functions, so the sheet's choice holds. Verify: covered by 3.3's bare-host check.
+- [x] 1.4 Add checks to `tests/bare-host.d/assertion-writer`:
   - a validation set with `=optional` (no revision) and `=latest/stable,optional` (revision);
   - an edit making a pinned snap optional (revision kept);
   - a model with `--snap <app>=latest/stable,optional`;
   - an essential snap given a presence (refused, nothing written).
 
   Verify: run in a `local:` container with the built snap, or ask the user to run bare-host.
-- [ ] 1.5 Update the `--snap` help in `cmd/assertion/new` and `cmd/assertion/edit`, the `--snap` syntax in `skills/using-idiot/references/commands.md`, and the README's assertion section. Verify: `--help` output, and grep for `,optional` in both docs.
-- [ ] 1.6 Run `make check` until it passes, then commit: `feat(assertion): give a snap's presence with --snap`.
+- [x] 1.5 Update the `--snap` help in `cmd/assertion/new` and `cmd/assertion/edit`, the `--snap` syntax in `skills/using-idiot/references/commands.md`, and the README's assertion section. Verify: `--help` output, and grep for `,optional` in both docs.
+- [x] 1.6 Run `make check` until it passes, then commit: `feat(assertion): give a snap's presence with --snap`.
 
 ## 2. console-conf and `--no-snap`
 
