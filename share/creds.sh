@@ -280,6 +280,23 @@ whoami_cache_path() {
     printf '%s/whoami/%s' "${IDIOT_CACHE_DIR}" "${1}"
 }
 
+# Print saved credential $1's account ID from its cached account status
+# (idiot auth status), when that is still good: the credential hasn't
+# expired (or its expiry is unknown) and its file isn't newer than the
+# cache. Fails otherwise; never contacts the store.
+cached_account_id() {
+    _cai_c="$(whoami_cache_path "${1}")"
+    _cai_f="${IDIOT_AUTH_DIR}/${1}"
+    [ -f "${_cai_c}" ] && [ -f "${_cai_f}" ] || return 1
+    [ -z "$(find "${_cai_f}" -newer "${_cai_c}" 2>/dev/null)" ] || return 1
+    if _cai_e="$(read_expiry "${1}")"; then
+        [ "${_cai_e}" -gt "$(date -u +%s)" ] || return 1
+    fi
+    _cai_id="$(sed -n 's/^id: //p' "${_cai_c}" | head -n 1)"
+    [ -n "${_cai_id}" ] || return 1
+    printf '%s' "${_cai_id}"
+}
+
 # Print the path of the idiot-store helper (see helper_path), or die. Use as
 # `h="$(store_helper)" || exit 1`.
 store_helper() {

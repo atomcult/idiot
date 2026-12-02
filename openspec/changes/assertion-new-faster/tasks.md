@@ -5,14 +5,14 @@
 
 ## 2. Cached account and the prefetch
 
-- [ ] 2.1 Make `as_account_id` in `share/assertion.sh` use the whoami cache:
+- [x] 2.1 Make `as_account_id` in `share/assertion.sh` use the whoami cache:
   - only for a named credential that hasn't expired, and when the credential file is not newer than the cache;
   - write a live answer back to the cache, private.
 
   Verify: with a cached saved credential, `idiot assertion new model --no-edit -o - --set model=t` makes no `whoami` request (check with a stub `idiot-store` in a copied tree's `libexec/`, which logs its subcommands).
-- [ ] 2.2 Add `as_prefetch`. It computes the snaps to look up (new: `--snap` names, essentials and console-conf for the base and architecture; edit: all snaps with `--refresh` or `--snap`) and starts `idiot-store info --into "${work}"` in the background. Record its pid and list. Kill the job in the cleanup trap of `cmd/assertion/new` and `cmd/assertion/edit`. Verify: with the stub helper, a `--no-edit` model run calls `info` once with all the snaps.
-- [ ] 2.3 Make `as_lookup` wait for the prefetch while it runs and the snap is in its list, then read the files. Other snaps are looked up singly as before. Verify: the stub run in 2.2 makes no other `info` calls; plain mode with a `--snap` outside the list makes one more.
-- [ ] 2.4 Run `make check` until it passes, then commit: `perf(assertion): look the snaps up once, in the background`.
+- [x] 2.2 Add `as_prefetch`. It computes the snaps to look up (new: `--snap` names, essentials and console-conf for the base and architecture; edit: all snaps with `--refresh` or `--snap`) and starts `idiot-store info --into "${work}"` in the background. Record its pid and list. Kill the job in the cleanup trap of `cmd/assertion/new` and `cmd/assertion/edit`. Verify: with the stub helper, a `--no-edit` model run calls `info` once with all the snaps.
+- [x] 2.3 Make `as_lookup` wait for the prefetch while it runs and the snap is in its list, then read the files. Other snaps are looked up singly as before. Verify: the stub run in 2.2 makes no other `info` calls; plain mode with a `--snap` outside the list makes one more.
+- [x] 2.4 Run `make check` until it passes, then commit: `perf(assertion): look the snaps up once, in the background`.
 
 ## 3. The sheet opens first
 

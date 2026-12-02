@@ -51,6 +51,7 @@ usage() {
 
 _cleanup() {
 	as_restore_tty
+	as_prefetch_stop
 	[ -z "${work:-}" ] || rm -rf "${work:?}"
 }
 
@@ -175,6 +176,7 @@ main() {
 	helper idiot-helper >/dev/null || exit 1
 
 	as_mode=new as_type="${type}"
+	as_prefetch
 	case "${type}" in
 	model)
 		as_model_headers

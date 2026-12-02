@@ -207,15 +207,67 @@ as_account_id() {
     if [ "${as_account_done}" -eq 0 ]; then
         as_account_done=1
         if query_cred "${cred:-}"; then
-            _aa_h="$(store_helper)" || exit 1
-            # shellcheck disable=SC2154 # query_file is set by query_cred
-            as_account="$("${_aa_h}" whoami ${query_file:+--file "${query_file}"} 2>/dev/null |
-                sed -n 's/^id: //p')" || as_account=''
+            # a saved credential's cached account, else the store's answer
+            # (cached for the next time)
+            # shellcheck disable=SC2154 # query_cred is set by query_cred
+            if [ -n "${query_cred}" ] && as_account="$(cached_account_id "${query_cred}")"; then
+                :
+            else
+                _aa_h="$(store_helper)" || exit 1
+                # shellcheck disable=SC2154 # query_file is set by query_cred
+                _aa_raw="$("${_aa_h}" whoami ${query_file:+--file "${query_file}"} 2>/dev/null)" || _aa_raw=''
+                as_account="$(printf '%s\n' "${_aa_raw}" | sed -n 's/^id: //p' | head -n 1)"
+                if [ -n "${as_account}" ] && [ -n "${query_cred}" ] && [ -f "${IDIOT_AUTH_DIR}/${query_cred}" ]; then
+                    _aa_c="$(whoami_cache_path "${query_cred}")"
+                    (umask 077 && mkdir -p "${_aa_c%/*}" && printf '%s\n' "${_aa_raw}" >"${_aa_c}") 2>/dev/null || :
+                fi
+            fi
             [ -n "${as_account}" ] ||
                 say "${YELLOW}!${RESET} couldn't read the account behind the credential — asking for it"
         fi
     fi
     printf '%s' "${as_account}"
+}
+
+# Look up, in the background, the snaps this run will need: the --snap
+# names and, for a new model, the base's proposals (as_essentials); for an
+# edit with as_prefetch_all=1 (--refresh), every snap. One idiot-store info
+# --into run, one snap after another on one connection, writes each
+# answer where as_lookup keeps them; as_lookup waits for it. Records the
+# names in ${work}/prefetch.list; ${work}/prefetch.done marks the end.
+as_prefetch() {
+    : >"${work}/prefetch.list"
+    [ "${as_type}" != system-user ] || return 0
+    {
+        printf '%s' "${as_snaps_given:-}" | sed 's/[=,].*//'
+        if [ "${as_mode}" = new ] && [ "${as_type}" = model ]; then
+            as_essentials "$(as_get base || printf core26)" | awk 'NF >= 2 { print $2 }'
+        elif [ "${as_mode}" = edit ] && [ "${as_prefetch_all:-0}" -eq 1 ]; then
+            as_snap_names
+        fi
+    } | awk '/^[a-z0-9][a-z0-9-]*$/ && !seen[$0]++' >"${work}/prefetch.list"
+    [ -s "${work}/prefetch.list" ] || return 0
+    _apf_h="$(store_helper)" || return 0
+    query_cred "${cred:-}" || :
+    (
+        # shellcheck disable=SC2046 # snap names, one word each
+        "${_apf_h}" info ${query_file:+--file "${query_file}"} \
+            ${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} --into "${work}" \
+            $(cat "${work}/prefetch.list") >/dev/null 2>"${work}/prefetch.err" &
+        printf '%s\n' "$!" >"${work}/prefetch.pid"
+        wait "$!"
+        : >"${work}/prefetch.done"
+    ) &
+    as_prefetch_pid=$!
+}
+
+# Stop a prefetch still running (on exit): the helper, then its shell.
+as_prefetch_stop() {
+    [ -n "${as_prefetch_pid:-}" ] || return 0
+    [ ! -e "${work}/prefetch.done" ] || return 0
+    _aps_h="$(cat "${work}/prefetch.pid" 2>/dev/null)" || _aps_h=''
+    [ -z "${_aps_h}" ] || kill "${_aps_h}" 2>/dev/null || :
+    kill "${as_prefetch_pid}" 2>/dev/null || :
 }
 
 # Succeed when there is a credential to take account defaults from.
@@ -251,6 +303,16 @@ as_track() {
 # on another error (as_fail: in sheet mode, collected once).
 as_lookup() {
     _al_f="${work}/info.${1}"
+    # the prefetch is looking it up: wait for its answer (at most two
+    # minutes); a prefetch failure is tried again here, to report it
+    if [ -s "${work}/prefetch.list" ] && grep -qx -- "${1}" "${work}/prefetch.list"; then
+        _al_w=0
+        while [ ! -e "${work}/prefetch.done" ] && [ "${_al_w}" -lt 1200 ]; do
+            sleep 0.1
+            _al_w=$((_al_w + 1))
+        done
+        [ ! -s "${_al_f}.fail" ] || rm -f "${_al_f}.fail"
+    fi
     # looked up already: found, or the store doesn't show it
     [ ! -s "${_al_f}" ] || return 0
     [ ! -f "${_al_f}.none" ] || return 4

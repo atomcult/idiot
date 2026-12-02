@@ -43,6 +43,7 @@ usage() {
 
 _cleanup() {
 	as_restore_tty
+	as_prefetch_stop
 	[ -z "${work:-}" ] || rm -rf "${work:?}"
 }
 
@@ -147,6 +148,8 @@ main() {
 	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 
 	as_mode=edit as_type="${type}"
+	as_prefetch_all="${refresh}"
+	as_prefetch
 	case "${type}" in
 	model)
 		as_model_headers
