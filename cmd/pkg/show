@@ -29,6 +29,8 @@ main() {
 		"${IDIOT_PKG_DIR}/state/installed" 2>/dev/null)"
 	[ -z "${installed}" ] || printf 'Installed:   %s\n' "${installed}"
 	plan="$(mktemp)"
+	# shellcheck disable=SC2154 # PKG_LOCAL_IDX is pkg.sh's
+	trap 'rm -f "${plan}" "${PKG_LOCAL_IDX}"' EXIT
 	words="$(pkg_name_args "${1}")" || exit 1
 	# shellcheck disable=SC2086 # one word per line, none with spaces
 	if pkg_resolve --install ${words} >"${plan}"; then

@@ -14,7 +14,7 @@
 #                        state/installed (index line + asked|dep),
 #                        state/files/<pkg>, state/alt/<pkg>, state/base,
 #                        state/series (the suite they came from),
-#                        lock/ (held while packages change)
+#                        .lock (flock'd while packages change; the pid)
 #   ${IDIOT_PKG_CACHE}   lists/<suite>-<pocket>/ (verified InRelease text,
 #                        <comp>.xz, <comp>.sha256, when), merged.idx(.key),
 #                        debs/, stage/, series/<suite>-<pocket>-<arch>/ (any
@@ -81,8 +81,10 @@ pkg_dpkg_deb() {
 }
 
 # Where the index lines of the local .deb files a command was given go
-# (pkg_name_args writes them, pkg_resolve reads them).
-PKG_LOCAL_IDX="${IDIOT_PKG_CACHE}/local.idx"
+# (pkg_name_args writes them, pkg_resolve reads them): one file per command
+# ($$ is the command's, in its subshells too), so pkg show, which takes no
+# lock, never touches an install's. pkg_resolve and pkg_unlock remove it.
+PKG_LOCAL_IDX="${IDIOT_PKG_CACHE}/local.$$.idx"
 
 # The index line (with the pocket src:local) of local .deb file $1, or die
 # naming it when it isn't a binary package for this architecture.
@@ -229,33 +231,41 @@ pkg_script() {
     return 1
 }
 
-# Take the lock for changing packages, or die. A lock left by a process
-# that's gone is taken over. Released on exit.
+# Take the lock for changing packages, or die naming the pid that holds
+# it: a flock on ${IDIOT_PKG_DIR}/.lock, held on descriptor 9 for the
+# command's life, so the kernel drops it when the command ends however it
+# ends (nothing to take over). Cleans up on exit.
 pkg_lock() {
+    require flock "install util-linux"
     mkdir -p "${IDIOT_PKG_DIR}"
-    if ! mkdir "${IDIOT_PKG_DIR}/lock" 2>/dev/null; then
-        _pl_pid="$(cat "${IDIOT_PKG_DIR}/lock/pid" 2>/dev/null)" || _pl_pid=''
-        if [ -n "${_pl_pid}" ] && kill -0 "${_pl_pid}" 2>/dev/null; then
-            die "another idiot pkg command is running (pid ${_pl_pid})"
+    exec 9>>"${IDIOT_PKG_DIR}/.lock" || die "can't lock ${IDIOT_PKG_DIR}"
+    if ! flock -n 9; then
+        _pl_pid="$(cat "${IDIOT_PKG_DIR}/.lock" 2>/dev/null)" || _pl_pid=''
+        # a stopped command's children (a download) hold it until they end
+        if [ -n "${_pl_pid}" ] && ! kill -0 "${_pl_pid}" 2>/dev/null; then
+            die "an interrupted idiot pkg command (pid ${_pl_pid}) left a download or unpack running — try again in a moment"
         fi
-        say "${DIM}Taking over a lock left by an interrupted idiot pkg command${RESET}"
-        rm -rf "${IDIOT_PKG_DIR:?}/lock"
-        mkdir "${IDIOT_PKG_DIR}/lock" || die "can't lock ${IDIOT_PKG_DIR}"
+        die "another idiot pkg command is running${_pl_pid:+ (pid ${_pl_pid})}"
     fi
-    printf '%s\n' "$$" >"${IDIOT_PKG_DIR}/lock/pid"
+    printf '%s\n' "$$" >"${IDIOT_PKG_DIR}/.lock"
+    # an older idiot's lock directory
+    rm -rf "${IDIOT_PKG_DIR:?}/lock"
     trap 'pkg_unlock' EXIT
     trap 'pkg_unlock; exit 130' INT TERM
 }
 
 pkg_unlock() {
     rm -rf "${IDIOT_PKG_CACHE:?}/stage"
-    rm -rf "${IDIOT_PKG_DIR:?}/lock"
+    rm -f "${PKG_LOCAL_IDX:?}"
 }
 
 # Succeed if an idiot pkg command holds the lock (for idiot clean).
 pkg_locked() {
-    _pk_pid="$(cat "${IDIOT_PKG_DIR}/lock/pid" 2>/dev/null)" || return 1
-    kill -0 "${_pk_pid}" 2>/dev/null
+    [ -f "${IDIOT_PKG_DIR}/.lock" ] && command -v flock >/dev/null 2>&1 || return 1
+    (
+        exec 9>>"${IDIOT_PKG_DIR}/.lock" 2>/dev/null || exit 1
+        ! flock -n 9
+    )
 }
 
 # Say once when the base has changed since the packages were resolved

@@ -1,21 +1,21 @@
 ## 1. The lock and the local index
 
-- [ ] 1.1 Rewrite `pkg_lock` in `share/pkg.sh` as a `flock -n` on `${IDIOT_PKG_DIR}/.lock`:
+- [x] 1.1 Rewrite `pkg_lock` in `share/pkg.sh` as a `flock -n` on `${IDIOT_PKG_DIR}/.lock`:
   - `require flock` first.
   - Write the pid into the lock file once it is held. On failure, die naming the pid read from it.
   - Remove a leftover `lock/` directory once the lock is held.
   - Drop the takeover branch and its message.
 
   Update the header comment and the `lock/` line in the file's top comment. Verify: `make check`; on a snap install, `idiot pkg refresh & idiot pkg refresh` has one fail with "another idiot pkg command is running (pid N)"; after `kill -9` of a running `idiot pkg upgrade`, the next `idiot pkg refresh` runs with no lock message.
-- [ ] 1.2 Rewrite `pkg_locked` to test the same lock (`flock -n` in a subshell), so `idiot clean pkg` still leaves the cache alone while a pkg command runs. Verify: `idiot clean pkg -n` during `idiot pkg refresh` says an idiot pkg command is running.
-- [ ] 1.3 Make `PKG_LOCAL_IDX` per command: `pkg_name_args` creates it with `mktemp` under `${IDIOT_PKG_CACHE}`; `pkg_resolve` still removes it; an EXIT trap (combined with `pkg_lock`'s, which must not replace it) removes it on failure. Verify: after `idiot pkg show ./x.deb` and a failed `idiot pkg install ./bad.deb`, no `local.*` file is left in the cache.
-- [ ] 1.4 Add to `tests/bare-host.d/pkg`:
+- [x] 1.2 Rewrite `pkg_locked` to test the same lock (`flock -n` in a subshell), so `idiot clean pkg` still leaves the cache alone while a pkg command runs. Verify: `idiot clean pkg -n` during `idiot pkg refresh` says an idiot pkg command is running.
+- [x] 1.3 Make `PKG_LOCAL_IDX` per command: `pkg_name_args` creates it with `mktemp` under `${IDIOT_PKG_CACHE}`; `pkg_resolve` still removes it; an EXIT trap (combined with `pkg_lock`'s, which must not replace it) removes it on failure. Verify: after `idiot pkg show ./x.deb` and a failed `idiot pkg install ./bad.deb`, no `local.*` file is left in the cache.
+- [x] 1.4 Add to `tests/bare-host.d/pkg`:
   - two `idiot pkg refresh` started together: exactly one fails, naming the lock;
   - a `kill -9`'d `idiot pkg upgrade` followed by `idiot pkg list` and `idiot pkg install` working;
   - `idiot pkg show` of a second local `.deb` while `idiot pkg install` of the first runs (the install's package is installed).
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.5 Run `make check` until it passes, then commit: `fix(pkg): lock with flock and keep each command's local index apart`.
+- [x] 1.5 Run `make check` until it passes, then commit: `fix(pkg): lock with flock and keep each command's local index apart`.
 
 ## 2. Suite, Valid-Until and signature checks
 

@@ -84,6 +84,34 @@ o="$(idiot pkg upgrade 2>&1)"
 printf '%s' "${o}" | grep -q 'Everything is up to date' &&
 	ok "pkg: upgrade with nothing to do" || fail "pkg: upgrade: ${o}"
 
+# one pkg command at a time: two refreshes started together, one refused
+idiot pkg refresh >"${HOME}/r1.out" 2>&1 &
+r1=$!
+idiot pkg refresh >"${HOME}/r2.out" 2>&1 &
+r2=$!
+wait "${r1}" && rc1=0 || rc1=$?
+wait "${r2}" && rc2=0 || rc2=$?
+refused="$(grep -l 'another idiot pkg command is running (pid [0-9]*)' "${HOME}/r1.out" "${HOME}/r2.out" | wc -l)"
+[ "${refused}" -eq 1 ] && [ $((rc1 + rc2)) -gt 0 ] && { [ "${rc1}" -eq 0 ] || [ "${rc2}" -eq 0 ]; } &&
+	ok "pkg: two refreshes at once, one refused naming the lock's pid" ||
+	fail "pkg: two refreshes: rc ${rc1} ${rc2}, $(cat "${HOME}/r1.out" "${HOME}/r2.out" | tr '\n' '|')"
+rm -f "${HOME}/r1.out" "${HOME}/r2.out"
+# a killed command leaves no lock behind (once its children have ended)
+# (the host-side process the handoff runs, not the shell function)
+idiot pkg upgrade >/dev/null 2>&1 &
+up=$!
+sleep 1
+pkill -KILL -f 'lib/idiot/idiot pkg upgrade' 2>/dev/null || :
+wait "${up}" 2>/dev/null
+for _ in $(seq 60); do
+	o="$(idiot pkg list 2>&1)" && ! printf '%s' "${o}" | grep -q 'try again in a moment' && break
+	sleep 1
+done
+idiot pkg list >/dev/null 2>&1 && o="$(idiot pkg install tmux 2>&1)" &&
+	! printf '%s' "${o}" | grep -qi 'lock' &&
+	ok "pkg: after a kill -9, list and install run, no lock to take over" ||
+	fail "pkg: after kill -9: ${o}"
+
 o="$(idiot pkg install ripgrp 2>&1)" && fail "pkg: unknown name installed" ||
 	{ printf '%s' "${o}" | grep -q 'did you mean: ripgrep' &&
 		ok "pkg: unknown name suggests ripgrep" || fail "pkg: unknown name: ${o}"; }
@@ -125,6 +153,22 @@ idiot pkg list | grep -q '^hello-tool	1.0	asked	local$' &&
 	ok "pkg: upgrade keeps the local package" || fail "pkg: local package after upgrade"
 idiot pkg remove hello-tool >/dev/null 2>&1 && ! idiot pkg list | grep -q 'hello-tool' &&
 	ok "pkg: remove a local package" || fail "pkg: remove hello-tool"
+# pkg show of another local .deb while an install of one runs: each
+# command keeps its own local index, so the install still gets its package
+cp -r "${debsrc}/pkg" "${debsrc}/pkg2"
+sed -i 's/^Package: hello-tool/Package: hello-two/' "${debsrc}/pkg2/DEBIAN/control"
+mv "${debsrc}/pkg2/usr/bin/hello-tool" "${debsrc}/pkg2/usr/bin/hello-two"
+idiot run dpkg-deb -b --root-owner-group "${debsrc}/pkg2" "${debsrc}/hello-two_1.0_all.deb" >/dev/null 2>&1 ||
+	dpkg-deb -b --root-owner-group "${debsrc}/pkg2" "${debsrc}/hello-two_1.0_all.deb" >/dev/null 2>&1
+idiot pkg install "${debsrc}/hello-tool_1.0_all.deb" >"${debsrc}/install.out" 2>&1 &
+inst=$!
+for _ in 1 2 3 4 5; do idiot pkg show "${debsrc}/hello-two_1.0_all.deb" >/dev/null 2>&1; done
+wait "${inst}"
+idiot pkg list | grep -q '^hello-tool	1.0	asked	local$' &&
+	[ -z "$(find "${cache}" -maxdepth 1 -name 'local.*' 2>/dev/null)" ] &&
+	ok "pkg: show of a local .deb during an install leaves the install's alone, no local index left" ||
+	fail "pkg: show during install: $(tr '\n' '|' <"${debsrc}/install.out")"
+idiot pkg remove hello-tool >/dev/null 2>&1
 printf 'not a package' >"${debsrc}/notes.deb"
 o="$(idiot pkg install "${debsrc}/notes.deb" 2>&1)" && fail "pkg: installed a non-package" ||
 	{ printf '%s' "${o}" | grep -q "isn't a .deb package" && ok "pkg: a non-package .deb refused" ||
