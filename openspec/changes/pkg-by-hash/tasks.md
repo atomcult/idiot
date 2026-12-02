@@ -1,0 +1,15 @@
+## 1. Fetch indexes by hash
+
+- [ ] 1.1 In `pkg_fetch_list` (`share/pkg.sh`), after the replay check, read `Acquire-By-Hash: yes` from the verified `${_pf_new}/Release` header (before the first checksum section)
+- [ ] 1.2 For each component that needs downloading: when by-hash is on and `_pf_want` is 64 hex digits, fetch `<comp>/binary-<arch>/by-hash/SHA256/<hash>` with `--sha256`; on `idiot-fetch` exit 2 only, fetch the plain path once with the same `--sha256`; otherwise the plain path as today
+- [ ] 1.3 Update `pkg_fetch_list`'s header comment to say how an index is fetched
+- [ ] 1.4 `make check`; commit `fix(pkg): fetch package indexes by hash`
+
+## 2. Verify
+
+- [ ] 2.1 In a copy of the tree with a logging `idiot-fetch` in `libexec/` (it records each URL, then runs the real one): `idiot pkg refresh` with an empty cache requests every `resolute-updates` and `resolute-security` component by `by-hash/SHA256/<hash>`, and a second refresh downloads only the `InRelease` files
+- [ ] 2.2 With the stub answering 2 for by-hash URLs: the plain path is fetched next, and the refresh succeeds
+- [ ] 2.3 With the stub answering 4 for a by-hash URL: no plain-path retry, and the suite is dropped with the usual message
+- [ ] 2.4 `pkg_series_lists` (`inspect snap --packages`) and `pkg source add` (a PPA) also request by hash
+- [ ] 2.5 bare-host run (`snapcraft pack`, then `tests/bare-host --image local:… idiot_*.snap`) passes, `pkg` included
+- [ ] 2.6 `make check`; commit `docs(openspec): pkg-by-hash verified`
