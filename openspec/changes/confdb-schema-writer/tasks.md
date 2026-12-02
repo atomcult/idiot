@@ -1,12 +1,12 @@
 ## 1. The draft and its check
 
-- [ ] 1.1 In `tools/idiot-helper/src/draft.rs`, add the confdb-schema type:
+- [x] 1.1 In `tools/idiot-helper/src/draft.rs`, add the confdb-schema type:
   - primary keys `account-id` and `name`;
   - `views` and `storage` kept whole as JSON, including numbers inside `storage`;
   - `draft read` of a signed schema lifts `storage` out of the body.
 
   Verify: `cargo test -p idiot-helper`, with a round trip of a signed schema from snapd's test data.
-- [ ] 1.2 Add `check_confdb_schema` with the rules in the spec:
+- [x] 1.2 Add `check_confdb_schema` with the rules in the spec:
   - names match `[a-z](?:-?[a-z0-9])*`;
   - views are non-empty with `rules`;
   - each rule has `storage`, an optional non-empty `request`, and `access` of `read`, `write` or `read-write`, recursing into `content`;
@@ -14,7 +14,7 @@
   - `authority-id` equals `account-id`.
 
   Verify: unit tests with valid views and each refusal, naming the rule's path (for example `views.wifi-setup.rules[1].access`).
-- [ ] 1.3 Run `make check` until it passes, then commit: `feat(helper): read, write and check confdb-schema drafts`.
+- [x] 1.3 Run `make check` until it passes, then commit: `feat(helper): read, write and check confdb-schema drafts`.
 
 ## 2. Writing, editing and signing
 

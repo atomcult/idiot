@@ -1,6 +1,9 @@
-//! `draft`: unsigned model, system-user and validation-set assertions as
-//! the JSON `snap sign` takes (every scalar a string), for `idiot
-//! assertion`.
+//! `draft`: unsigned model, system-user, validation-set and confdb-schema
+//! assertions as the JSON `snap sign` takes (every scalar a string), for
+//! `idiot assertion`. A confdb schema's `views` and `storage` keep their
+//! JSON form (storage may hold numbers); `storage` is what the signed
+//! assertion's body `{"storage": …}` holds, lifted out when reading one
+//! and put back by `idiot assertion sign`.
 //!
 //! `draft write <type>` reads tab-separated records on stdin and prints the
 //! JSON draft:
@@ -39,11 +42,13 @@ use crate::assertion;
 use serde_json::{Map, Value};
 use std::io::{Read, Write};
 
-const USAGE: &str = "usage: idiot-helper draft write <model|system-user|validation-set>
+const USAGE: &str =
+    "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema>
        idiot-helper draft read <file|->
        idiot-helper draft check <file|->";
 
-const TYPES: &[&str] = &["model", "system-user", "validation-set"];
+const TYPES: &[&str] = &["model", "system-user", "validation-set", "confdb-schema"];
+const TYPES_TEXT: &str = "model, system-user, validation-set or confdb-schema";
 
 pub fn run(args: &[String]) -> u8 {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -99,6 +104,7 @@ fn primary_keys(ty: &str) -> &'static [&'static str] {
     match ty {
         "model" => &["series", "brand-id", "model"],
         "system-user" => &["brand-id", "email"],
+        "confdb-schema" => &["account-id", "name"],
         _ => &["series", "account-id", "name", "sequence"],
     }
 }
@@ -319,6 +325,10 @@ fn render(ty: &str, mut headers: Vec<(String, Node)>) -> String {
             (1 + i, String::new())
         } else if k == "snaps" {
             (100, String::new())
+        } else if k == "views" {
+            (98, String::new())
+        } else if k == "storage" {
+            (99, String::new())
         } else {
             (50, k.to_string())
         }
@@ -369,20 +379,31 @@ fn parse_signed(bytes: &[u8]) -> Res<Map<String, Value>> {
         let seen: Vec<String> = stream.iter().map(ty).collect();
         let n = seen.iter().filter(|t| TYPES.contains(&t.as_str())).count();
         let what = if n == 0 {
-            "no model, system-user or validation-set"
+            format!("no {TYPES_TEXT}")
         } else {
-            "more than one model, system-user or validation-set: give one"
+            format!("more than one {TYPES_TEXT}: give one")
         };
         return Err((1, format!("the stream holds {}: {what}", seen.join(", "))));
     };
-    if !a.body.is_empty() {
+    let mut o: Map<String, Value> =
+        a.h.iter()
+            .filter(|(k, _)| k != "sign-key-sha3-384" && k != "body-length")
+            .map(|(k, v)| (k.clone(), v_json(v)))
+            .collect();
+    if ty(a) == "confdb-schema" {
+        // the body is {"storage": …}: the draft holds the storage itself
+        let body: Value = serde_json::from_slice(&a.body)
+            .map_err(|e| (1, format!("the confdb-schema's body isn't JSON: {e}")))?;
+        match body.get("storage") {
+            Some(st) => {
+                o.insert("storage".into(), st.clone());
+            }
+            None => return Err((1, "the confdb-schema's body has no storage".into())),
+        }
+    } else if !a.body.is_empty() {
         return Err((1, format!("the {} has a body, which it can't have", ty(a))));
     }
-    Ok(a.h
-        .iter()
-        .filter(|(k, _)| k != "sign-key-sha3-384" && k != "body-length")
-        .map(|(k, v)| (k.clone(), v_json(v)))
-        .collect())
+    Ok(o)
 }
 
 fn is_signed(bytes: &[u8]) -> bool {
@@ -409,9 +430,7 @@ fn draft_type(o: &Map<String, Value>) -> Res<&str> {
         Some(t) if TYPES.contains(&t) => Ok(t),
         Some(t) => Err((
             1,
-            format!(
-                "a {t} assertion: only model, system-user and validation-set drafts are supported"
-            ),
+            format!("a {t} assertion: only {TYPES_TEXT} drafts are supported"),
         )),
         None => Err((1, "the draft has no type".into())),
     }
@@ -818,6 +837,10 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
     let ty = draft_type(o)?;
     let mut r = Report(Vec::new());
     for (k, v) in o {
+        // a confdb schema's storage is snapd's schema: any JSON
+        if ty == "confdb-schema" && k == "storage" {
+            continue;
+        }
         non_strings(v, k, &mut r);
     }
     need(o, "authority-id", &mut r);
@@ -830,6 +853,7 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
     match ty {
         "model" => check_model(o, &mut r),
         "system-user" => check_system_user(o, &mut r),
+        "confdb-schema" => check_confdb_schema(o, &mut r),
         _ => check_validation_set(o, &mut r),
     }
     Ok(r.0)
@@ -1216,6 +1240,117 @@ fn check_system_user(o: &Map<String, Value>, r: &mut Report) {
     }
 }
 
+/// snapd's confdb subkeys, names and view names: `[a-z](?:-?[a-z0-9])*`
+/// (confdb/confdb.go subkeyRegex).
+fn confdb_name(s: &str) -> bool {
+    s.as_bytes().first().is_some_and(u8::is_ascii_lowercase) && dashed_name(s, false)
+}
+
+/// A confdb schema's structure, as snapd's assembleConfdbSchema and
+/// NewSchema check it (asserts/confdb.go, confdb/confdb.go); storage types
+/// and paths are left to snap sign.
+fn check_confdb_schema(o: &Map<String, Value>, r: &mut Report) {
+    let acct = need(o, "account-id", r);
+    if let (Some(a), Some(b)) = (s(o, "authority-id"), acct.as_deref()) {
+        if a != b {
+            r.error(
+                "authority-id",
+                format!("must equal account-id ('{a}' isn't '{b}'): confdb schemas are signed by their account"),
+            );
+        }
+    }
+    if let Some(n) = need(o, "name", r) {
+        if !confdb_name(&n) {
+            r.error("name", format!("'{n}' isn't a confdb schema name: lowercase letters and digits, single '-' between them, starting with a letter"));
+        }
+    }
+    time_header(o, "timestamp", r);
+    match o.get("views") {
+        None => r.error("views", "is required: at least one view"),
+        Some(Value::Object(views)) if views.is_empty() => {
+            r.error("views", "needs at least one view")
+        }
+        Some(Value::Object(views)) => {
+            for (name, view) in views {
+                let at = format!("views.{name}");
+                if !confdb_name(name) {
+                    r.error(&at, format!("'{name}' isn't a view name: lowercase letters and digits, single '-' between them, starting with a letter"));
+                }
+                let Some(v) = view.as_object() else {
+                    r.error(&at, "must be an object with rules");
+                    continue;
+                };
+                match v.get("rules") {
+                    Some(Value::Array(rules)) if !rules.is_empty() => {
+                        confdb_rules(rules, &format!("{at}.rules"), false, r)
+                    }
+                    _ => r.error(&format!("{at}.rules"), "must be a non-empty list of rules"),
+                }
+            }
+        }
+        Some(_) => r.error("views", "must be an object of views"),
+    }
+    match o.get("storage") {
+        None => r.error(
+            "storage",
+            "is required: the storage schema (the signed body's \"storage\")",
+        ),
+        Some(Value::Object(st)) if st.contains_key("schema") => {}
+        Some(Value::Object(_)) => r.error("storage", "needs a \"schema\" entry"),
+        Some(_) => r.error("storage", "must be an object with a \"schema\" entry"),
+    }
+}
+
+/// Each rule of `rules` at `at`: a storage string, an optional non-empty
+/// request string, an access of read, write or read-write (not in a nested
+/// rule, which inherits it), and its content's rules.
+fn confdb_rules(rules: &[Value], at: &str, nested: bool, r: &mut Report) {
+    for (i, rule) in rules.iter().enumerate() {
+        let at = format!("{at}[{i}]");
+        let Some(m) = rule.as_object() else {
+            r.error(&at, "must be an object");
+            continue;
+        };
+        match m.get("storage") {
+            Some(Value::String(st)) if !st.is_empty() => {}
+            _ => r.error(
+                &format!("{at}.storage"),
+                "is required: the storage path the rule maps to",
+            ),
+        }
+        match m.get("request") {
+            None => {}
+            Some(Value::String(q)) if !q.is_empty() => {}
+            Some(_) => r.error(
+                &format!("{at}.request"),
+                "must be a non-empty string, if given",
+            ),
+        }
+        match m.get("access") {
+            None => {}
+            Some(_) if nested => r.error(
+                &format!("{at}.access"),
+                "can't be set in a nested content rule: it inherits its parent's",
+            ),
+            Some(Value::String(a)) if ["read", "write", "read-write"].contains(&a.as_str()) => {}
+            Some(a) => r.error(
+                &format!("{at}.access"),
+                format!("must be read, write or read-write, not {a}"),
+            ),
+        }
+        match m.get("content") {
+            None => {}
+            Some(Value::Array(c)) if !c.is_empty() => {
+                confdb_rules(c, &format!("{at}.content"), true, r)
+            }
+            Some(_) => r.error(
+                &format!("{at}.content"),
+                "must be a non-empty list of rules",
+            ),
+        }
+    }
+}
+
 fn check_validation_set(o: &Map<String, Value>, r: &mut Report) {
     need(o, "series", r);
     let acct = need(o, "account-id", r);
@@ -1498,16 +1633,146 @@ mod tests {
         assert!(read(body.as_bytes()).unwrap_err().1.contains("has a body"));
     }
 
+    /// snapd's asserts/confdb_test.go example, signed (a dummy signature).
+    fn confdb_signed() -> String {
+        let body = "{\n  \"storage\": {\n    \"schema\": {\n      \"wifi\": {\n        \"type\": \"map\",\n        \"values\": \"any\"\n      }\n    }\n  }\n}";
+        format!(
+            "type: confdb-schema\nauthority-id: brand-id1\naccount-id: brand-id1\nname: my-network\nsummary: confdb description\nviews:\n  wifi-setup:\n    rules:\n      -\n        request: ssids\n        storage: wifi.ssids\n      -\n        request: ssid\n        storage: wifi.ssid\n        access: read-write\n      -\n        request: password\n        storage: wifi.psk\n        access: write\n      -\n        request: status\n        storage: wifi.status\n        access: read\n      -\n        request: private.{{key}}\n        storage: wifi.{{key}}\ntimestamp: 2026-11-30T10:00:00Z\nsign-key-sha3-384: jv8_jihiizjvco9m55ppdqsdwuvuhfdibjus-3vw7f_idjix7ffn5qmxb21zquij\nbody-length: {}\n\n{body}\n\nAXNpZw==\n",
+            body.len()
+        )
+    }
+
+    fn confdb() -> Value {
+        json!({"type": "confdb-schema", "authority-id": "abc", "account-id": "abc",
+            "name": "network", "timestamp": "2026-11-30T10:00:00Z",
+            "views": {"wifi-setup": {"rules": [
+                {"request": "ssid", "storage": "wifi.ssid", "access": "read-write"},
+                {"request": "ssids", "storage": "wifi.ssids",
+                 "content": [{"request": "{n}", "storage": "{n}"}]}]}},
+            "storage": {"schema": {"wifi": {"type": "map", "values": "any"}},
+                "aliases": {"n": {"type": "int", "min": 1}}}})
+    }
+
+    #[test]
+    fn confdb_signed_round_trip() {
+        let recs = read(confdb_signed().as_bytes()).unwrap();
+        assert!(
+            recs.starts_with(
+                "t\tconfdb-schema\no\tsigned\tconfdb-schema\tbrand-id1/my-network\t0\n"
+            ),
+            "{recs}"
+        );
+        let out = write("confdb-schema", &recs).unwrap();
+        let v: Value = serde_json::from_str(&out).unwrap();
+        assert_eq!(v["storage"]["schema"]["wifi"]["type"], "map");
+        assert_eq!(v["views"]["wifi-setup"]["rules"][1]["access"], "read-write");
+        assert!(v.get("body").is_none() && v.get("body-length").is_none());
+        assert!(errors(v.clone()).is_empty(), "{:?}", errors(v));
+        // headers first, views then storage last
+        assert!(out.find("\"name\"").unwrap() < out.find("\"views\"").unwrap());
+        assert!(out.find("\"views\"").unwrap() < out.find("\"storage\"").unwrap());
+        // and a draft reads back the same, numbers in storage kept
+        let d = write(
+            "confdb-schema",
+            &read(confdb().to_string().as_bytes()).unwrap(),
+        )
+        .unwrap();
+        let back: Value = serde_json::from_str(&d).unwrap();
+        assert_eq!(back["storage"]["aliases"]["n"]["min"], 1);
+        assert_eq!(back["views"], confdb()["views"]);
+    }
+
+    #[test]
+    fn confdb_rules() {
+        assert!(errors(confdb()).is_empty(), "{:?}", errors(confdb()));
+        let with = |path: &[&str], v: Value| {
+            let mut c = confdb();
+            let mut at = &mut c;
+            for p in path {
+                at = if let Ok(i) = p.parse::<usize>() {
+                    &mut at[i]
+                } else {
+                    &mut at[*p]
+                };
+            }
+            *at = v;
+            errors(c)
+        };
+        let e = with(
+            &["views", "wifi-setup", "rules", "0", "access"],
+            json!("readwrite"),
+        );
+        assert!(
+            has(
+                &e,
+                "views.wifi-setup.rules[0].access",
+                "read, write or read-write"
+            ),
+            "{e:?}"
+        );
+        let e = with(&["views", "wifi-setup", "rules", "0", "request"], json!(""));
+        assert!(
+            has(&e, "views.wifi-setup.rules[0].request", "non-empty"),
+            "{e:?}"
+        );
+        let e = with(
+            &[
+                "views",
+                "wifi-setup",
+                "rules",
+                "1",
+                "content",
+                "0",
+                "access",
+            ],
+            json!("read"),
+        );
+        assert!(
+            has(
+                &e,
+                "views.wifi-setup.rules[1].content[0].access",
+                "inherits"
+            ),
+            "{e:?}"
+        );
+        let e = with(&["views", "wifi-setup", "rules"], json!([]));
+        assert!(has(&e, "views.wifi-setup.rules", "non-empty"), "{e:?}");
+        let e = with(&["views", "Wifi"], json!({"rules": [{"storage": "a"}]}));
+        assert!(has(&e, "views.Wifi", "isn't a view name"), "{e:?}");
+        let e = with(
+            &["views", "wifi-setup", "rules", "0"],
+            json!({"request": "x"}),
+        );
+        assert!(
+            has(&e, "views.wifi-setup.rules[0].storage", "is required"),
+            "{e:?}"
+        );
+        let e = with(&["storage"], json!({"aliases": {}}));
+        assert!(has(&e, "storage", "\"schema\""), "{e:?}");
+        let e = with(&["authority-id"], json!("other"));
+        assert!(has(&e, "authority-id", "must equal account-id"), "{e:?}");
+        let e = with(&["name"], json!("2net"));
+        assert!(has(&e, "name", "isn't a confdb schema name"), "{e:?}");
+        let mut c = confdb();
+        c.as_object_mut().unwrap().remove("views");
+        assert!(has(&errors(c), "views", "is required"));
+        // numbers are fine in storage, not in the headers
+        let e = with(&["summary"], json!(3));
+        assert!(has(&e, "summary", "must be a string"), "{e:?}");
+    }
+
     #[test]
     fn foreign_input() {
         let e = read(fake_signed("type: serial\nauthority-id: x").as_bytes()).unwrap_err();
         assert!(
-            e.1.contains("no model, system-user or validation-set"),
+            e.1.contains("no model, system-user, validation-set or confdb-schema"),
             "{}",
             e.1
         );
         let e = read(br#"{"type": "serial"}"#).unwrap_err();
-        assert!(e.1.contains("only model, system-user and validation-set"));
+        assert!(e
+            .1
+            .contains("only model, system-user, validation-set or confdb-schema"));
         assert!(read(b"[1]").is_err());
     }
 
