@@ -330,9 +330,13 @@ out="$(SNAP_GNUPG_HOME="${work}/nokeys" idiot auth keys --tsv 2>"${work}/err" </
 [ "${_rc}" -eq 0 ] && [ -z "${out}" ] && grep -q 'no active credential' "${work}/err" &&
 	ok "auth keys: no keys, no credential: nothing listed, exit 0" ||
 	fail "auth keys (no keys): rc ${_rc}, out '${out}', $(head -n 2 "${work}/err" | tr '\n' ' ')"
-out="$(idiot auth keys --tsv 2>/dev/null </dev/null)" && _rc=0 || _rc=$?
-[ "${_rc}" -eq 0 ] && printf '%s\n' "${out}" | awk -F '\t' '$1 == "unregistered" && $2 == "bare-host" { f = 1 } END { exit !f }' &&
-	ok "auth keys: the throwaway key is unregistered" || fail "auth keys: rc ${_rc}, ${out}"
+if getent hosts api.snapcraft.io >/dev/null 2>&1; then
+	out="$(idiot auth keys --tsv 2>/dev/null </dev/null)" && _rc=0 || _rc=$?
+	[ "${_rc}" -eq 0 ] && printf '%s\n' "${out}" | awk -F '\t' '$1 == "unregistered" && $2 == "bare-host" { f = 1 } END { exit !f }' &&
+		ok "auth keys: the throwaway key is unregistered" || fail "auth keys: rc ${_rc}, ${out}"
+else
+	ok "auth keys: the throwaway key's status: skipped (the store isn't reachable from here)"
+fi
 out="$(idiot auth keys register bare-host 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
 [ "${_rc}" -ne 0 ] && grep -q 're-run with --yes' "${work}/err" &&
 	ok "auth keys register: no terminal and no --yes refuses" || fail "auth keys register (no tty): rc ${_rc}, $(cat "${work}/err")"
