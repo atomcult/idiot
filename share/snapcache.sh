@@ -6,6 +6,8 @@
 # answered with, per store, under IDIOT_CACHE_DIR/complete/<key>/:
 #   snaps             one snap name per line
 #   channels/<snap>   that snap's channels, one per line
+#   components/<snap> that snap's component names, one per line (the
+#                     whole channel map's; no file when it has none)
 # <key> is UBUNTU_STORE_ID, or "global". idiot __complete only reads them.
 # Recording is best-effort: the writers never die, never say anything and
 # always return 0, so a full or read-only cache can't change a command.
@@ -78,6 +80,22 @@ snapcache_set_channels() (
     exit 0
 )
 
+# Replace snap $1's components with the names on stdin (no file when there
+# are none). It doesn't add $1 to the list: the commands that see a snap's
+# components record it already.
+snapcache_set_components() (
+    umask 077
+    _scc_c="$(_snapcache_names | sort -u)"
+    snapcache_valid "${1}" || exit 0
+    _scc_d="$(snapcache_dir)" || exit 0
+    if [ -n "${_scc_c}" ]; then
+        printf '%s\n' "${_scc_c}" | _snapcache_put "${_scc_d}/components" "${_scc_d}/components/${1}"
+    else
+        rm -f "${_scc_d:?}/components/${1:?}" 2>/dev/null
+    fi
+    exit 0
+)
+
 # Print the active store's recorded snap names.
 snapcache_snaps() {
     _scr_d="$(snapcache_dir)" || return 0
@@ -90,5 +108,13 @@ snapcache_channels() {
     snapcache_valid "${1}" || return 0
     _scr_d="$(snapcache_dir)" || return 0
     cat "${_scr_d}/channels/${1}" 2>/dev/null
+    return 0
+}
+
+# Print the components recorded for snap $1 in the active store.
+snapcache_components() {
+    snapcache_valid "${1}" || return 0
+    _scr_d="$(snapcache_dir)" || return 0
+    cat "${_scr_d}/components/${1}" 2>/dev/null
     return 0
 }

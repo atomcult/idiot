@@ -200,7 +200,9 @@ subcommands, each command's options, and the names you saved
 (credentials, stores, profiles, VMs), architectures, kernel series and
 flavours, store roles and the like. Comma-separated lists complete their
 last item (`--permissions package_access,pack<Tab>`, `profile save
---fields`, `prompt --format`), and values idiot can't know (a search, a
+--fields`, `prompt --format`), `store check <snap>+<Tab>` offers the
+snap's components once `store channels`, `browse` or `check` has seen
+them, and values idiot can't know (a search, a
 tag) offer nothing rather than file names. In zsh, put the line after
 `compinit`; before it, completion is left out.
 

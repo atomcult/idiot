@@ -252,6 +252,10 @@ main() {
 	info_auth="$(field info auth)"
 	if [ "${info_anon}" = 200 ] || [ "${info_auth}" = 200 ]; then
 		printf '%s\n' "${snap}" | snapcache_add_snaps || :
+		# the probe names the snap's components when asked about one
+		[ -z "${comp}" ] ||
+			printf '%s\n' "${probe}" | awk -F '\t' '$1 == "components" && $2 != "-" { n = split($2, c, ","); for (i = 1; i <= n; i++) print c[i]; exit }' |
+			snapcache_set_components "${snap}" || :
 	fi
 	if [ "${info_anon}" = 200 ]; then
 		_ok "${snap} is visible to anyone"

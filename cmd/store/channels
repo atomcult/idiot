@@ -118,6 +118,7 @@ main() {
 		;;
 	esac
 	printf '%s\n' "${lines}" | awk -F '\t' '$1 == "channel" { print $2 }' | snapcache_set_channels "${snap}" || :
+	printf '%s\n' "${lines}" | awk -F '\t' '$1 == "component" { print $5 }' | snapcache_set_components "${snap}" || :
 	names="$(printf '%s\n' "${lines}" | awk -F '\t' '$1 == "component" { print $5 }' | sort -u | paste -sd ' ' -)"
 	if [ "${comps}" -eq 1 ]; then
 		_components

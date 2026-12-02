@@ -114,7 +114,27 @@ complete_values() {
     case "${1}:${2}" in
     # snaps and their channels: what idiot's store commands have seen in
     # the active store (snapcache.sh); never files
-    "store check:#1" | "store channels:#1" | "store tracks:#1" | "store metrics:#1" | "store browse:#"*)
+    # a snap's components: <snap>+<component>, or the second word
+    "store check:#1")
+        include snapcache.sh
+        case "${4}" in
+        *+*)
+            _cpc_s="${4%%+*}"
+            snapcache_components "${_cpc_s}" | sed "s/^/${_cpc_s}+/"
+            ;;
+        *) snapcache_snaps ;;
+        esac
+        ;;
+    "store check:#2")
+        case "${3}" in
+        *+*) ;;
+        *)
+            include snapcache.sh
+            snapcache_components "${3}"
+            ;;
+        esac
+        ;;
+    "store channels:#1" | "store tracks:#1" | "store metrics:#1" | "store browse:#"*)
         include snapcache.sh
         snapcache_snaps
         ;;

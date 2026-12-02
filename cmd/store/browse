@@ -263,8 +263,10 @@ _fetch_maps() {
 		else
 			printf 'hidden\t%s\n' "${_fm}" >"${dir}/map.${_fm}"
 		fi
-		_hidden "${_fm}" ||
+		if ! _hidden "${_fm}"; then
 			awk -F '\t' '$1 == "channel" { print $3 }' "${dir}/map.${_fm}" | snapcache_set_channels "${_fm}" || :
+			awk -F '\t' '$1 == "component" { print $6 }' "${dir}/map.${_fm}" | snapcache_set_components "${_fm}" || :
+		fi
 	done
 }
 

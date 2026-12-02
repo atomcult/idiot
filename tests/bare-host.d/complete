@@ -8,8 +8,10 @@
 # roles, confinements, kernel flavours; each copied list against its
 # command), comma-separated lists, a saved credential and VM, :files, an
 # empty answer instead of files, snaps and channels from the snap cache
-# (per store, private), never anything on stderr, and quick enough for a
-# Tab. Then the completion idiot init sets up: bash's
+# (per store, private), a snap's components (<snap>+<component>), what a
+# host-side store channels records read by the confined __complete (when
+# the store is reachable), never anything on stderr, and quick enough for
+# a Tab. Then the completion idiot init sets up: bash's
 # function fills COMPREPLY for idiot and iot; zsh (loading, compdef, and
 # _idiot itself with compadd stubbed) and fish when the
 # container has them.
@@ -116,7 +118,45 @@ cpls bhempty "" store channels ''
 [ "$(stat -c %a "${cache}/bhcomplete/snaps" 2>/dev/null)" = 600 ] &&
 	ok "complete: the snap cache is private (600)" ||
 	fail "complete: the snap cache's mode: $(stat -c %a "${cache}/bhcomplete/snaps" 2>&1)"
+# a snap's components: <snap>+<component>, and the second word
+printf 'ce-kernel\n' | sc bhcomplete snapcache_add_snaps
+printf 'wifi-modules\ngpu-modules\nBad_Name\n' | sc bhcomplete 'snapcache_set_components ce-kernel'
+cpls bhcomplete "ce-kernel+wifi-modules" store check ce-kernel+w
+cpls bhcomplete "gpu-modules wifi-modules" store check ce-kernel ''
+cpls bhcomplete "" store check ce-dummy ''
+[ "$(stat -c %a "${cache}/bhcomplete/components/ce-kernel" 2>/dev/null)" = 600 ] &&
+	ok "complete: a snap's recorded components are private (600)" ||
+	fail "complete: components/ce-kernel's mode: $(stat -c %a "${cache}/bhcomplete/components/ce-kernel" 2>&1)"
+sc bhcomplete 'snapcache_set_components ce-kernel' </dev/null
+[ ! -e "${cache}/bhcomplete/components/ce-kernel" ] &&
+	ok "complete: no components recorded removes the file" ||
+	fail "complete: components/ce-kernel is still there after an empty answer"
 rm -rf "${cache:?}/bhcomplete" "${cache:?}/bhother"
+
+# what the host side records, the confined __complete reads: an anonymous
+# store channels in the global store (its other entries are left alone)
+if getent hosts api.snapcraft.io >/dev/null 2>&1 &&
+	(unset UBUNTU_STORE_ID UBUNTU_STORE_AUTH && idiot store channels hello >/dev/null 2>&1); then
+	cpg() (
+		unset UBUNTU_STORE_ID
+		_got="$(env -u IDIOT_SHELL -u IDIOT_EVAL_FILE /snap/bin/idiot __complete "$@" 2>/dev/null </dev/null)"
+		printf '%s\n' "${_got}"
+	)
+	cpg store check hell | grep -qx hello &&
+		ok "complete: store channels hello (host) is offered by __complete (confined)" ||
+		fail "complete: store check hell: $(cpg store check hell | tr '\n' ' ')"
+	cpg store check hello --channel l | grep -qx latest/stable &&
+		ok "complete: hello's channels from the host's store channels" ||
+		fail "complete: store check hello --channel l: $(cpg store check hello --channel l | tr '\n' ' ')"
+	# pc-kernel has components: what --components --tsv lists
+	want="$(unset UBUNTU_STORE_ID UBUNTU_STORE_AUTH && idiot store channels pc-kernel --components --tsv 2>/dev/null | cut -f4 | sort -u | tr '\n' ' ')"
+	got="$(cpg store check pc-kernel '' | sort -u | tr '\n' ' ')"
+	[ -n "${want}" ] && [ "${got}" = "${want}" ] &&
+		ok "complete: pc-kernel's components from the host's store channels" ||
+		fail "complete: pc-kernel's components: got '${got}', store channels has '${want}'"
+else
+	ok "complete: host-side store channels into __complete skipped (the store isn't reachable from here)"
+fi
 
 # quick enough for a Tab, through the snap
 start="$(date +%s%N)"

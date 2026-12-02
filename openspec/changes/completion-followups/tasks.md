@@ -41,36 +41,36 @@
 
 ## 2. Components
 
-- [ ] 2.1 In `share/snapcache.sh`, add these, and document `components/<snap>` in the header:
+- [x] 2.1 In `share/snapcache.sh`, add these, and document `components/<snap>` in the header:
   - `snapcache_set_components <snap>`: replaces `components/<snap>` with the valid names on stdin (`_snapcache_names`, `sort -u`), or removes the file when there are none. It does nothing for an invalid snap name or an unusable store key, and is best-effort and silent like the other writers.
   - `snapcache_components <snap>`.
 
   Verify: `make check`, and 2.4's checks.
-- [ ] 2.2 Record components:
+- [x] 2.2 Record components:
   - `cmd/store/channels`: `$5` of its `component` lines, after the channels.
   - `cmd/store/browse`: `$6` of each non-hidden `map.<snap>`'s `component` lines, in `_fetch_maps` beside `snapcache_set_channels`.
   - `cmd/store/check`: the `components` line of the probe, when a component was given and the snap is visible (`-` means none). Split on commas.
 
   Every call ends `|| :`. Verify: `make check`. On a host with the store reachable, `idiot store channels <public snap with components>` then `cat` of its `components/<snap>` in the cache lists the names `--components --tsv` shows.
-- [ ] 2.3 In `share/complete.sh`:
+- [x] 2.3 In `share/complete.sh`:
   - `store check:#1` with a `+` in `$4`: print `<snap>+<component>` for each recorded component of the part before the `+`.
   - `store check:#2`: the components recorded for `${3%%+*}`, nothing when `$3` has a `+`.
 
   Neither falls back to files. Verify: with a seeded cache, `./idiot __complete store check ce-kernel+w` gives `ce-kernel+wifi-modules`, and `./idiot __complete store check ce-dummy ''` is empty.
-- [ ] 2.4 In `tests/bare-host.d/complete`'s snap-cache section, seed with `sc`:
+- [x] 2.4 In `tests/bare-host.d/complete`'s snap-cache section, seed with `sc`:
   - `printf 'wifi-modules\ngpu-modules\nBad_Name\n' | sc bhcomplete 'snapcache_set_components ce-kernel'`;
   - then check `store check ce-kernel+w`, `store check ce-kernel ''` and `store check ce-dummy ''` (empty);
   - check that an empty `snapcache_set_components ce-kernel` removes the file, and that the file is mode 600.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.5 Add a host-to-confined check to `tests/bare-host.d/complete`, guarded like `tests/bare-host.d/store`'s search check (`getent hosts api.snapcraft.io`, else `ok … skipped`):
+- [x] 2.5 Add a host-to-confined check to `tests/bare-host.d/complete`, guarded like `tests/bare-host.d/store`'s search check (`getent hosts api.snapcraft.io`, else `ok … skipped`):
   - With `UBUNTU_STORE_ID` and `UBUNTU_STORE_AUTH` unset, run the host-side `idiot store channels hello` (anonymous: `query_cred`'s failure is ignored, and `info` needs no credential).
   - Check that the confined `__complete store check hell` includes `hello`, and that `store check hello --channel l` includes `latest/stable`.
   - If a public snap with components is known when this is written (check with `idiot store channels <snap> --components --tsv`), also run `store channels` on it and compare `__complete store check <snap> ''` with the components that TSV lists.
 
   Leave the global cache's other entries alone. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.6 Mention component completion in the README's completion paragraph and the `idiot init` row in `skills/using-idiot/references/commands.md`. Verify: grep for `+<component>` or "components".
-- [ ] 2.7 Run `make check` until it passes, then commit: `feat(complete): complete a snap's components in store check`.
+- [x] 2.6 Mention component completion in the README's completion paragraph and the `idiot init` row in `skills/using-idiot/references/commands.md`. Verify: grep for `+<component>` or "components".
+- [x] 2.7 Run `make check` until it passes, then commit: `feat(complete): complete a snap's components in store check`.
 
 ## 3. Snap cache eviction
 
