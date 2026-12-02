@@ -135,6 +135,10 @@ share/           # sourced helper modules (never executed directly)
                  #   snap names and channels they got (snapcache_add_snaps,
                  #   snapcache_set_channels; best-effort, silent), __complete
                  #   reads them (snapcache_snaps, snapcache_channels)
+  sysuser.sh     # assert_headers (any assertion stream's headers),
+                 #   sysuser_check (a system-user against a model: image
+                 #   build --user), vm_user_check (against an image's model:
+                 #   vm boot --user; needs image.sh)
   stores.sh      # IDIOT_STORES_DIR, require_store/no_store,
                  #   validate_store_name, store_id, store_name_for_id,
                  #   store_label, emit_store_use/unset
