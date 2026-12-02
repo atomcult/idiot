@@ -476,6 +476,7 @@ _list() {
 	else
 		store_snap_list
 		[ -z "${store_snap_partial:-}" ] || store_partial_note "${store_snap_partial:-}" "store browse"
+		store_ambiguous_note
 		printf '%s\n' "${store_snap_rows:-}" | grep -v '^$' >"${dir}/list.all"
 	fi
 	_list_filter

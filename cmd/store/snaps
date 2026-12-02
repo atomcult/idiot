@@ -46,6 +46,7 @@ main() {
 		die "no active credential — activate one first (idiot auth use), or use --cred <name>"
 	store_snap_list
 	[ -z "${store_snap_partial:-}" ] || store_partial_note "${store_snap_partial:-}" "store snaps"
+	store_ambiguous_note
 	rows="$(printf '%s\n' "${store_snap_rows:-}" | cut -f1-3)"
 	[ -n "${rows}" ] || {
 		say "${DIM}No snaps to list.${RESET}"

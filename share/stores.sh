@@ -147,13 +147,16 @@ store_admin_alternatives() {
 # store's for no active store). Sets store_snap_rows to lines of name,
 # publisher, private|public, latest channel, revision and version (`-`
 # where only the full list has them), and store_snap_partial to "" (the
-# full list), "role" or "permission" (why the list is partial). Uses
-# query_file (query_cred). Run it directly, not in $(…): it sets variables.
-# Needs creds.sh.
-# shellcheck disable=SC2034 # store_snap_rows/_partial are read by the caller
+# full list), "role" or "permission" (why the list is partial). A partial
+# list matches snaps to the store by display name, so store_snap_ambiguous
+# holds the IDs of other stores with the same name (store_ambiguous_note).
+# Uses query_file (query_cred). Run it directly, not in $(…): it sets
+# variables. Needs creds.sh.
+# shellcheck disable=SC2034 # store_snap_rows/_partial/_ambiguous are read by the caller
 store_snap_list() {
     store_snap_rows=''
     store_snap_partial=''
+    store_snap_ambiguous=''
     _ssl_h="$(store_helper)" || exit 1
     _ssl_a="$("${_ssl_h}" account ${query_file:+--file "${query_file}"})" || exit $?
     if [ -n "${UBUNTU_STORE_ID:-}" ]; then
@@ -177,17 +180,44 @@ store_snap_list() {
             esac
         fi
     else
-        _ssl_d=Global
+        # the global store's name as the account API gives it
+        _ssl_d="$(printf '%s\n' "${_ssl_a}" | awk -F '\t' '$1 == "store" && $2 == "ubuntu" { print $3; exit }')"
+        _ssl_d="${_ssl_d:-Global}"
     fi
+    # the API names a snap's store only by display name: another store with
+    # the same name can't be told apart
+    store_snap_ambiguous="$(printf '%s\n' "${_ssl_a}" | store_same_name "${UBUNTU_STORE_ID:-ubuntu}")"
     # snap <name> <store display name> <private|public> <publisher>
     store_snap_rows="$(printf '%s\n' "${_ssl_a}" | awk -F '\t' -v OFS='\t' -v s="${_ssl_d}" '$1 == "snap" && $3 == s { print $2, $5, $4, "-", "-", "-" }')"
     _store_snap_record
+}
+
+# Print the IDs of the other stores with store ID $1's display name, one
+# per line, from idiot-store account's lines on stdin (store <id> <name>
+# <roles>); nothing when the name is unique, or $1 isn't listed.
+store_same_name() {
+    awk -F '\t' -v id="${1}" '$1 == "store" { name[$2] = $3; ids[++n] = $2 }
+        END {
+            if (!(id in name)) exit
+            for (i = 1; i <= n; i++) if (ids[i] != id && name[ids[i]] == name[id]) print ids[i]
+        }'
 }
 
 # Record store_snap_rows' names for completion (snapcache.sh).
 _store_snap_record() {
     include snapcache.sh
     printf '%s\n' "${store_snap_rows}" | cut -f1 | snapcache_add_snaps || :
+}
+
+# Say on stderr that store_snap_list's partial list may hold the snaps of
+# the stores in store_snap_ambiguous, which share the active store's name.
+store_ambiguous_note() {
+    [ -n "${store_snap_ambiguous:-}" ] || return 0
+    printf '%s\n' "${store_snap_ambiguous}" | while IFS= read -r _san; do
+        [ -n "${_san}" ] || continue
+        [ "${_san}" != ubuntu ] || _san=''
+        say "${YELLOW}!${RESET} $(store_label "${_san}") has the same name as $(store_label "${UBUNTU_STORE_ID:-}"): this list may include its snaps"
+    done
 }
 
 # Say on stderr why store_snap_list's list is partial and what the full one
