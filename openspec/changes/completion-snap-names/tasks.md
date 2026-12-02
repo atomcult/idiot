@@ -16,10 +16,10 @@
 
 ## 3. Completing from the cache
 
-- [ ] 3.1 `complete_words` keeps the first positional word (cut at `+`) and passes it to `complete_values` as a third argument
-- [ ] 3.2 `complete_values`: `store check|channels|tracks|metrics:#1` and `store browse:#*` read `snapcache_snaps`; `store check:--channel` prints the four risks plus `snapcache_channels <snap>`, before the "nothing" list; neither falls back to `:files`
-- [ ] 3.3 Check the spec's scenarios with seeded cache files (one store, another store, the global store, no cache, a `../` snap word)
-- [ ] 3.4 `make check`; commit `feat(complete): snap names and channels from the cache`
+- [x] 3.1 `complete_words` keeps the first positional word (cut at `+`) and passes it to `complete_values` as a third argument
+- [x] 3.2 `complete_values`: `store check|channels|tracks|metrics:#1` and `store browse:#*` read `snapcache_snaps`; `store check:--channel` prints the four risks plus `snapcache_channels <snap>`, before the "nothing" list; neither falls back to `:files`
+- [x] 3.3 Check the spec's scenarios with seeded cache files (one store, another store, the global store, no cache, a `../` snap word)
+- [x] 3.4 `make check`; commit `feat(complete): snap names and channels from the cache`
 
 ## 4. Tests and docs
 

@@ -81,9 +81,21 @@ _cp_cmds() {
 
 # Print the values for command path $1 (words joined by spaces) at key $2:
 # an option (--cred) or a position (#1, #2, …), or `:files`, or nothing
-# when the position takes nothing idiot knows.
+# when the position takes nothing idiot knows. $3 is the command's first
+# positional word, if any (the snap, for --channel).
 complete_values() {
     case "${1}:${2}" in
+    # snaps and their channels: what idiot's store commands have seen in
+    # the active store (snapcache.sh); never files
+    "store check:#1" | "store channels:#1" | "store tracks:#1" | "store metrics:#1" | "store browse:#"*)
+        include snapcache.sh
+        snapcache_snaps
+        ;;
+    "store check:--channel")
+        include snapcache.sh
+        printf '%s\n' stable candidate beta edge
+        snapcache_channels "${3%%+*}"
+        ;;
     *:--cred | "auth use:#1" | "auth remove:#1" | "auth export:#1" | "auth bind:#1")
         _cp_names "${IDIOT_AUTH_DIR:-${IDIOT_DATA_HOME}/auth}"
         ;;
@@ -188,6 +200,7 @@ complete_words() {
     # the words after the command: options (with their values) and positions
     _cw_pos=0
     _cw_want=''
+    _cw_arg1=''
     while [ "${_cw_i}" -lt "${_cw_n}" ]; do
         eval "_cw_w=\${${_cw_i}}"
         _cw_i=$((_cw_i + 1))
@@ -203,7 +216,10 @@ complete_words() {
                 _cw_want="${_cw_w}"
             fi
             ;;
-        *) _cw_pos=$((_cw_pos + 1)) ;;
+        *)
+            _cw_pos=$((_cw_pos + 1))
+            [ "${_cw_pos}" -ne 1 ] || _cw_arg1="${_cw_w}"
+            ;;
         esac
     done
     # the last word before the cursor took a value: this word is it
@@ -214,7 +230,7 @@ complete_words() {
             printf '%s\n' "${_cw_lit}" | _cp_filter "${_cw_cur}"
             return 0
         fi
-        _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}")"
+        _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}" "${_cw_arg1}")"
         case "${_cw_vals}" in
         :files) printf ':files\n' ;;
         *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
@@ -236,7 +252,7 @@ complete_words() {
             return 0
         fi
     fi
-    _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}")"
+    _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}" "${_cw_arg1}")"
     case "${_cw_vals}" in
     :files) printf ':files\n' ;;
     *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
