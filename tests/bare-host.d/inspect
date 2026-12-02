@@ -192,9 +192,23 @@ if installed vm; then
 	[ "$(sha256sum <"${work}/c.qcow2")" = "${qsum:-}" ] &&
 		ok "inspect state: the qcow2 overlay is unchanged" ||
 		fail "inspect state: the qcow2 overlay changed"
-	compgen -G "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}/inspect-state.*" >/dev/null &&
+	compgen -G "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}/inspect.*" >/dev/null &&
 		fail "inspect state: left a conversion in the cache" ||
 		ok "inspect state: removed its conversion"
+	# inspect image and diff read a qcow2 overlay as its disk
+	idiot run qemu-img create -q -f qcow2 -b "${work}/b.img" -F raw "${work}/b.qcow2"
+	out="$(idiot inspect image "${work}/b.qcow2" 2>&1)"
+	printf '%s' "${out}" | grep -q 'Model: *canonical/bare-host' &&
+		printf '%s' "${out}" | grep -qE 'pc-kernel +1900 +24/stable' &&
+		ok "inspect image: a qcow2 overlay is read as its disk" ||
+		fail "inspect image: qcow2: $(printf '%s' "${out}" | head -n 3 | tr '\n' ' ')"
+	out="$(idiot inspect diff --tsv "${work}/b.img" "${work}/b.qcow2" 2>"${work}/err")"
+	[ -z "${out}" ] && grep -q "don't differ" "${work}/err" &&
+		ok "inspect diff: an image and its untouched overlay don't differ" ||
+		fail "inspect diff: image vs overlay: '${out}', $(cat "${work}/err")"
+	compgen -G "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}/inspect.*" >/dev/null &&
+		fail "inspect image/diff: left a conversion in the cache" ||
+		ok "inspect image/diff: removed their conversions"
 fi
 
 # as root, --local reads the container's own state without sudo

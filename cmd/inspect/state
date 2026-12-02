@@ -14,7 +14,7 @@ SNAPD_STATE=/var/lib/snapd/state.json
 
 _cleanup() {
 	[ -z "${work:-}" ] || rm -rf "${work:?}"
-	[ -z "${convert_dir:-}" ] || rm -rf "${convert_dir:?}"
+	image_raw_done "${raw_of:-}" "${raw:-}"
 }
 
 # Redacts state $1 (a file, or - for stdin) into $2, keeping the count in
@@ -62,7 +62,7 @@ _from_image() {
 	require debugfs "install e2fsprogs"
 	require mcopy "install mtools"
 	require mdir "install mtools"
-	image_load "${1}" "${work}/image"
+	image_load "${1}" "${work}/image" "${2:-${1}}"
 	case "$(cat "${work}/image/first-boot")" in
 	encrypted) die "ubuntu-data in ${2:-${1}} is encrypted — its snapd state can't be read" ;;
 	esac
@@ -76,19 +76,11 @@ _from_image() {
 # Reads the snapd state of qcow2 disk $1 (overlay and backing image) into
 # ${dest}, through a raw copy under the cache directory. $2 names it.
 _from_qcow2() {
-	tool_path qemu-img >/dev/null ||
-		missing_tool qemu-img "install the qemu-utils package"
-	mkdir -p "${IDIOT_CACHE_DIR}" ||
-		die "can't create ${IDIOT_CACHE_DIR}"
-	convert_dir="$(mktemp -d "${IDIOT_CACHE_DIR}/inspect-state.XXXXXX")" ||
-		die "can't create a directory in ${IDIOT_CACHE_DIR}"
-	say "${DIM}Reading ${2}'s disk…${RESET}"
-	# read-only: qemu-img's lock fails this if the VM boots meanwhile
-	tool qemu-img convert -q -O raw "${1}" "${convert_dir}/disk.raw" ||
-		die "can't read ${1} — is the VM running?"
-	_from_image "${convert_dir}/disk.raw" "${2}"
-	rm -rf "${convert_dir:?}"
-	convert_dir=''
+	raw_of="${1}"
+	raw="$(image_raw "${1}" "${2}")" || exit 1
+	_from_image "${raw}" "${2}"
+	image_raw_done "${raw_of}" "${raw}"
+	raw=''
 }
 
 # Reads this machine's snapd state into ${dest}.
@@ -117,9 +109,14 @@ _from_vm() {
 	name="$(vm_resolve "${name}")" || exit 1
 	source_label="VM ${name}"
 	if ! vm_running "${name}"; then
-		disk="$(vm_dir "${name}")/disk.qcow2"
-		[ -f "${disk}" ] || die "VM '${name}' has no disk yet — boot it: idiot vm boot --name ${name}"
-		_from_qcow2 "${disk}" "VM ${name}"
+		# its overlay, or its image (--in-place, never booted)
+		disk="$(image_vm_disk "${name}" "wait for it to start, then try again")" || exit 1
+		image_refuse_compressed "${disk}" "VM ${name}'s image ${disk}"
+		if [ "$(image_kind "${disk}")" = qcow2 ]; then
+			_from_qcow2 "${disk}" "VM ${name}"
+		else
+			_from_image "${disk}" "VM ${name}"
+		fi
 		return 0
 	fi
 	lp_user="$(require_lp_user)" || exit 1
@@ -267,7 +264,8 @@ main() {
 
 	helper="$(helper idiot-helper)" || exit 1
 	work="$(mktemp -d)" || die "can't create a temporary directory"
-	convert_dir=''
+	raw=''
+	raw_of=''
 	trap _cleanup EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM

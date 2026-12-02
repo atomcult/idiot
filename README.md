@@ -378,6 +378,7 @@ VM; use `--in-place` if you need the image written.
 
 ```
 $ idiot inspect image core.img                 # model, first boot, seeded snaps
+$ idiot inspect image --name a                 # a stopped idiot vm VM's disk (or a .qcow2)
 $ idiot inspect diff old.img new.img           # only what differs (--tsv, --state)
 $ idiot inspect snap --packages app.snap       # stage packages vs the archive's -updates/-security
 $ idiot assertion show pc.model                # headers, snaps, and is the signature good?
@@ -404,7 +405,11 @@ key or token) are always redacted first, in every view and in `--json`
 and `-o` (mode 0600). `inspect image` shows what an image's seed says,
 its recovery systems included (marked `installed from` and `recovery`
 when ubuntu-data is readable), and on a booted image names the `inspect
-state` command for the rest.
+state` command for the rest. `inspect image`, `diff` and `state` read a raw
+image or a qcow2 disk (an `idiot vm` overlay with its backing image, through
+a qemu-img copy that is removed afterwards, the disk left as it is);
+`inspect image --name <vm>` reads a stopped VM's disk, its image for an
+`--in-place` one.
 | idiot assertion show -
 ```
 

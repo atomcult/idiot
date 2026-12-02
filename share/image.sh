@@ -4,9 +4,15 @@
 # mcopy), debugfs and idiot-helper: callers `require` (and `helper`) them
 # first.
 #
-# image_load <img> <dir> records what the image holds as small files in
-# <dir>, so two images can be loaded side by side. Nothing recorded carries
-# colors; printers add them.
+# image_load <img> <dir> [<label>] records what the image holds as small
+# files in <dir>, so two images can be loaded side by side. Nothing
+# recorded carries colors; printers add them.
+#
+# The disks it reads: image_kind tells a raw image from a qcow2 disk (and
+# refuses a compressed one: image_refuse_compressed); image_raw gives a
+# raw path for either (a qcow2 disk through a qemu-img copy under
+# IDIOT_CACHE_DIR, which image_raw_done removes); image_vm_disk gives a
+# stopped idiot vm VM's disk (needs vm.sh).
 #
 #   partitions.tsv      name, start, size (sectors), type per partition;
 #                       '#<n>' names an unnamed one
@@ -91,6 +97,55 @@ image_refuse_compressed() {
         die "${2:-${1}} is ${_irc}-compressed — decompress it first: $(image_compressed_hint "${1}" "${_irc}")"
         ;;
     esac
+}
+
+# The raw disk to read for disk $1 (raw, or qcow2: an overlay and its
+# backing image), named $2 in messages: $1 itself, or a qemu-img copy in a
+# new directory under IDIOT_CACHE_DIR, which image_raw_done removes. Use as
+# `raw="$(image_raw <disk> <label>)" || exit 1`.
+image_raw() {
+    [ "$(image_kind "${1}")" = qcow2 ] || {
+        printf '%s' "${1}"
+        return 0
+    }
+    tool_path qemu-img >/dev/null ||
+        missing_tool qemu-img "install the qemu-utils package"
+    mkdir -p "${IDIOT_CACHE_DIR}" || die "can't create ${IDIOT_CACHE_DIR}"
+    _ir_dir="$(mktemp -d "${IDIOT_CACHE_DIR}/inspect.XXXXXX")" ||
+        die "can't create a directory in ${IDIOT_CACHE_DIR}"
+    # this subshell's own: Ctrl-C mid-copy leaves nothing
+    trap 'rm -rf "${_ir_dir:?}"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    say "${DIM}Reading ${2}'s disk…${RESET}"
+    # read-only: qemu-img's lock fails this if a VM boots from it meanwhile
+    tool qemu-img convert -q -O raw "${1}" "${_ir_dir}/disk.raw" ||
+        die "can't read ${2} — is a VM running from it?"
+    trap - EXIT
+    printf '%s' "${_ir_dir}/disk.raw"
+}
+
+# Remove raw copy $2 of disk $1, if image_raw made one.
+image_raw_done() {
+    [ -n "${2:-}" ] && [ "${2}" != "${1}" ] || return 0
+    case "${2}" in
+    "${IDIOT_CACHE_DIR}"/inspect.*/disk.raw) rm -rf "${2%/disk.raw}" ;;
+    esac
+}
+
+# The disk of stopped VM $1 (an existing VM's name): its overlay, or its
+# image when it has none (--in-place, or never booted). Dies when it runs
+# or is being booted, adding hint $2.
+image_vm_disk() {
+    if vm_running "${1}" || vm_booting "${1}" >/dev/null; then
+        die "VM '${1}' is running — ${2}"
+    fi
+    _ivd="$(vm_dir "${1}")/disk.qcow2"
+    if [ "$(vm_conf_get "${1}" in_place)" = 1 ] || [ ! -f "${_ivd}" ]; then
+        _ivd="$(vm_conf_get "${1}" image)"
+        [ -f "${_ivd}" ] || die "the image of VM '${1}' is gone: ${_ivd}"
+    fi
+    printf '%s' "${_ivd}"
 }
 
 # The model assertion on stdin as one line: label $1, then its brand-id,
@@ -272,13 +327,14 @@ image_read_data() {
     fi
 }
 
-# Load image $1 into work directory $2 (created if needed). Dies, naming
-# the image, when it has no ubuntu-seed partition.
+# Load raw image $1 into work directory $2 (created if needed). Dies,
+# naming the image as $3 (default: $1), when it has no ubuntu-seed
+# partition.
 image_load() {
     [ -d "${2}" ] || mkdir "${2}" || die "can't create ${2}"
     image_partitions "${1}" "${2}"
     _il_seed="$(image_offset "${2}" ubuntu-seed)" ||
-        die "ubuntu-seed partition not found in ${1} — is this an Ubuntu Core image?"
+        die "ubuntu-seed partition not found in ${3:-${1}} — is this an Ubuntu Core image?"
     image_read_model "${1}" "${2}" "${_il_seed}"
     image_read_data "${1}" "${2}"
     image_read_seed "${1}" "${2}" "${_il_seed}"

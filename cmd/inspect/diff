@@ -7,6 +7,12 @@ include image.sh
 
 USAGE='usage: idiot inspect diff [options] <a.img> <b.img>'
 
+_cleanup() {
+	[ -z "${work:-}" ] || rm -rf "${work:?}"
+	image_raw_done "${a_disk:-}" "${raw_a:-}"
+	image_raw_done "${b_disk:-}" "${raw_b:-}"
+}
+
 # the model headers compared, plus the gadget and kernel it names
 MODEL_HEADERS='authority-id brand-id model display-name architecture base grade store revision timestamp classic sign-key-sha3-384 gadget kernel'
 
@@ -116,7 +122,8 @@ main() {
 			help_heading "Usage:" "idiot inspect diff [options] <a.img> <b.img>"
 			echo >&2
 			say "Print what differs between two Ubuntu Core images: the model,"
-			say "recovery system and first boot, seeded snaps and partitions."
+			say "recovery system and first boot, seeded snaps and partitions. Each"
+			say "is a raw image or a qcow2 disk (an idiot vm overlay)."
 			echo >&2
 			help_heading "Options:"
 			help_option "--state" "Also compare snapd's installed snaps and connections"
@@ -158,9 +165,20 @@ main() {
 	require mdir "install mtools"
 
 	work=$(mktemp -d) || die "can't create a temporary directory"
-	trap 'rm -rf "${work}"' EXIT INT TERM HUP
-	image_load "${1}" "${work}/a"
-	image_load "${2}" "${work}/b"
+	a_disk="${1}"
+	b_disk="${2}"
+	raw_a=''
+	raw_b=''
+	trap _cleanup EXIT INT TERM HUP
+	# a qcow2 disk is read through a raw copy, one at a time
+	raw_a="$(image_raw "${1}" "${1}")" || exit 1
+	image_load "${raw_a}" "${work}/a" "${1}"
+	image_raw_done "${1}" "${raw_a}"
+	raw_a=''
+	raw_b="$(image_raw "${2}" "${2}")" || exit 1
+	image_load "${raw_b}" "${work}/b" "${2}"
+	image_raw_done "${2}" "${raw_b}"
+	raw_b=
 	_normalise "${work}/a" || die "can't read the snapd state of ${1}"
 	_normalise "${work}/b" || die "can't read the snapd state of ${2}"
 

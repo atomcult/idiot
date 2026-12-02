@@ -120,6 +120,18 @@ expect "unknown VM" "idiot vm list" idiot vm snapshot list --name nope
 [ ! -e "${IDIOT_VM_DIR}/raw/snapshots" ] && [ ! -e "${IDIOT_VM_DIR}/fresh/snapshots" ] &&
 	ok "vm-snapshot: refusals write nothing" || fail "vm-snapshot: a refusal wrote snapshots/"
 
+# inspect reads a stopped VM's disk: the overlay, or the image in place
+# (base.raw isn't a Core image, so each gets as far as its partitions)
+for v in a raw; do
+	out="$(idiot inspect image --name "${v}" 2>&1)"
+	printf '%s' "${out}" | grep -q "ubuntu-seed partition not found in VM ${v}" &&
+		ok "vm-snapshot: inspect image --name ${v} reads its disk" || fail "vm-snapshot: inspect image --name ${v}: ${out}"
+done
+out="$(idiot inspect state --json --name raw 2>&1)"
+! printf '%s' "${out}" | grep -q 'has no disk yet' && printf '%s' "${out}" | grep -q 'VM raw' &&
+	ok "vm-snapshot: inspect state --name of an in-place VM reads its image" ||
+	fail "vm-snapshot: inspect state --name raw: ${out}"
+
 # running: a process whose command line is qemu-system-*
 bash -c 'exec -a qemu-system-x86_64 sleep 30' &
 fake=$!
