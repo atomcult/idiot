@@ -79,6 +79,39 @@ out="$(idiot inspect diff "${work}/a.img" "${work}/a.img" 2>"${work}/err")"
 	ok "inspect diff: identical images, empty stdout" ||
 	fail "inspect diff: identical: stdout '${out}', stderr: $(cat "${work}/err")"
 
+# two recovery systems and no state: the newest label is taken, saying so;
+# a local snap in its systems/<label>/snaps/ is seeded, marked unasserted
+# mk2 <img> <my-app file>
+mk2() {
+	truncate -s 40M "${1}"
+	printf 'label: gpt\nstart=2048, size=69632, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ubuntu-seed\n' |
+		idiot run sfdisk -q "${1}" >/dev/null || return 1
+	m="${1}@@1048576"
+	sed 's/^grade: dangerous$/grade: dangerous\nrevision: 2/; s/^snaps:$/snaps:\n  -\n    name: my-app\n    presence: optional\n    default-channel: latest\/edge/' \
+		"${work}/model" >"${work}/model-r2"
+	idiot run mformat -i "${m}" -T 69632 -h 64 -s 32 :: &&
+		idiot run mmd -i "${m}" ::/systems ::/systems/20240603 ::/systems/20241110 ::/systems/20241110/snaps ::/snaps &&
+		idiot run mcopy -i "${m}" "${work}/model" ::/systems/20240603/model &&
+		idiot run mcopy -i "${m}" "${work}/model-r2" ::/systems/20241110/model &&
+		idiot run mcopy -i "${m}" "${work}/empty.snap" ::/snaps/pc-kernel_1900.snap &&
+		idiot run mcopy -i "${m}" "${work}/empty.snap" ::/snaps/snapd_21759.snap &&
+		idiot run mcopy -i "${m}" "${work}/empty.snap" "::/systems/20241110/snaps/${2}"
+}
+if mk2 "${work}/r.img" my-app_x1.snap && mk2 "${work}/r2.img" my-app_x2.snap; then
+	out="$(idiot inspect image "${work}/r.img" 2>&1)"
+	printf '%s' "${out}" | grep -qE '20241110 +canonical/bare-host +revision 2 +current' &&
+		printf '%s' "${out}" | grep -q "can't tell which recovery system is current — taking 20241110" &&
+		printf '%s' "${out}" | grep -qE 'my-app +x1 +latest/edge +unasserted' &&
+		! printf '%s' "${out}" | grep -q 'not seeded' &&
+		ok "inspect image: the newest system's model, said to be a guess, its local snap unasserted" ||
+		fail "inspect image: two systems, local snap: $(printf '%s' "${out}" | tr '\n' '|')"
+	out="$(idiot inspect diff --tsv "${work}/r.img" "${work}/r2.img" 2>/dev/null)"
+	[ "${out}" = "$(printf 'seed\tmy-app\trevision\tx1\tx2')" ] &&
+		ok "inspect diff: a rebuilt local snap is the only difference" || fail "inspect diff: local snap: '${out}'"
+else
+	fail "inspect: couldn't build the two-system images"
+fi
+
 # a compressed image: refused with the command that decompresses it
 gzip -c "${work}/b.img" >"${work}/b.img.gz"
 out="$(idiot inspect image "${work}/b.img.gz" 2>&1)" && rc=0 || rc=$?
@@ -149,9 +182,10 @@ printf '%s' "${out}" | grep -A1 'Recovery systems:' | grep -qE '^  20240603 +can
 	ok "inspect image: a fresh image's one recovery system, no marks" ||
 	fail "inspect image: recovery systems: $(printf '%s' "${out}" | grep -A2 'Recovery systems:' | tr '\n' ' ')"
 out="$(idiot inspect image "${work}/c.img" 2>&1)"
-printf '%s' "${out}" | grep -qE '20240603 +canonical/bare-host +revision 0 +installed from, recovery' &&
+printf '%s' "${out}" | grep -qE '20240603 +canonical/bare-host +revision 0 +current, installed from, recovery' &&
 	printf '%s' "${out}" | grep -qE '20241110 +canonical/bare-host +revision 3 +recovery$' &&
-	ok "inspect image: two recovery systems, marked from modeenv" ||
+	! printf '%s' "${out}" | grep -q "can't tell which recovery system" &&
+	ok "inspect image: two recovery systems, marked from modeenv, current from the state" ||
 	fail "inspect image: booted recovery systems: $(printf '%s' "${out}" | grep -A3 'Recovery systems:' | tr '\n' ' ')"
 # one object per line (the keys come in any order)
 out="$(idiot inspect state --view systems --json "${work}/c.img" 2>/dev/null | tr -d ' \n' | sed 's/},{/}\n{/g')"

@@ -30,18 +30,20 @@ model_text() {
 }
 
 # Prints the seed's recovery systems: label, brand-id/model, revision,
-# marked from modeenv (left off when ubuntu-data can't be read).
+# marked from modeenv (left off when ubuntu-data can't be read), and the
+# current one marked when there are several.
 print_recovery_systems() {
 	[ -s "${work}/systems.tsv" ] || return 0
 	say "${BOLD}Recovery systems:${RESET}"
 	_prs_from="$(awk -F '\t' '$1 == "recovery_system" { print $2 }' "${work}/modeenv.tsv" 2>/dev/null)"
 	_prs_rec="$(awk -F '\t' '$1 == "current_recovery_systems" { print $2 }' "${work}/modeenv.tsv" 2>/dev/null)"
-	awk -F '\t' -v from="${_prs_from}" -v rec=",${_prs_rec}," -v c="${CYAN}" -v d="${DIM}" -v r="${RESET}" '
+	awk -F '\t' -v from="${_prs_from}" -v rec=",${_prs_rec}," -v cur="$(cat "${work}/label")" -v c="${CYAN}" -v d="${DIM}" -v r="${RESET}" '
 		{ n++; l[n] = $1; m[n] = $2 "/" $3; v[n] = $4; if (length($1) > lw) lw = length($1); if (length(m[n]) > mw) mw = length(m[n]) }
 		END {
 			for (i = 1; i <= n; i++) {
 				marks = ""
-				if (l[i] == from) marks = "installed from"
+				if (n > 1 && l[i] == cur) marks = "current"
+				if (l[i] == from) marks = marks (marks == "" ? "" : ", ") "installed from"
 				if (index(rec, "," l[i] ",")) marks = marks (marks == "" ? "" : ", ") "recovery"
 				printf "  %s%-" lw "s%s  %-" mw "s  %srevision %s%s%s\n", c, l[i], r, m[i], d, v[i], r, (marks == "" ? "" : "  " marks)
 			}
@@ -63,11 +65,11 @@ print_seeded_snaps() {
 	[ -f "${work}/absent_optional" ] && [ "${max_rev}" -lt 10 ] && max_rev=10
 
 	say "${BOLD}Seeded snaps:${RESET}"
-	while IFS=' ' read -r name rev; do
+	while IFS=' ' read -r name rev mark; do
 		name_pad=$((max_len - ${#name}))
 		rev_pad=$((max_rev - ${#rev}))
 		chan=$(model_channel "${name}")
-		say "  ${CYAN}${name}${RESET}$(printf '%*s' "${name_pad}" '')  ${DIM}${rev}$(printf '%*s' "${rev_pad}" '')${chan:+  ${chan}}${RESET}"
+		say "  ${CYAN}${name}${RESET}$(printf '%*s' "${name_pad}" '')  ${DIM}${rev}$(printf '%*s' "${rev_pad}" '')${chan:+  ${chan}}${RESET}${mark:+  ${YELLOW}${mark}${RESET}}"
 	done <"${work}/seeded"
 	[ -f "${work}/absent_optional" ] &&
 		while IFS= read -r name; do

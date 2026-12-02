@@ -54,8 +54,8 @@
 
 ## 6. The current recovery system and local snaps
 
-- [ ] 6.1 Check what ubuntu-image writes for an unasserted snap: build a dangerous UC24 image with `--snap ./local.snap` (or ask the user for one), and list `systems/<label>/snaps/` and `options.yaml`. Record the file name form in the `image.sh` comment. Verify: the comment states it, and the design's open question is answered in the commit message.
-- [ ] 6.2 Reorder `image_load`:
+- [x] 6.1 Check what ubuntu-image writes for an unasserted snap: build a dangerous UC24 image with `--snap ./local.snap` (or ask the user for one), and list `systems/<label>/snaps/` and `options.yaml`. Record the file name form in the `image.sh` comment. Verify: the comment states it, and the design's open question is answered in the commit message.
+- [x] 6.2 Reorder `image_load`:
   1. partitions;
   2. labels and `systems.tsv`;
   3. ubuntu-data;
@@ -64,15 +64,15 @@
   6. the seed.
 
   The `label` file holds the current label. Update the header comments. Verify: `make check`, and 6.5's checks.
-- [ ] 6.3 In `image_read_seed`, also list `::/systems/<label>/snaps`. Name each snap from `options.yaml` when present, else from the file name. Add a third field `unasserted` in `seeded`, and count those snaps when computing `absent_optional`. Verify: 6.5's checks.
-- [ ] 6.4 In `cmd/inspect/image`, print `Model:` from the current system, mark it `current` in `Recovery systems:` when there are several, and mark unasserted snaps. In `cmd/inspect/diff`, compare the current label (`system-label`) and include unasserted snaps by name and revision. Verify: 6.5's checks.
-- [ ] 6.5 Extend `tests/bare-host.d/inspect`'s `mk` with an image whose seed has:
+- [x] 6.3 In `image_read_seed`, also list `::/systems/<label>/snaps`. Name each snap from `options.yaml` when present, else from the file name. Add a third field `unasserted` in `seeded`, and count those snaps when computing `absent_optional`. Verify: 6.5's checks.
+- [x] 6.4 In `cmd/inspect/image`, print `Model:` from the current system, mark it `current` in `Recovery systems:` when there are several, and mark unasserted snaps. In `cmd/inspect/diff`, compare the current label (`system-label`) and include unasserted snaps by name and revision. Verify: 6.5's checks.
+- [x] 6.5 Extend `tests/bare-host.d/inspect`'s `mk` with an image whose seed has:
   - `20240603` and `20241110` (listed by `mdir` in that order), each with its own model revision;
   - `systems/20241110/snaps/my-app_x1.snap`, with `my-app` an optional model snap.
 
   Check that `inspect image` shows `20241110`'s model, the guess note, and `my-app` marked `unasserted`, not `not seeded`. Check that `inspect diff` against a copy with `my-app_x2.snap` shows only `my-app`. The state-based choice is covered by the helper's existing `--json-systems` tests. Add a test there if `current` with two `seeded-systems` entries isn't covered. Verify: bare-host in a `local:` container, or ask the user, and `cargo test -p idiot-helper`.
-- [ ] 6.6 Update `skills/using-idiot/references/commands.md`'s `inspect image` row (the current system, `unasserted`) and the README's inspect section. Verify: grep for `unasserted` in both.
-- [ ] 6.7 Run `make check` until it passes, then commit: `fix(inspect): take the image's model from its current recovery system, and list local snaps`.
+- [x] 6.6 Update `skills/using-idiot/references/commands.md`'s `inspect image` row (the current system, `unasserted`) and the README's inspect section. Verify: grep for `unasserted` in both.
+- [x] 6.7 Run `make check` until it passes, then commit: `fix(inspect): take the image's model from its current recovery system, and list local snaps`.
 
 ## 7. Ctrl-C in inspect and assertion commands
 

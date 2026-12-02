@@ -409,7 +409,11 @@ state` command for the rest. `inspect image`, `diff` and `state` read a raw
 image or a qcow2 disk (an `idiot vm` overlay with its backing image, through
 a qemu-img copy that is removed afterwards, the disk left as it is);
 `inspect image --name <vm>` reads a stopped VM's disk, its image for an
-`--in-place` one.
+`--in-place` one. The model and seeded snaps shown are the current
+recovery system's (the one `inspect state` flags `current`; with no
+readable state, the newest label, said to be a guess), and a dangerous
+image's local snaps in `systems/<label>/snaps/` are listed too, marked
+`unasserted`.
 | idiot assertion show -
 ```
 

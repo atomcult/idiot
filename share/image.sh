@@ -17,7 +17,8 @@
 #   partitions.tsv      name, start, size (sectors), type per partition;
 #                       '#<n>' names an unnamed one
 #   sector-size         the partition table's sector size
-#   label               the first recovery system's label
+#   label               the current recovery system's label (see
+#                       image_pick_label)
 #   model               its model assertion
 #   systems.tsv         label, brand-id, model, revision, grade, timestamp per
 #                       recovery system under the seed's systems/
@@ -28,7 +29,12 @@
 #                       the gadget and kernel it names
 #   model-snaps.tsv     name, type, default channel, presence per snap in
 #                       the model's snaps list
-#   seeded              "name revision" per seeded snap
+#   seeded              "name revision" per seeded snap in the seed's
+#                       snaps/, then "name revision unasserted" per
+#                       unasserted snap in the current system's
+#                       systems/<label>/snaps/ (snapd's seedwriter writes
+#                       <name>_<version>.snap there and names it in
+#                       options.yaml, which is read when present)
 #   absent_optional     optional model snaps that aren't seeded
 #   first-boot          complete, not-complete, not-complete:<mode> or
 #                       encrypted
@@ -221,20 +227,54 @@ image_offset() {
     printf '%s' "$((_io_start * ${_io_ss:-512}))"
 }
 
-# Record the first recovery system's label, model assertion, headers and
-# snaps from image $1 (ubuntu-seed at offset $3) in $2.
-image_read_model() {
+# Record the seed's recovery systems of image $1 (ubuntu-seed at offset
+# $3) in $2: their labels (in the seed's directory order) and each one's
+# model identity in systems.tsv.
+image_read_systems() {
     mdir -b -i "${1}@@${3}" '::/systems' 2>/dev/null |
         sed 's|.*/\(.*\)/$|\1|; s|\r||' | grep -v '^$' >"${2}/labels" || :
-    head -n 1 "${2}/labels" >"${2}/label"
-    _irm_label="$(cat "${2}/label")"
-    # every recovery system: its model's identity headers
     : >"${2}/systems.tsv"
-    while IFS= read -r _irm_l; do
-        mcopy -i "${1}@@${3}" "::/systems/${_irm_l}/model" - 2>/dev/null |
-            model_identity "${_irm_l}" >>"${2}/systems.tsv"
+    while IFS= read -r _irsy_l; do
+        mcopy -i "${1}@@${3}" "::/systems/${_irsy_l}/model" - 2>/dev/null |
+            model_identity "${_irsy_l}" >>"${2}/systems.tsv"
     done <"${2}/labels"
-    rm -f "${2}/labels"
+}
+
+# Record the current recovery system's label in work directory $1 (after
+# image_read_systems and image_read_data): the one idiot inspect state
+# flags current, from snapd's state, when there is one; else the only
+# label; else the last in label order (snapd's and ubuntu-image's labels
+# are dates), saying on stderr, naming the image as $2, that it is a guess.
+image_pick_label() {
+    : >"${1}/label"
+    if [ -s "${1}/state.json" ]; then
+        image_systems "${1}" >"${1}/systems.in"
+        "$(helper_path idiot-helper)" snapd-state --systems "${1}/systems.in" \
+            --json-systems "${1}/state.json" 2>/dev/null |
+            awk '/^  \{/ { cur = 0; label = "" }
+                /"current": true/ { cur = 1 }
+                /"label": / { label = $0; sub(/.*"label": "/, "", label); sub(/".*/, "", label) }
+                /^  \}/ && cur && label != "" { print label; exit }' >"${1}/label"
+        rm -f "${1}/systems.in"
+        # only a label the seed has
+        _ipl="$(cat "${1}/label")"
+        [ -z "${_ipl}" ] || grep -qxF "${_ipl}" "${1}/labels" || : >"${1}/label"
+    fi
+    [ ! -s "${1}/label" ] || return 0
+    case "$(wc -l <"${1}/labels")" in
+    0) ;;
+    1) cp "${1}/labels" "${1}/label" ;;
+    *)
+        sort "${1}/labels" | tail -n 1 >"${1}/label"
+        say "${DIM}${2}: its state can't tell which recovery system is current — taking $(cat "${1}/label"), the newest label${RESET}"
+        ;;
+    esac
+}
+
+# Record the current recovery system's model assertion, headers and snaps
+# from image $1 (ubuntu-seed at offset $3) in $2 (after image_pick_label).
+image_read_model() {
+    _irm_label="$(cat "${2}/label")"
     : >"${2}/model"
     [ -z "${_irm_label}" ] ||
         mcopy -i "${1}@@${3}" "::/systems/${_irm_label}/model" - \
@@ -278,7 +318,8 @@ image_read_model() {
 }
 
 # Record the seeded snaps of image $1 (ubuntu-seed at offset $3) in $2,
-# and the model's optional snaps that aren't seeded.
+# the current system's unasserted ones, and the model's optional snaps
+# that aren't seeded.
 image_read_seed() {
     mdir -b -i "${1}@@${3}" '::/snaps' 2>/dev/null |
         sed 's|.*/||; s|\r||' | tr '[:upper:]' '[:lower:]' |
@@ -290,6 +331,34 @@ image_read_seed() {
                 ;;
             esac
         done >"${2}/seeded"
+    _irs_label="$(cat "${2}/label")"
+    if [ -n "${_irs_label}" ]; then
+        # options.yaml's snaps: file<TAB>name for each unasserted one
+        mcopy -i "${1}@@${3}" "::/systems/${_irs_label}/options.yaml" - 2>/dev/null |
+            awk '
+                /^[^ -]/ { in_snaps = ($0 ~ /^snaps:/); next }
+                !in_snaps { next }
+                /^ *- / { flush(); name = file = ""; sub(/^ *- */, "") }
+                { line = $0; sub(/^ */, "", line) }
+                line ~ /^name:/ { name = val(line) }
+                line ~ /^unasserted:/ { file = val(line) }
+                function val(s) { sub(/^[^:]*: */, "", s); sub(/ +$/, "", s); gsub(/["'"'"']/, "", s); return s }
+                function flush() { if (name != "" && file != "") print tolower(file) "\t" name }
+                END { flush() }' >"${2}/unasserted.tsv"
+        mdir -b -i "${1}@@${3}" "::/systems/${_irs_label}/snaps" 2>/dev/null |
+            sed 's|.*/||; s|\r||' | tr '[:upper:]' '[:lower:]' |
+            while IFS= read -r _irs; do
+                case "${_irs}" in
+                *.snap) ;;
+                *) continue ;;
+                esac
+                _irs_name="$(awk -F '\t' -v f="${_irs}" '$1 == f { print $2; exit }' "${2}/unasserted.tsv")"
+                _irs_base="${_irs%.snap}"
+                [ -n "${_irs_name}" ] || _irs_name="${_irs_base%_*}"
+                printf '%s %s unasserted\n' "${_irs_name}" "${_irs_base##*_}"
+            done >>"${2}/seeded"
+        rm -f "${2}/unasserted.tsv"
+    fi
     awk 'NR == FNR { seeded[$1] = 1; next }
         $4 == "optional" && !($1 in seeded) { print $1 }' \
         FS=' ' "${2}/seeded" FS='\t' "${2}/model-snaps.tsv" >"${2}/absent_optional"
@@ -335,7 +404,10 @@ image_load() {
     image_partitions "${1}" "${2}"
     _il_seed="$(image_offset "${2}" ubuntu-seed)" ||
         die "ubuntu-seed partition not found in ${3:-${1}} — is this an Ubuntu Core image?"
-    image_read_model "${1}" "${2}" "${_il_seed}"
+    image_read_systems "${1}" "${2}" "${_il_seed}"
     image_read_data "${1}" "${2}"
+    image_pick_label "${2}" "${3:-${1}}"
+    rm -f "${2}/labels"
+    image_read_model "${1}" "${2}" "${_il_seed}"
     image_read_seed "${1}" "${2}" "${_il_seed}"
 }
