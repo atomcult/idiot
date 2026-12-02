@@ -19,16 +19,18 @@ directory), pass its path to the executable in `IDIOT_EVAL_FILE`, and let
 the executable's stdout and stderr reach the caller unchanged. Afterwards it
 SHALL read the eval file, delete it, and evaluate what it read in the
 current shell. It SHALL return the executable's exit status when that is
-non-zero, and otherwise the status of the evaluation. Any other shell name
-SHALL fail with an error naming the supported shells.
+non-zero, and otherwise the status of the evaluation. The same code SHALL
+set up Tab completion for `idiot` and `iot` in that shell (see Completion
+in each shell). Any other shell name SHALL fail with an error naming the
+supported shells.
 
 #### Scenario: bash integration
 - **WHEN** the user runs `eval "$(idiot init bash)"`
-- **THEN** `IDIOT_SHELL` is `bash` and `idiot` and `iot` are shell functions in the current shell
+- **THEN** `IDIOT_SHELL` is `bash`, `idiot` and `iot` are shell functions in the current shell, and both complete on Tab
 
 #### Scenario: fish integration
 - **WHEN** the user runs `idiot init fish | source`
-- **THEN** `IDIOT_SHELL` is `fish` and `idiot` and `iot` are fish functions that evaluate the eval file
+- **THEN** `IDIOT_SHELL` is `fish`, `idiot` and `iot` are fish functions that evaluate the eval file, and both complete on Tab
 
 #### Scenario: exit status preserved
 - **WHEN** a wrapped command exits non-zero

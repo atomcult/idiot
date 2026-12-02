@@ -18,11 +18,13 @@
 
 - [x] 2.1 In `cmd/init`, emit for bash a `_idiot_complete` function and `complete -F _idiot_complete idiot iot`: the words up to and including `COMP_CWORD`, `COMPREPLY` from `__complete`'s lines, and on `:files` `compopt -o filenames` with `compgen -f -- "$cur"`. Verify in a non-interactive bash by sourcing `idiot init bash` and calling `_idiot_complete` with `COMP_WORDS`/`COMP_CWORD` set (`store u` → `unset use`; `iot auth use ''` → the credentials; `inspect image ''` → files).
 - [ ] 2.2 Emit for zsh a `_idiot` function (`words[2,CURRENT]`, `compadd -- …`, `_files` on `:files`) and `compdef _idiot idiot iot` only when `compdef` is a function. Verify with `zsh -fc` (when zsh is available here or in bare-host): no output or error without `compinit`; with `autoload -U compinit && compinit`, `_idiot` is registered for both names.
+  - Not verified: no zsh here or in bare-host's container (the check skips it). Archived on 2026-12-02 with this open.
+
 - [x] 2.3 Emit for fish `__idiot_complete` (`(commandline -opc)[2..]` and `(commandline -ct)`; `__fish_complete_path` on `:files`) and `complete -c idiot -c iot -f -a '(__idiot_complete)'`. Verify with `fish -c 'idiot init fish | source; complete -C "idiot store u"'`.
 - [x] 2.4 Update `idiot init --help` (completion comes with the integration; for zsh, load it after `compinit`), the README's shell setup, and `skills/using-idiot/references/commands.md`'s `init` row. Run `make check`, then commit `feat(init): Tab completion for bash, zsh and fish`.
 
 ## 3. Tests
 
 - [x] 3.1 Add `tests/bare-host.d/complete` (and list it in `tests/bare-host`'s header): through the installed snap, `__complete` for a group, the top level (no alias), a `vm` subcommand's options, an option's value, a fixed list, a saved credential (made with `auth import`), `:files`, an empty answer, and an empty stderr every time; a bash session completing `store u` and `iot auth use `; zsh and fish when the container has them (else skipped, saying so). Time one `__complete` call and fail it above 1 s. Run `make check`, then commit `test(bare-host): shell completion`.
-- [ ] 3.2 Have the user build the snap and run `tests/bare-host` (24.04, and 26.04 with `--boot download --kvm`), and fix any failures; and try Tab in their own shell (bash, zsh or fish).
-  - 2026-12-02: bare-host passed on 24.04 and 26.04 after the fix for the snap (988ba71). Tab in the user's own shell, and zsh, still to confirm.
+- [x] 3.2 Have the user build the snap and run `tests/bare-host` (24.04, and 26.04 with `--boot download --kvm`), and fix any failures; and try Tab in their own shell (bash, zsh or fish).
+  - 2026-12-02: bare-host passed on 24.04 and 26.04 after the fix for the snap (988ba71). The user confirmed Tab (vm included) in their own shell.
