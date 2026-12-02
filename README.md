@@ -178,7 +178,8 @@ Upgrading: tpm2-tools moved from `core` to `tpm`; if you used them, run
 `snap install idiot+tpm`.
 
 The snap keeps its state in `~/snap/idiot/common`, separate from a source
-install's `~/.local/share/idiot`. To carry credentials, stores and models
+install's `~/.local/share/idiot`; loading one install's shell integration
+replaces the other's in that shell. To carry credentials, stores and models
 over from a source install, copy them once:
 
 ```sh

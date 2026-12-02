@@ -23,7 +23,9 @@ Components follow the snap's channel and revision. Installing a local build
 with `--dangerous` replaces the store snap: confirm with the user first.
 
 A host can have both a source install and the snap; the shell integration
-that was loaded decides which one runs. `idiot doctor` warns about it.
+that was loaded decides which one runs. Loading one replaces the other's:
+a source integration loaded after the snap's clears `IDIOT_SNAP` and the
+snap's `IDIOT_DATA_HOME`/`IDIOT_CACHE_DIR`. `idiot doctor` warns about it.
 
 ## Shell integration
 

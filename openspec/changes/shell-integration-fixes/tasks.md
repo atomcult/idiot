@@ -8,10 +8,10 @@
 
 ## 2. A source integration clears the snap's
 
-- [ ] 2.1 In `cmd/init`'s source branch, add the guarded unsets: bash/zsh `if [ -n "${IDIOT_SNAP:-}" ]; then unset IDIOT_SNAP IDIOT_DATA_HOME IDIOT_CACHE_DIR; fi`, fish `if set -q IDIOT_SNAP; set -e -g IDIOT_SNAP IDIOT_DATA_HOME IDIOT_CACHE_DIR; end`. Verify: from a checkout, `IDIOT_SNAP=/snap/idiot/current IDIOT_DATA_HOME=/x bash -c 'eval "$(./idiot init bash)"; echo "${IDIOT_SNAP-unset} ${IDIOT_DATA_HOME-unset}"'` prints `unset unset`, and `IDIOT_DATA_HOME=/x bash -c …` without `IDIOT_SNAP` keeps `/x`; the same in fish.
-- [ ] 2.2 Add to `tests/bare-host.d/doctor`: copy `/snap/idiot/current/lib/idiot` to a directory in the user's home, load the snap's integration and then the copy's, and check that `IDIOT_SNAP`, `IDIOT_DATA_HOME` and `IDIOT_CACHE_DIR` are unset and the copy's `idiot doctor` reports `✓ source`. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.3 If the README's integration section or `skills/using-idiot/references/classic-vs-core.md` talks about having both installs, add that loading one integration replaces the other's. Verify: grep for `source install` in both.
-- [ ] 2.4 Run `make check` until it passes, then commit: `fix(init): clear the snap's host environment in a source integration`.
+- [x] 2.1 In `cmd/init`'s source branch, add the guarded unsets: bash/zsh `if [ -n "${IDIOT_SNAP:-}" ]; then unset IDIOT_SNAP IDIOT_DATA_HOME IDIOT_CACHE_DIR; fi`, fish `if set -q IDIOT_SNAP; set -e -g IDIOT_SNAP IDIOT_DATA_HOME IDIOT_CACHE_DIR; end`. Verify: from a checkout, `IDIOT_SNAP=/snap/idiot/current IDIOT_DATA_HOME=/x bash -c 'eval "$(./idiot init bash)"; echo "${IDIOT_SNAP-unset} ${IDIOT_DATA_HOME-unset}"'` prints `unset unset`, and `IDIOT_DATA_HOME=/x bash -c …` without `IDIOT_SNAP` keeps `/x`; the same in fish.
+- [x] 2.2 Add to `tests/bare-host.d/doctor`: copy `/snap/idiot/current/lib/idiot` to a directory in the user's home, load the snap's integration and then the copy's, and check that `IDIOT_SNAP`, `IDIOT_DATA_HOME` and `IDIOT_CACHE_DIR` are unset and the copy's `idiot doctor` reports `✓ source`. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 2.3 If the README's integration section or `skills/using-idiot/references/classic-vs-core.md` talks about having both installs, add that loading one integration replaces the other's. Verify: grep for `source install` in both.
+- [x] 2.4 Run `make check` until it passes, then commit: `fix(init): clear the snap's host environment in a source integration`.
 
 ## 3. Count a command once
 
