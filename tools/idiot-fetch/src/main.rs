@@ -155,7 +155,11 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if matches!(args.first().map(String::as_str), Some("-V" | "--version")) {
-        println!("idiot-fetch {}", env!("CARGO_PKG_VERSION"));
+        // idiot's version (git describe), from the build
+        println!(
+            "idiot-fetch {}",
+            option_env!("IDIOT_VERSION").unwrap_or("unknown")
+        );
         return ExitCode::SUCCESS;
     }
     let o = match parse(&args) {

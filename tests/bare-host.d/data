@@ -124,3 +124,11 @@ snap list idiot 2>/dev/null | awk 'NR == 2 { exit !($3 ~ /^x/) }' &&
 	! printf '%s\n' "${out}" | grep -qw idiot &&
 	ok "clean: snaps -n doesn't list the sideloaded idiot it runs from" ||
 	fail "clean snaps -n: ${out}"
+
+# the helpers were built from the snap's own version
+v="$(idiot version --short 2>/dev/null)"
+for h in idiot-store idiot-helper idiot-fetch; do
+	hv="$(/snap/idiot/current/lib/idiot/libexec/${h} --version 2>/dev/null | awk '{ print $2 }')"
+	[ -n "${v}" ] && [ "${hv}" = "${v}" ] && ok "version: ${h} --version is idiot's (${v})" ||
+		fail "version: ${h} --version '${hv}', idiot version --short '${v}'"
+done

@@ -96,7 +96,7 @@ helper:
 	@command -v '$(CARGO)' >/dev/null 2>&1 || { \
 	    printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR" "cargo not found: idiot-store, idiot-helper and idiot-fetch need a Rust toolchain"; exit 1; }
 	@$(LOG) "CARGO" "build --release tools (workspace)"
-	@$(CARGO) build --quiet --release --locked --workspace $(WORKSPACE)
+	@IDIOT_VERSION='$(VERSION)' $(CARGO) build --quiet --release --locked --workspace $(WORKSPACE)
 
 install-helper: helper
 	@install -d '$(LIBDIR)/libexec'

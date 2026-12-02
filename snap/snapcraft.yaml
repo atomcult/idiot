@@ -149,6 +149,12 @@ parts:
       - idiot-fetch
     build-packages:
       - git
+    # each helper's --version is idiot's, computed as the idiot part does
+    override-build: |
+      IDIOT_VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
+          describe --tags --always --dirty 2>/dev/null || printf 'unknown')
+      export IDIOT_VERSION
+      craftctl default
     # they run host-side only: load core26's loader and libc there, like
     # the other host binaries
     build-attributes:

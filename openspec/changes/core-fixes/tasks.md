@@ -30,12 +30,12 @@ runner) has landed; otherwise in `tests/bare-host.d/`, to move later.
 
 ## 4. Helper versions
 
-- [ ] 4.1 In idiot-store, idiot-helper and idiot-fetch, print `option_env!("IDIOT_VERSION").unwrap_or("unknown")` for `--version` (idiot-store: clap's `version = …`). Verify: `IDIOT_VERSION=x cargo build -p idiot-helper` then `idiot-helper --version` prints `idiot-helper x`; a plain build prints `unknown`.
-- [ ] 4.2 Pass `IDIOT_VERSION='$(VERSION)'` to cargo in the Makefile's `helper` target. Verify: after `make install`, every helper's `--version` equals `idiot version --short`.
-- [ ] 4.3 In `snap/snapcraft.yaml`'s `helpers` part, add an `override-build` that exports `IDIOT_VERSION` computed like the `idiot` part's `VERSION` and then runs `craftctl default`. Verify: after `snapcraft pack`, bare-host checks that `/snap/idiot/current/lib/idiot/libexec/idiot-helper --version` matches `idiot version --short`. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 4.4 In `cmd/doctor`, for each helper that runs: read its version from `--version`; when `share/version` exists and neither is `unknown`/`dev` and they differ, `_warn "<helper> is <v>, idiot is <v>" "rebuild it with: make install"` (from source; under the snap, say the snap's helpers don't match its version). Verify: `make install-sh` after a new commit makes the three lines `!`; `make install` makes them `✓`.
-- [ ] 4.5 Test: a fast check that builds nothing but runs `idiot doctor` against fake helpers (scripts printing a chosen version) via `IDIOT_ROOT`'s libexec in a temporary install from `make install-sh`, expecting `!` on a mismatch and `✓` on a match. Verify: it passes.
-- [ ] 4.6 Run `make check` until it passes, then commit: `feat(doctor): warn when a helper was built from another version`.
+- [x] 4.1 In idiot-store, idiot-helper and idiot-fetch, print `option_env!("IDIOT_VERSION").unwrap_or("unknown")` for `--version` (idiot-store: clap's `version = …`). Verify: `IDIOT_VERSION=x cargo build -p idiot-helper` then `idiot-helper --version` prints `idiot-helper x`; a plain build prints `unknown`.
+- [x] 4.2 Pass `IDIOT_VERSION='$(VERSION)'` to cargo in the Makefile's `helper` target. Verify: after `make install`, every helper's `--version` equals `idiot version --short`.
+- [x] 4.3 In `snap/snapcraft.yaml`'s `helpers` part, add an `override-build` that exports `IDIOT_VERSION` computed like the `idiot` part's `VERSION` and then runs `craftctl default`. Verify: after `snapcraft pack`, bare-host checks that `/snap/idiot/current/lib/idiot/libexec/idiot-helper --version` matches `idiot version --short`. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 4.4 In `cmd/doctor`, for each helper that runs: read its version from `--version`; when `share/version` exists and neither is `unknown`/`dev` and they differ, `_warn "<helper> is <v>, idiot is <v>" "rebuild it with: make install"` (from source; under the snap, say the snap's helpers don't match its version). Verify: `make install-sh` after a new commit makes the three lines `!`; `make install` makes them `✓`.
+- [x] 4.5 Test: a fast check that builds nothing but runs `idiot doctor` against fake helpers (scripts printing a chosen version) via `IDIOT_ROOT`'s libexec in a temporary install from `make install-sh`, expecting `!` on a mismatch and `✓` on a match. Verify: it passes.
+- [x] 4.6 Run `make check` until it passes, then commit: `feat(doctor): warn when a helper was built from another version`.
 
 ## 5. bare-host help for every command
 

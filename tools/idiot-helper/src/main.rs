@@ -56,7 +56,11 @@ fn main() -> ExitCode {
             0
         }
         "-V" | "--version" => {
-            println!("idiot-helper {}", env!("CARGO_PKG_VERSION"));
+            // idiot's version (git describe), from the build
+            println!(
+                "idiot-helper {}",
+                option_env!("IDIOT_VERSION").unwrap_or("unknown")
+            );
             0
         }
         "snapd-state" => snapd_state::run(rest),

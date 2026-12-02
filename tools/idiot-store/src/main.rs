@@ -46,7 +46,8 @@ const DEFAULT_PERMISSIONS: &str = "package_access,package_manage,package_metrics
 #[derive(Parser)]
 #[command(
     name = "idiot-store",
-    version,
+    // idiot's version (git describe), from the build; `unknown` otherwise
+    version = option_env!("IDIOT_VERSION").unwrap_or("unknown"),
     about = "Snap Store login and whoami for idiot"
 )]
 struct Cli {
