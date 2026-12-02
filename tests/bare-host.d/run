@@ -2,7 +2,8 @@
 # tests/bare-host.d/run - idiot run and the missing-tool errors, as a user
 #
 # Run as an unprivileged user with passwordless sudo (the runner sets one
-# up). Checks --list, exit statuses, --sudo, --shell, that PATH and
+# up). Checks --list, fish's quoting of handed-off words, counting once,
+# exit statuses, --sudo, --shell, that PATH and
 # LD_LIBRARY_PATH stay untouched, and that a tool from a component that
 # isn't installed fails naming it.
 
@@ -54,6 +55,14 @@ FISH
 else
 	ok "run: fish skipped (not in this container)"
 fi
+
+# a handed-off command is counted once (by the confined side only)
+count="${HOME}/snap/idiot/common/cache/invoke-count"
+before="$(cat "${count}" 2>/dev/null || echo 0)"
+idiot run true
+after="$(cat "${count}" 2>/dev/null || echo 0)"
+[ "$((after - before))" -eq 1 ] && ok "run: counted once (not again host-side)" ||
+	fail "run: invoke-count went from ${before} to ${after}"
 
 # exit statuses pass through
 idiot run sh -c 'exit 7'

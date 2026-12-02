@@ -82,9 +82,13 @@ _increment_count() {
 }
 
 # Count the command and, once a day, warn about the active credential's
-# expiry. creds.sh is only read when a credential with a known expiry is
+# expiry: only under the wrapper, with its eval file, so a command handed
+# off to the host (whose run has none) is counted once, by the confined
+# side. creds.sh is only read when a credential with a known expiry is
 # active, so other shells pay nothing. `auth use` gives its own notice.
 _counted() {
+	[ -n "${IDIOT_EVAL_FILE:-}" ] && [ -f "${IDIOT_EVAL_FILE}" ] &&
+		[ -w "${IDIOT_EVAL_FILE}" ] || return 0
 	_increment_count
 	[ -n "${IDIOT_CRED_EXPIRES:-}" ] || return 0
 	[ "${1}" != "auth use" ] || return 0
@@ -145,9 +149,9 @@ main() {
 	doctor)
 		# Runs without the integration too (a limited report, confined
 		# under the snap); with a current one, as any host command.
+		_counted doctor
 		if [ -n "${IDIOT_SHELL:-}" ] && [ -n "${IDIOT_EVAL_FILE:-}" ] &&
 			[ -f "${IDIOT_EVAL_FILE}" ] && [ -w "${IDIOT_EVAL_FILE}" ]; then
-			_counted doctor
 			run_cmd "${IDIOT_CMD_DIR}/doctor" 1 doctor "$@"
 		fi
 		exec "${IDIOT_CMD_DIR}/doctor" "$@"

@@ -15,9 +15,9 @@
 
 ## 3. Count a command once
 
-- [ ] 3.1 In `idiot`, make `_counted` return at once unless `IDIOT_EVAL_FILE` is a writable file, and reduce the `doctor` branch to `_counted doctor` followed by its existing `run_cmd`/`exec` choice (the choice keeps its own test). Update `_counted`'s comment. Verify: from a checkout with the wrapper, `idiot store list` raises `invoke-count` by one; `IDIOT_SHELL=bash ./idiot store list` (no wrapper) leaves it unchanged.
-- [ ] 3.2 Add to `tests/bare-host.d/run`: `idiot run true` raises `~/snap/idiot/common/cache/invoke-count` by exactly one, like the doctor check. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.3 Run `make check` until it passes, then commit: `fix(dispatch): count a handed-off command once`.
+- [x] 3.1 In `idiot`, make `_counted` return at once unless `IDIOT_EVAL_FILE` is a writable file, and reduce the `doctor` branch to `_counted doctor` followed by its existing `run_cmd`/`exec` choice (the choice keeps its own test). Update `_counted`'s comment. Verify: from a checkout with the wrapper, `idiot store list` raises `invoke-count` by one; `IDIOT_SHELL=bash ./idiot store list` (no wrapper) leaves it unchanged.
+- [x] 3.2 Add to `tests/bare-host.d/run`: `idiot run true` raises `~/snap/idiot/common/cache/invoke-count` by exactly one, like the doctor check. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 3.3 Run `make check` until it passes, then commit: `fix(dispatch): count a handed-off command once`.
 
 ## 4. Leading `--color` only
 
