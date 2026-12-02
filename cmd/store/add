@@ -9,6 +9,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot store add <name> <store-id>"
+		echo >&2
+		say "Saves a Dedicated Snap Store's ID under a name of your choosing."
 		exit 0
 		;;
 	esac

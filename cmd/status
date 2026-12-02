@@ -89,7 +89,8 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot status"
 		echo >&2
-		say "Shows the active profile, store credential, store, architecture, and Launchpad identity."
+		say "Shows the active profile, credential, store, architecture, and"
+		say "Launchpad identity."
 		exit 0
 		;;
 	esac

@@ -37,6 +37,10 @@ main() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot auth status [--refresh | --cached] [--cred <name>]"
 			echo >&2
+			say "Shows what the store says about the active credential: its account,"
+			say "permissions and expiry. A saved credential's answer is cached."
+			echo >&2
+			help_heading "Options:"
 			help_option "--refresh" "Bypass cache and fetch fresh status"
 			help_option "--cached" "Show only cached status; never contact the store"
 			help_option "--cred <name>" "A saved credential's status, without activating it"

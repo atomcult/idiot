@@ -4,7 +4,9 @@
 . "$(dirname "${0}")/../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot profile <subcommand>"
+	help_heading "Usage:" "idiot profile <subcommand> [args...]"
+	echo >&2
+	say "A profile bundles a credential, store, arch and Launchpad user."
 	echo >&2
 	help_heading "Subcommands:"
 	help_command "use" "Switch to a profile"
@@ -14,8 +16,6 @@ main() {
 	help_command "save" "Save the current settings as a profile"
 	help_command "remove" "Remove a saved profile"
 	help_command "list" "List saved profiles"
-	echo >&2
-	say "A profile bundles a credential, store, arch and Launchpad user."
 	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_PROFILES_DIR" "Profiles directory"

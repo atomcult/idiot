@@ -9,6 +9,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot lp status"
+		echo >&2
+		say "Shows the Launchpad username: this shell's, else the saved one."
 		exit 0
 		;;
 	esac

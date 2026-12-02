@@ -10,6 +10,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot auth unset"
+		echo >&2
+		say "Clears the active credential in this shell. The saved credential is"
+		say "left alone."
 		exit 0
 		;;
 	esac

@@ -9,6 +9,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot arch status"
+		echo >&2
+		say "Shows the target architecture, or this machine's (dimmed) when none"
+		say "is set."
 		exit 0
 		;;
 	esac

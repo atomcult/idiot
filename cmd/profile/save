@@ -12,6 +12,9 @@ include profiles.sh
 usage() {
 	help_heading "Usage:" "idiot profile save <name> [options]"
 	echo >&2
+	say "Saves this shell's credential, store, arch and Launchpad user as a"
+	say "profile."
+	echo >&2
 	help_heading "Options:"
 	help_option "--fields <list>" "Record only these (from: auth,store,arch,lp)"
 	help_option "--force" "Overwrite an existing profile"

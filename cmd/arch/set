@@ -11,6 +11,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot arch set [<arch>]"
+		echo >&2
+		say "Sets the target architecture in this shell. Without an architecture:"
+		say "pick one in fzf."
 		exit 0
 		;;
 	esac

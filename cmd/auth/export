@@ -16,6 +16,9 @@ main() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot auth export [<name>] [-f <file>]"
 			echo >&2
+			say "Prints a saved credential on stdout, or writes it to a file. Without"
+			say "a name: pick one in fzf."
+			echo >&2
 			help_heading "Options:"
 			help_option "-f, --file <file>" "Write to file instead of stdout"
 			exit 0

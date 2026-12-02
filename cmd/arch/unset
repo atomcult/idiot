@@ -9,6 +9,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot arch unset"
+		echo >&2
+		say "Clears the target architecture in this shell."
 		exit 0
 		;;
 	esac

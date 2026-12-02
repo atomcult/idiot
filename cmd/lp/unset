@@ -10,6 +10,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot lp unset"
+		echo >&2
+		say "Forgets the saved Launchpad username and clears it in this shell."
 		exit 0
 		;;
 	esac

@@ -10,6 +10,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot auth remove [<name>]"
+		echo >&2
+		say "Deletes a saved credential; if it is the active one, no credential is"
+		say "active afterwards. Without a name: pick one in fzf."
 		exit 0
 		;;
 	esac

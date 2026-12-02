@@ -14,6 +14,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot profile remove [<name>]"
+		echo >&2
+		say "Deletes a saved profile. Without a name: pick one in fzf."
 		exit 0
 		;;
 	esac

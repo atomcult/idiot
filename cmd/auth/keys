@@ -10,7 +10,7 @@ include keys.sh
 
 usage() {
 	help_heading "Usage:" "idiot auth keys [--tsv | --json] [--cred <name>]"
-	help_heading "" "idiot auth keys register <key> [--yes] [--cred <name>]"
+	say "       idiot auth keys register <key> [--yes] [--cred <name>]"
 	echo >&2
 	say "Lists this machine's snap signing keys (snap keys) with the keys"
 	say "registered to your account, each with a status:"

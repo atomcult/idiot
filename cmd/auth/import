@@ -10,6 +10,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot auth import <name> <file>"
+		echo >&2
+		say "Saves a copy of a credential file as the saved credential <name>."
 		exit 0
 		;;
 	esac

@@ -17,6 +17,9 @@ include fzf.sh
 usage() {
 	help_heading "Usage:" "idiot auth add <name> [options]"
 	echo >&2
+	say "Logs in to the Snap Store and saves the credential as <name>, for the"
+	say "active store unless --any."
+	echo >&2
 	help_heading "Options:"
 	help_option "--permissions [<list>]" "Comma-separated permissions; no list: none ticked, pick them"
 	help_option "--snaps <list>" "Only these snaps (default: any)"

@@ -13,6 +13,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot profile status"
+		echo >&2
+		say "Shows the active profile and the settings that have changed since it"
+		say "was used."
 		exit 0
 		;;
 	esac

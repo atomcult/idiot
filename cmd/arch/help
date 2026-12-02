@@ -4,7 +4,9 @@
 . "$(dirname "${0}")/../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot arch <subcommand>"
+	help_heading "Usage:" "idiot arch <subcommand> [args...]"
+	echo >&2
+	say "The target architecture store commands and builds use."
 	echo >&2
 	help_heading "Subcommands:"
 	help_command "set" "Set the target architecture"

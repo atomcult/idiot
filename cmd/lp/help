@@ -4,7 +4,9 @@
 . "$(dirname "${0}")/../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot lp <subcommand>"
+	help_heading "Usage:" "idiot lp <subcommand> [args...]"
+	echo >&2
+	say "Your Launchpad username: the user idiot vm logs in to VMs as."
 	echo >&2
 	help_heading "Subcommands:"
 	help_command "set" "Save your Launchpad username"

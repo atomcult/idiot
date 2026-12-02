@@ -4,7 +4,9 @@
 . "$(dirname "${0}")/../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot auth <subcommand>"
+	help_heading "Usage:" "idiot auth <subcommand> [args...]"
+	echo >&2
+	say "Your Snap Store credentials: log in, save, activate and check them."
 	echo >&2
 	help_heading "Subcommands:"
 	help_command "use" "Activate a saved credential"
@@ -16,9 +18,9 @@ main() {
 	help_command "list" "List saved credentials"
 	help_command "import" "Import a credential from a file"
 	help_command "bind" "Pair a credential with the active store (or any)"
-	help_command "export" "Output a credential"
+	help_command "export" "Print a credential, or write it to a file"
 	echo >&2
-	help_command "keys" "Your signing keys, here and in the account (register: add one)"
+	help_command "keys" "List signing keys, here and in the account (register: add one)"
 	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_AUTH_DIR" "Credentials directory"

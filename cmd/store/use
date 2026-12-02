@@ -12,6 +12,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot store use [<name>]"
+		echo >&2
+		say "Makes a saved store the active one in this shell. Without a name: pick"
+		say "one in fzf."
 		exit 0
 		;;
 	esac

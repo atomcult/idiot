@@ -13,6 +13,8 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot profile list"
+		echo >&2
+		say "Lists the saved profiles and what each records; * marks the active one."
 		exit 0
 		;;
 	esac

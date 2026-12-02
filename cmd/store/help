@@ -4,10 +4,12 @@
 . "$(dirname "${0}")/../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot store <subcommand>"
+	help_heading "Usage:" "idiot store <subcommand> [args...]"
+	echo >&2
+	say "Saved Dedicated Snap Stores, the active one, and what is in a store."
 	echo >&2
 	help_heading "Subcommands:"
-	help_command "use" "Activate a store"
+	help_command "use" "Activate a saved store"
 	help_command "unset" "Clear the active store"
 	help_command "status" "Show the active store"
 	echo >&2
@@ -17,13 +19,13 @@ main() {
 	help_command "import" "Save the stores your account belongs to"
 	echo >&2
 	help_command "search" "Search the snaps the active store shows"
-	help_command "check" "Why a snap can (or can't) be downloaded here"
-	help_command "channels" "A snap's channel map in the active store"
-	help_command "tracks" "A snap's tracks, guardrails and default track"
-	help_command "snaps" "The snaps in the active store"
+	help_command "check" "Check why a snap can (or can't) be downloaded here"
+	help_command "channels" "Show a snap's channel map in the active store"
+	help_command "tracks" "Show a snap's tracks, guardrails and default track"
+	help_command "snaps" "List the snaps in the active store"
 	help_command "browse" "Explore the store: snaps, channel maps, revisions"
-	help_command "members" "The active store's members and roles"
-	help_command "metrics" "How many devices run a snap, by channel, version, …"
+	help_command "members" "List the active store's members and roles"
+	help_command "metrics" "Count the devices that run a snap, by channel, version, …"
 	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_STORES_DIR" "Stores directory"

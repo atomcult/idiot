@@ -12,6 +12,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot auth use [<name>]"
+		echo >&2
+		say "Makes a saved credential the active one in this shell, and says when it"
+		say "expires soon. Without a name: pick one in fzf."
 		exit 0
 		;;
 	esac
