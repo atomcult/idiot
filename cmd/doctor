@@ -14,6 +14,7 @@ include stores.sh
 include models.sh
 include vm-firmware.sh
 include pkg.sh
+include clean.sh
 
 quiet=0
 problems=0
@@ -234,8 +235,10 @@ check_install() {
 
 # Tools and components -------------------------------------------------------
 
-# command|tool|host package, from the commands' require/tool_path calls
-# (cmd/vm, cmd/inspect/*, cmd/kernel, cmd/example, cmd/clean): keep in step.
+# command|tool|host package, from the commands' require/tool/tool_path
+# calls (cmd/vm, cmd/inspect/*, cmd/image/build, cmd/kernel, cmd/example,
+# cmd/model/update, cmd/assertion/sign, cmd/auth/keys, cmd/run, cmd/clean):
+# tests/unit/doctor-tools.sh fails when a command's tool has no row.
 _tool_table() {
 	_tt_qemu="$(snap_arch_to_qemu "$(uname_to_snap_arch)")"
 	cat <<EOF
@@ -252,6 +255,21 @@ inspect diff|debugfs|e2fsprogs
 inspect diff|mcopy|mtools
 inspect diff|mdir|mtools
 inspect snap|unsquashfs|squashfs-tools
+inspect state|sfdisk|fdisk
+inspect state|debugfs|e2fsprogs
+inspect state|mcopy|mtools
+inspect state|mdir|mtools
+inspect state|qemu-img|qemu-utils
+inspect state|sudo|sudo
+inspect state|ssh|openssh-client
+image build|ubuntu-image|ubuntu-image (snap install ubuntu-image --classic)
+image build --user|sfdisk|fdisk
+image build --user|mcopy|mtools
+image build --user|mdir|mtools
+assertion sign|snap|snapd
+auth keys|snap|snapd
+model update|git|git
+run --sudo|sudo|sudo
 kernel|git|git
 kernel|fzf|fzf
 example|git|git
@@ -484,17 +502,11 @@ check_data() {
 			break
 		done
 	done
-	if [ -n "${IDIOT_SNAP:-}" ]; then
-		_cd_evdir="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/snap.${_cd_inst}"
-	else
-		_cd_evdir="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}"
-	fi
-	_cd_stale=0
-	[ ! -d "${_cd_evdir}" ] ||
-		_cd_stale="$(find "${_cd_evdir}" -maxdepth 1 -type f -name 'idiot.??????' -user "$(id -u)" -mtime +0 2>/dev/null | wc -l)"
-	if [ "${_cd_stale}" -gt 0 ]; then
+	_cd_evdir="$(clean_eval_dir)"
+	_cd_stale="$(clean_list_eval | grep -c .)" || :
+	if [ "${_cd_stale:-0}" -gt 0 ]; then
 		_warn "$(_plural "${_cd_stale}" 'stale eval file') in ${_cd_evdir}" \
-			"left by interrupted commands; remove them: find ${_cd_evdir} -maxdepth 1 -name 'idiot.??????' -user \$(id -u) -mtime +0 -delete"
+			"left by interrupted commands; remove them: idiot clean eval"
 	else
 		_ok 'eval files' 'none stale'
 	fi
