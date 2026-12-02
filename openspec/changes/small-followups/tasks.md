@@ -2,10 +2,10 @@
 
 ## 1. Kernel series completion
 
-- [ ] 1.1 Before changing anything, record every first-word answer: for each `"<path>:#1"` entry in `share/complete.sh`, plus `kernel` and `init`, save `./idiot __complete <path> ''` (from a source checkout with `IDIOT_DATA_HOME` and `IDIOT_CACHE_DIR` in a temp dir holding one saved credential, store, profile and VM) to a file in the scratchpad. Verify: one file per path.
-- [ ] 1.2 In `complete_words`' first-word branch, ask `complete_values` for `#1` first. Use its answer when it is non-empty and not `:files`; otherwise use the help's `s`/`p` rows; otherwise the table's answer, as today. Add `"kernel:#1"` (`_cp_column` of `share/kernels/series`) beside `kernel:--series`. Verify: rerun 1.1's answers and diff them. Only `kernel` may differ (now every series). Any other difference is either kept and named in the commit message, or fixed.
-- [ ] 1.3 Add `cpl "bionic" kernel bi` and `cpl "bash fish zsh" init ''` to `tests/unit/complete.sh`, and `kernel bi` to `tests/bare-host.d/complete`'s `cpl` lines. Verify: `make test-sh` passes.
-- [ ] 1.4 Run `make check` until it passes, then commit: `fix(complete): complete every kernel series as kernel's first word`.
+- [x] 1.1 Before changing anything, record every first-word answer: for each `"<path>:#1"` entry in `share/complete.sh`, plus `kernel` and `init`, save `./idiot __complete <path> ''` (from a source checkout with `IDIOT_DATA_HOME` and `IDIOT_CACHE_DIR` in a temp dir holding one saved credential, store, profile and VM) to a file in the scratchpad. Verify: one file per path.
+- [x] 1.2 In `complete_words`' first-word branch, ask `complete_values` for `#1` first. Use its answer when it is non-empty and not `:files`; otherwise use the help's `s`/`p` rows; otherwise the table's answer, as today. Add `"kernel:#1"` (`_cp_column` of `share/kernels/series`) beside `kernel:--series`. Verify: rerun 1.1's answers and diff them. Only `kernel` may differ (now every series). Any other difference is either kept and named in the commit message, or fixed.
+- [x] 1.3 Add `cpl "bionic" kernel bi` and `cpl "bash fish zsh" init ''` to `tests/unit/complete.sh`, and `kernel bi` to `tests/bare-host.d/complete`'s `cpl` lines. Verify: `make test-sh` passes.
+- [x] 1.4 Run `make check` until it passes, then commit: `fix(complete): complete every kernel series as kernel's first word`.
 
 ## 2. Example subcommand help
 

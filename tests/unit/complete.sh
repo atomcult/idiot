@@ -24,6 +24,8 @@ cpl "access admin review view" store members --role ''
 cpl "classic devmode strict" store browse --confinement ''
 cpl "raspi" kernel noble ra
 cpl "resolute" kernel --series res
+cpl "bionic" kernel bi
+cpl "bash fish zsh" init ''
 cpl "package_push" auth add ci --permissions package_p
 cpl "package_access,package_manage package_access,package_metrics" auth add ci --permissions package_access,package_m
 cpl "auth,arch auth,lp auth,store" profile save w --fields auth,

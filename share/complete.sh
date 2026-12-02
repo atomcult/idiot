@@ -200,7 +200,7 @@ complete_values() {
     "store members:--role") printf '%s\n' admin review view access ;;
     "store browse:--confinement") printf '%s\n' strict classic devmode ;;
     "store browse:--type") printf '%s\n' app base gadget kernel snapd os ;;
-    "kernel:--series") _cp_column "${IDIOT_ROOT}/share/kernels/series" ;;
+    "kernel:--series" | "kernel:#1") _cp_column "${IDIOT_ROOT}/share/kernels/series" ;;
     "kernel:--flavour" | "kernel:#2") _cp_column "${IDIOT_ROOT}/share/kernels/flavours" ;;
     "store metrics:--metric") printf '%s\n' channel version os country arch device-change ;;
     "run:#1")
@@ -318,15 +318,20 @@ complete_words() {
         ;;
     esac
     _cw_pos=$((_cw_pos + 1))
-    # the first word: the command's subcommands or fixed values, else the table
-    if [ "${_cw_pos}" -eq 1 ]; then
-        _cw_first="$(printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "s" || $1 == "p" { print $2 }')"
-        if [ -n "${_cw_first}" ]; then
-            printf '%s\n' "${_cw_first}" | _cp_filter "${_cw_cur}"
-            return 0
-        fi
-    fi
     _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}" "${_cw_arg1}" "${_cw_cur}")"
+    # the first word: the table's values, else the command's subcommands or
+    # fixed values from its help, else the table's :files or nothing
+    if [ "${_cw_pos}" -eq 1 ]; then
+        case "${_cw_vals}" in
+        '' | :files)
+            _cw_first="$(printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "s" || $1 == "p" { print $2 }')"
+            if [ -n "${_cw_first}" ]; then
+                printf '%s\n' "${_cw_first}" | _cp_filter "${_cw_cur}"
+                return 0
+            fi
+            ;;
+        esac
+    fi
     case "${_cw_vals}" in
     :files) printf ':files\n' ;;
     *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;

@@ -46,6 +46,7 @@ cpl "amd64 arm64 armhf" arch set a
 cpl "access admin review view" store members --role ''
 cpl "classic devmode strict" store browse --confinement ''
 cpl "raspi" kernel noble ra
+cpl "bionic" kernel bi
 cpl "package_push" auth add ci --permissions package_p
 cpl "auth,arch auth,lp auth,store" profile save w --fields auth,
 cpl "store,cred" prompt --format store,c
