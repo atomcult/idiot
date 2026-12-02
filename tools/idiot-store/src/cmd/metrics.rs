@@ -4,6 +4,7 @@
 use super::query::credential;
 use super::Failure;
 use crate::MetricsArgs;
+use idiot_store::store::credential::permissions;
 use idiot_store::store::metrics::{self, Metric, MetricsRefusal};
 use idiot_store::store::query::{self, Auth};
 
@@ -33,10 +34,25 @@ pub fn run(args: MetricsArgs) -> Result<(), Failure> {
                 println!("{l}");
             }
         }
-        Err(MetricsRefusal::Permission(p)) => println!("refused\tpermission\t{p}"),
-        Err(MetricsRefusal::NotCollaborator) => println!("refused\tnot-collaborator"),
+        Err(r) => println!("{}", refusal_line(r, |p| has_permission(&cred, p))),
     }
     Ok(())
+}
+
+/// The `refused …` line for `r`. The store says a permission is missing
+/// for any snap the account can't read, even when the credential has it
+/// (`held`): that is a snap it neither publishes nor collaborates on.
+fn refusal_line(r: MetricsRefusal, held: impl Fn(&str) -> bool) -> String {
+    match r {
+        MetricsRefusal::Permission(p) if !held(&p) => format!("refused\tpermission\t{p}"),
+        _ => "refused\tnot-collaborator".to_string(),
+    }
+}
+
+/// Whether the credential's own caveats grant `perm` (offline); unknown
+/// counts as not, so the shell still names the permission.
+fn has_permission(cred: &str, perm: &str) -> bool {
+    permissions(cred).is_ok_and(|ps| ps.iter().any(|p| p == perm))
 }
 
 /// `s` with tabs and newlines as spaces, so it stays one field.
@@ -77,6 +93,20 @@ mod tests {
     use super::*;
     use idiot_store::store::query::Reply;
     use reqwest::StatusCode;
+
+    #[test]
+    fn refusals() {
+        let perm = || MetricsRefusal::Permission("package_metrics".into());
+        assert_eq!(
+            refusal_line(perm(), |_| false),
+            "refused\tpermission\tpackage_metrics"
+        );
+        assert_eq!(refusal_line(perm(), |_| true), "refused\tnot-collaborator");
+        assert_eq!(
+            refusal_line(MetricsRefusal::NotCollaborator, |_| false),
+            "refused\tnot-collaborator"
+        );
+    }
 
     #[test]
     fn lines_from_fixture() {

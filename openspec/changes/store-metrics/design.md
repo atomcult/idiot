@@ -129,13 +129,13 @@ in sh (`query_cred` returns 1) before idiot-store runs.
 ## Risks / Trade-offs
 
 - [The metrics API answers a snap the account doesn't own with something
-  other than 403/404 — e.g. 200 with `status: FAIL`] → the
-  not-collaborator mapping is checked live once during implementation
-  (with the user's go-ahead, using their credential on one of their own
-  snaps and one they don't own) and the fixture set follows what it
-  returns. A `FAIL` for a snap the account can't read would then also be
-  reported as not-collaborator when the info lookup showed another
-  publisher.
+  other than 403/404] → checked live on 2026-12-02: for a snap the
+  account doesn't publish (`hello-world`) the store answers 403
+  `macaroon-permission-required` naming `package_metrics`, even to a
+  credential that has it. idiot-store therefore reports a missing
+  permission only when the credential's own caveats (read offline) lack
+  it, and `not-collaborator` otherwise. The counts matched `snapcraft
+  metrics` for the same snap and days.
 - [The store limits how long a range may be] → unknown; a store error is
   passed on verbatim (`400: <message>`), which names the limit if there
   is one. No client-side cap is invented.
