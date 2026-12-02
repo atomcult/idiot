@@ -1,0 +1,12 @@
+{
+  "data": {
+    "seeded-systems": [
+      {"system": "20241110", "model": "kiosk", "brand-id": "acme", "revision": 3, "timestamp": "2024-11-01T10:00:00Z", "seed-time": "2024-11-12T08:15:00Z"},
+      {"system": "20240603", "model": "kiosk", "brand-id": "acme", "revision": 1, "timestamp": "2024-06-01T10:00:00Z", "seed-time": "2024-06-04T09:00:00Z", "seed-refresh": false}
+    ],
+    "default-recovery-system": {"system": "20241110", "model": "kiosk", "brand-id": "acme", "revision": 3, "timestamp": "2024-11-01T10:00:00Z", "time-made-default": "2024-11-12T08:20:00Z"},
+    "snaps": {}
+  },
+  "changes": {},
+  "tasks": {}
+}

@@ -1,7 +1,9 @@
 //! `ui state`: the explorer of snapd's state that `idiot inspect state`
 //! opens on a terminal.
 //!
-//! Tabs for Snaps, Connections, Changes and Tree; each a list with a
+//! Tabs for Snaps, Connections, Changes, Systems (recovery systems, merged
+//! with the seed and modeenv `inspect state` read beside the state) and
+//! Tree; each a list with a
 //! detail pane (beside it from 100 columns, below it otherwise). The rows
 //! and details are the `snapd-state --list/--show` reports, so the shell's
 //! and the screen's views never drift apart. Each tab keeps a stack of
@@ -14,7 +16,7 @@
 use super::theme::Theme;
 use super::widgets::{self, Chrome, FilterList, Item};
 use super::{ansi, Flow, Screen};
-use crate::snapd_state::{self, views, Colors};
+use crate::snapd_state::{self, systems, views, Colors};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout};
 use ratatui::text::{Line, Span, Text};
@@ -23,7 +25,7 @@ use ratatui::Frame;
 use serde_json::Value;
 use std::collections::HashSet;
 
-const TABS: [&str; 4] = ["Snaps", "Connections", "Changes", "Tree"];
+const TABS: [&str; 5] = ["Snaps", "Connections", "Changes", "Systems", "Tree"];
 
 const KEYS: [(&str, &str); 6] = [
     ("tab", "views"),
@@ -45,7 +47,7 @@ const HELP: [(&str, &str); 14] = [
         "back to where you were (clears a filter first)",
     ),
     ("Tab Shift-Tab", "next, previous view"),
-    ("1 2 3 4", "Snaps, Connections, Changes, Tree"),
+    ("1 2 3 4 5", "Snaps, Connections, Changes, Systems, Tree"),
     ("/", "filter as you type (Enter keeps it, Esc clears it)"),
     ("Ctrl-D Ctrl-U", "scroll the detail pane"),
     ("?", "these keys"),
@@ -60,6 +62,7 @@ enum Kind {
     Connections,
     Changes,
     Tasks(String),
+    Systems,
     Tree,
 }
 
@@ -317,6 +320,8 @@ pub struct Explorer {
     tab: usize,
     stacks: Vec<Vec<Place>>,
     help: bool,
+    /// What inspect state read beside the state: the seed's systems, modeenv.
+    beside: systems::Beside,
 }
 
 /// The `key<TAB>shown` rows a `--list` report prints, as list items.
@@ -338,7 +343,18 @@ fn items(report: &str) -> Vec<Item> {
 }
 
 impl Explorer {
-    pub fn new(mut state: Value, t: Theme, source: String, view: &str) -> Self {
+    #[cfg(test)]
+    pub fn new(state: Value, t: Theme, source: String, view: &str) -> Self {
+        Self::with_systems(state, t, source, view, systems::Beside::default())
+    }
+
+    pub fn with_systems(
+        mut state: Value,
+        t: Theme,
+        source: String,
+        view: &str,
+        beside: systems::Beside,
+    ) -> Self {
         snapd_state::redact::redact(&mut state);
         let c = Colors::fixed(t.color);
         let mut ex = Explorer {
@@ -349,8 +365,15 @@ impl Explorer {
             tab: 0,
             stacks: Vec::new(),
             help: false,
+            beside,
         };
-        let roots = [Kind::Snaps, Kind::Connections, Kind::Changes, Kind::Tree];
+        let roots = [
+            Kind::Snaps,
+            Kind::Connections,
+            Kind::Changes,
+            Kind::Systems,
+            Kind::Tree,
+        ];
         ex.stacks = roots
             .into_iter()
             .map(|k| vec![ex.place(k, Vec::new())])
@@ -358,7 +381,8 @@ impl Explorer {
         ex.tab = match view {
             "connections" => 1,
             "changes" => 2,
-            "tree" => 3,
+            "systems" => 3,
+            "tree" => 4,
             _ => 0,
         };
         ex
@@ -373,6 +397,7 @@ impl Explorer {
             Kind::Tasks(id) => {
                 list(views::list_tasks(&self.state, id, &self.c).unwrap_or_default())
             }
+            Kind::Systems => list(systems::list_systems(&self.state, &self.beside, &self.c)),
             Kind::Tree => Body::Tree(TreeView::new(&self.state, None)),
         };
         Place {
@@ -426,6 +451,7 @@ impl Explorer {
                     Kind::Connections => views::show_connection(&self.state, &k, &self.c),
                     Kind::Changes => views::show_change(&self.state, &k, &self.c),
                     Kind::Tasks(_) => views::show_task(&self.state, &k, &self.c),
+                    Kind::Systems => systems::show_system(&self.state, &self.beside, &k, &self.c),
                     Kind::Tree => views::show_path(&self.state, &k, &self.c),
                 };
                 (k, r)
@@ -476,6 +502,20 @@ impl Explorer {
             Kind::Changes => self.place(Kind::Tasks(key.clone()), vec![key, "tasks".into()]),
             Kind::Tasks(_) => {
                 self.tree_at(&format!("/tasks/{}", tok(&key)), vec![key, "tree".into()])
+            }
+            // a system the state records: the Tree at its seeded-systems entry
+            Kind::Systems => {
+                let Some(i) = systems::merge(&self.state, &self.beside)
+                    .iter()
+                    .find(|s| s.label == key)
+                    .and_then(|s| s.seeded_index)
+                else {
+                    return;
+                };
+                self.tree_at(
+                    &format!("/data/seeded-systems/{i}"),
+                    vec![key, "tree".into()],
+                )
             }
             Kind::Tree => return,
         };
@@ -565,6 +605,10 @@ impl Screen for Explorer {
     fn draw(&mut self, f: &mut Frame) {
         let t = self.t;
         let crumbs = self.crumbs();
+        let note = (TABS[self.tab] == "Systems")
+            .then(|| systems::note(&self.state, &self.beside))
+            .flatten()
+            .map(|n| Span::styled(n, t.dim()));
         let body = Chrome {
             name: "state",
             source: &self.source,
@@ -573,7 +617,7 @@ impl Screen for Explorer {
             crumbs: &crumbs,
             keys: &KEYS,
             status: Vec::new(),
-            message: None,
+            message: note,
         }
         .render(f, t);
         let [list_area, detail_area] = if body.width >= 100 {
@@ -636,7 +680,7 @@ impl Screen for Explorer {
             KeyCode::Char('?') => self.help = true,
             KeyCode::Tab => self.tab = (self.tab + 1) % TABS.len(),
             KeyCode::BackTab => self.tab = (self.tab + TABS.len() - 1) % TABS.len(),
-            KeyCode::Char(c @ '1'..='4') => self.tab = c as usize - '1' as usize,
+            KeyCode::Char(c @ '1'..='5') => self.tab = c as usize - '1' as usize,
             KeyCode::Up | KeyCode::Char('k') => self.move_by(-1),
             KeyCode::Down | KeyCode::Char('j') => self.move_by(1),
             KeyCode::PageUp => self.move_by(-10),
@@ -665,7 +709,7 @@ impl Screen for Explorer {
 
 fn usage() -> u8 {
     eprintln!(
-        "usage: idiot-helper ui state <file> [--view snaps|connections|changes|tree] [--source <label>] [--redacted <n>]"
+        "usage: idiot-helper ui state <file> [--view snaps|connections|changes|systems|tree] [--systems <file>] [--source <label>] [--redacted <n>]"
     );
     2
 }
@@ -675,12 +719,23 @@ pub fn run(args: &[String]) -> u8 {
     let mut view = "snaps".to_string();
     let mut source = String::new();
     let mut redacted = None;
+    let mut beside = systems::Beside::default();
     let mut it = args.iter();
     while let Some(a) = it.next() {
         match a.as_str() {
             "--view" => match it.next().map(String::as_str) {
-                Some(v @ ("snaps" | "connections" | "changes" | "tree")) => view = v.into(),
+                Some(v @ ("snaps" | "connections" | "changes" | "systems" | "tree")) => {
+                    view = v.into()
+                }
                 _ => return usage(),
+            },
+            "--systems" => match it.next().map(std::fs::read_to_string) {
+                Some(Ok(t)) => beside = systems::parse_beside(&t),
+                Some(Err(e)) => {
+                    eprintln!("idiot-helper: --systems: {e}");
+                    return 2;
+                }
+                None => return usage(),
             },
             "--source" => match it.next() {
                 Some(s) => source = s.clone(),
@@ -709,7 +764,7 @@ pub fn run(args: &[String]) -> u8 {
         Some(n) => format!("{source} · {n} redacted"),
         None => source,
     };
-    let mut ex = Explorer::new(state, Theme::from_env(), label, &view);
+    let mut ex = Explorer::with_systems(state, Theme::from_env(), label, &view, beside);
     super::run_screen(&mut ex)
 }
 
@@ -747,7 +802,10 @@ mod tests {
         let s = screen(&mut e, 120, 40);
         assert!(s.contains("idiot state"), "{s}");
         assert!(s.contains("state.json · 3 redacted"), "{s}");
-        assert!(s.contains("1 Snaps") && s.contains("4 Tree"), "{s}");
+        assert!(
+            s.contains("1 Snaps") && s.contains("4 Systems") && s.contains("5 Tree"),
+            "{s}"
+        );
         assert!(s.contains("pc-kernel"), "{s}");
     }
 
@@ -836,7 +894,7 @@ mod tests {
     #[test]
     fn raw_tree() {
         let mut e = ex();
-        send(&mut e, &keys("4/snaps.pc.sequence"));
+        send(&mut e, &keys("5/snaps.pc.sequence"));
         let Body::Tree(tv) = &e.top().body else {
             panic!("not the tree")
         };
@@ -858,7 +916,7 @@ mod tests {
     #[test]
     fn tree_folds() {
         let mut e = ex();
-        send(&mut e, &keys("4"));
+        send(&mut e, &keys("5"));
         let rows = |e: &mut Explorer| match &e.top().body {
             Body::Tree(tv) => tv.rows.len(),
             Body::List(_) => 0,
@@ -924,6 +982,62 @@ mod tests {
             .any(|c| c.modifier.contains(ratatui::style::Modifier::REVERSED)));
     }
 
+    fn systems_ex() -> Explorer {
+        Explorer::with_systems(
+            serde_json::from_str(include_str!("../testdata/systems-state.json")).unwrap(),
+            Theme { color: true },
+            "booted.img".into(),
+            "systems",
+            systems::parse_beside(include_str!("../testdata/systems.txt")),
+        )
+    }
+
+    #[test]
+    fn keys_for_the_views() {
+        let mut e = systems_ex();
+        assert_eq!(e.top().kind, Kind::Systems);
+        let s = screen(&mut e, 120, 40);
+        assert!(s.contains("20241110") && s.contains("current"), "{s}");
+        assert!(s.contains("not seeded"), "{s}");
+        send(&mut e, &keys("5"));
+        assert_eq!(e.top().kind, Kind::Tree);
+        send(&mut e, &keys("4"));
+        assert_eq!(e.top().kind, Kind::Systems);
+    }
+
+    #[test]
+    fn tree_at_a_system() {
+        let mut e = systems_ex();
+        assert!(list(&mut e).select_key("20240603"));
+        let s = screen(&mut e, 120, 40);
+        assert!(
+            s.contains("Install") && s.contains("derived by idiot"),
+            "{s}"
+        );
+        send(&mut e, &keys("\n"));
+        let Body::Tree(tv) = &e.top().body else {
+            panic!("not the tree")
+        };
+        assert_eq!(tv.selected().unwrap().pointer, "/data/seeded-systems/1");
+        // a system only in the seed has no entry to open
+        send(&mut e, &keys("\x1b"));
+        assert!(list(&mut e).select_key("20250101"));
+        send(&mut e, &keys("\n"));
+        assert_eq!(e.top().kind, Kind::Systems);
+    }
+
+    #[test]
+    fn seed_not_read_note() {
+        let mut e = Explorer::new(
+            serde_json::from_str(include_str!("../testdata/systems-state.json")).unwrap(),
+            Theme { color: true },
+            "st.json".into(),
+            "systems",
+        );
+        let s = screen(&mut e, 120, 40);
+        assert!(s.contains("seed wasn't read"), "{s}");
+    }
+
     #[test]
     fn help_and_quit() {
         let mut e = ex();
@@ -945,7 +1059,7 @@ mod tests {
         list(&mut e).select_key("7");
         send(&mut e, &keys("\njj"));
         println!("{}\n", screen(&mut e, 80, 24));
-        send(&mut e, &keys("4/sequence"));
+        send(&mut e, &keys("5/sequence"));
         println!("{}", screen(&mut e, 100, 24));
     }
 }

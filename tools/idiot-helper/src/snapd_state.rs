@@ -30,6 +30,7 @@
 //! unreadable or invalid file.
 
 pub(crate) mod redact;
+pub(crate) mod systems;
 pub(crate) mod views;
 
 use serde_json::{Map, Value};
@@ -41,13 +42,18 @@ const USAGE: &str =
        idiot-helper snapd-state --list snaps|connections|changes|tree <state.json>
        idiot-helper snapd-state --list tasks <change-id> <state.json>
        idiot-helper snapd-state --list tree <pointer> <state.json>
-       idiot-helper snapd-state --show snap|connection|change|task|path <key> <state.json>";
+       idiot-helper snapd-state --show snap|connection|change|task|path <key> <state.json>
+       idiot-helper snapd-state [--systems <file>] --list systems <state.json>
+       idiot-helper snapd-state [--systems <file>] --show system <label> <state.json>
+       idiot-helper snapd-state [--systems <file>] --json-systems <state.json>";
 
 enum Mode<'a> {
     Records,
     Report(&'a str),
     List(&'a str, Option<&'a str>),
     Show(&'a str, &'a str),
+    Systems(Option<&'a str>),
+    SystemsJson,
 }
 
 fn usage() -> u8 {
@@ -56,8 +62,26 @@ fn usage() -> u8 {
 }
 
 pub fn run(args: &[String]) -> u8 {
-    let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    let mut a: Vec<&str> = args.iter().map(String::as_str).collect();
+    // what inspect state read beside the state: the seed's systems, modeenv
+    let mut beside = systems::Beside::default();
+    if let Some(i) = a.iter().position(|x| *x == "--systems") {
+        let Some(f) = a.get(i + 1).copied() else {
+            return usage();
+        };
+        match std::fs::read_to_string(f) {
+            Ok(t) => beside = systems::parse_beside(&t),
+            Err(e) => {
+                eprintln!("idiot-helper: {f}: {e}");
+                return 2;
+            }
+        }
+        a.drain(i..i + 2);
+    }
     let (mode, path) = match a.as_slice() {
+        ["--list", "systems", p] => (Mode::Systems(None), *p),
+        ["--show", "system", key, p] => (Mode::Systems(Some(key)), *p),
+        ["--json-systems", p] => (Mode::SystemsJson, *p),
         ["--redact", input, out] => return redact_to(input, out),
         [p] if !p.starts_with('-') => (Mode::Records, *p),
         ["--report", section, p] => (Mode::Report(section), *p),
@@ -83,6 +107,13 @@ pub fn run(args: &[String]) -> u8 {
     let c = Colors::from_env();
     let out = match mode {
         Mode::Records => Ok(records(&state)),
+        Mode::Systems(None) => Ok(systems::list_systems(&state, &beside, &c)),
+        Mode::Systems(Some(l)) => systems::show_system(&state, &beside, l, &c),
+        Mode::SystemsJson => Ok(serde_json::to_string_pretty(&systems::json_systems(
+            &state, &beside,
+        ))
+        .unwrap_or_default()
+            + "\n"),
         Mode::Report("snaps") => Ok(report_snaps(&state, &c)),
         Mode::Report("connections") => Ok(report_connections(&state, &c)),
         Mode::Report("changes") => Ok(report_changes(&state, &c)),

@@ -2,7 +2,7 @@
 
 ## 1. The systems merge in idiot-helper
 
-- [ ] 1.1 In `tools/idiot-helper/src/snapd_state/views.rs`, add:
+- [x] 1.1 In `tools/idiot-helper/src/snapd_state/views.rs`, add:
   - a `systems` file parser (`source`, `seed`, `modeenv` lines);
   - the merge with `data.seeded-systems` and `data.default-recovery-system`, giving rows in label order with model, revision, seed time and the flags `current`, `default`, `recovery`, `good`, `not seeded` and `missing`;
   - `current` by mode, as the spec says;
@@ -11,13 +11,13 @@
   - `(none)` with "not an Ubuntu Core 20+ system", and the "seed not read" note for state-only sources.
 
   Add fixtures to `src/testdata/`: a state with two `seeded-systems` entries and a `default-recovery-system`, and a systems file with a third, unseeded label and modeenv lines. Verify with unit tests for each spec scenario: two systems after a remodel, never seeded, actions on current, a state file, classic (none), missing from the seed, and recover-mode `current` from modeenv.
-- [ ] 1.2 Wire it up in `snapd_state.rs`:
+- [x] 1.2 Wire it up in `snapd_state.rs`:
   - `snapd-state --list systems [--systems <file>] <state>`;
   - `--show systems <label>`;
   - `--json-systems`, printing the spec's JSON array, with `in-seed` null when state-only and `actions` as mode names.
 
   Verify with a unit test that the JSON round-trips through serde_json with the spec's field names, and run `cargo test -p idiot-helper`.
-- [ ] 1.3 In `ui/state.rs`:
+- [x] 1.3 In `ui/state.rs`:
   - add the Systems tab on key 4 and move the Tree to 5;
   - accept `--view systems` and `--systems <file>`;
   - Enter on a system with a `seeded-systems` entry opens the Tree at `data.seeded-systems.[i]`;
@@ -25,7 +25,7 @@
   - update the `?` help.
 
   Verify with explorer tests for "Tree at a system", "Keys for the views" and the existing tab tests on their new keys.
-- [ ] 1.4 Run `make check`, then commit `feat(helper): the state explorer's Systems view`.
+- [x] 1.4 Run `make check`, then commit `feat(helper): the state explorer's Systems view`.
 
 ## 2. Reading the seed and modeenv in sh
 

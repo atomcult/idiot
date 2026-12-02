@@ -1,0 +1,8 @@
+source	seed
+seed	20240603	acme	kiosk	1	signed	2024-06-01T10:00:00Z
+seed	20241110	acme	kiosk	3	signed	2024-11-01T10:00:00Z
+seed	20250101	acme	kiosk	4	signed	2025-01-01T10:00:00Z
+modeenv	mode	run
+modeenv	recovery_system	20241110
+modeenv	current_recovery_systems	20240603,20241110
+modeenv	good_recovery_systems	20241110
