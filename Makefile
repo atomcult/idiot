@@ -56,7 +56,7 @@ test-rust:
 
 test-sh:
 	@$(LOG) "UNIT" "tests/unit"
-	@tests/unit/run
+	@tests/unit/run -q
 
 fmt:
 	@$(LOG) "SHFMT" "(writing)"

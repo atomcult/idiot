@@ -1,17 +1,31 @@
 #!/bin/sh
 # tests/unit/run - fast checks of idiot's shell code
 #
-# Usage: tests/unit/run [<check>...]
+# Usage: tests/unit/run [-q] [<check>...]
 # Runs each tests/unit/*.sh (or the named ones) in a fresh temporary HOME,
 # data, cache and runtime directory, with a clean environment: no snap,
 # LXD, network or credentials. Each check prints ok/FAIL/skip/known lines
-# (tests/unit/lib); the run fails if any line is FAIL.
+# (tests/unit/lib); the run fails if any line is FAIL. -q shows only the
+# lines that aren't ok, and the count.
 
 unit="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "${unit}/../.." && pwd)"
 log="$(mktemp)" || exit 1
 trap 'rm -f "${log}"' EXIT
 
+quiet=0
+[ "${1:-}" != -q ] || {
+	quiet=1
+	shift
+}
+# show: the lines on stdin, or with -q only those that aren't ok
+show() {
+	if [ "${quiet}" -eq 1 ]; then
+		grep -v '^ok ' || :
+	else
+		cat
+	fi
+}
 if [ "$#" -eq 0 ]; then
 	set -- "${unit}"/*.sh
 	[ -f "${1}" ] || set --
@@ -31,7 +45,7 @@ for check in "$@"; do
 	(cd "${t}" && env -i PATH="${PATH}" TERM=dumb NO_COLOR=1 LANG=C.UTF-8 \
 		HOME="${t}/home" IDIOT_DATA_HOME="${t}/data" IDIOT_CACHE_DIR="${t}/cache" \
 		XDG_RUNTIME_DIR="${t}/run" UNIT="${unit}" ROOT="${root}" TMPDIR="${t}" \
-		sh "${check}" 2>&1) | tee -a "${log}"
+		sh "${check}" 2>&1) | tee -a "${log}" | show
 	rm -rf "${t:?}"
 done
 
