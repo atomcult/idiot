@@ -98,7 +98,7 @@ SHALL queue nothing in the eval file. It SHALL be a host command.
 
 #### Scenario: Model without prompts
 - **WHEN** the user runs `idiot assertion new model --set model=kiosk --set base=core24 --set grade=signed --snap pc=24/stable --snap pc-kernel=24/stable --snap core24 --snap snapd --no-edit -o -` with stdin not a terminal
-- **THEN** stdout holds one JSON object with `"type": "model"`, `"model": "kiosk"`, `"series": "16"`, every scalar a string, and four entries in `snaps`
+- **THEN** stdout holds one JSON object with `"type": "model"`, `"model": "kiosk"`, `"series": "16"`, every scalar a string, and five entries in `snaps`: the four given and the proposed `console-conf`
 
 #### Scenario: Required value missing without a terminal
 - **WHEN** the user runs `idiot assertion new validation-set --no-edit` with stdin not a terminal and no `--set name=…`

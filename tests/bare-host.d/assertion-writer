@@ -46,9 +46,10 @@ idiot assertion new model --set model=kiosk --set brand-id=abcDEF123 --set base=
 	--snap pc=24/stable --snap pc-kernel=24/stable --snap core24 --snap snapd \
 	--arch amd64 --no-edit -o - >kiosk.json 2>"${work}/err" </dev/null
 grep -q '"id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"' kiosk.json &&
-	grep -q '"type": "kernel"' kiosk.json && [ "$(grep -c '"name"' kiosk.json)" -eq 4 ] &&
+	grep -q '"type": "kernel"' kiosk.json && [ "$(grep -c '"name"' kiosk.json)" -eq 5 ] &&
+	grep -q '"name": "console-conf"' kiosk.json &&
 	! grep -qE ': [0-9tf]' kiosk.json &&
-	ok "assertion new model: IDs and types from the store, every scalar a string" ||
+	ok "assertion new model: IDs and types from the store, console-conf proposed, every scalar a string" ||
 	fail "assertion new model: $(head -n 3 "${work}/err" | tr '\n' ' ')"
 
 idiot assertion check kiosk.json 2>"${work}/err" &&
@@ -201,7 +202,7 @@ screen_text() { tr -d '\r' <"${1}" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g; s/\x1b[()
 drive "${work}/sheet.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o sheet.json" \
 	'\r' 'kiosk-sheet' '\t' 'w'
 [ "${sheet_rc}" = 0 ] && grep -q '"model": "kiosk-sheet"' sheet.json &&
-	[ "$(grep -c '"id": ' sheet.json)" -eq 4 ] && grep -q '"base": "core26"' sheet.json &&
+	[ "$(grep -c '"id": ' sheet.json)" -eq 5 ] && grep -q '"base": "core26"' sheet.json &&
 	idiot assertion check sheet.json 2>/dev/null &&
 	ok "assertion new (sheet): a model written with keys, the store's IDs, passes check" ||
 	fail "assertion new (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/sheet.tty" | tail -c 300)"
@@ -240,6 +241,7 @@ idiot assertion new model --from gadget-x.model --set model=gadget-y --set brand
 	--no-edit -o - 2>"${work}/err" </dev/null >gadget-y.json
 grep -q '"model": "gadget-y"' gadget-y.json && grep -q '"authority-id": "def"' gadget-y.json &&
 	! grep -q '"revision"' gadget-y.json && grep -q '"name": "pc"' gadget-y.json &&
+	! grep -q '"name": "console-conf"' gadget-y.json &&
 	ok "assertion new --from: the template's snaps, a new identity, no revision" ||
 	fail "assertion new --from: $(head -n 3 "${work}/err" | tr '\n' ' ')"
 # and from the store, anonymously: Canonical's published model
@@ -261,10 +263,24 @@ if getent hosts api.snapcraft.io >/dev/null 2>&1; then
 	idiot assertion new model --set model=kiosk26 --set brand-id=abcDEF123 \
 		--arch amd64 --no-edit -o - >kiosk26.json 2>"${work}/err" </dev/null
 	grep -q '"base": "core26"' kiosk26.json &&
-		[ "$(grep -c '"default-channel": "26/stable"' kiosk26.json)" -eq 2 ] &&
+		[ "$(grep -c '"default-channel": "26/stable"' kiosk26.json)" -eq 3 ] &&
+		[ "$(snapf kiosk26.json console-conf presence)" = optional ] &&
 		idiot assertion check kiosk26.json 2>/dev/null &&
-		ok "assertion new model: core26 by default, pc and pc-kernel in 26/stable" ||
+		ok "assertion new model: core26 by default, pc, pc-kernel and an optional console-conf in 26/stable" ||
 		fail "assertion new model, no base: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+	# console-conf: left out with --no-snap, not proposed before core24
+	idiot assertion new model --set model=kiosk-nocc --set brand-id=abcDEF123 --set base=core24 \
+		--no-snap console-conf --arch amd64 --no-edit -o - >nocc.json 2>"${work}/err" </dev/null
+	grep -q '"name": "pc-kernel"' nocc.json && ! grep -q '"name": "console-conf"' nocc.json &&
+		ok "assertion new model --no-snap console-conf: the essentials, no console-conf" ||
+		fail "assertion new model --no-snap: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+	idiot assertion new model --set model=kiosk22 --set brand-id=abcDEF123 --set base=core22 \
+		--arch amd64 --no-edit -o - >k22.json 2>"${work}/err" </dev/null
+	grep -q '"name": "pc-kernel"' k22.json && ! grep -q '"name": "console-conf"' k22.json &&
+		ok "assertion new model: no console-conf for core22" ||
+		fail "assertion new model core22: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+	fails "new model: --no-snap of an essential snap" 'it is an essential snap' \
+		new model --set model=k --set brand-id=abcDEF123 --set base=core24 --no-snap snapd --arch amd64 --no-edit -o -
 	# a proposed kernel the store hasn't got for the architecture: refused
 	fails "new model: no armhf pi-kernel in 26/stable" 'pi-kernel has no armhf revision in 26/stable' \
 		new model --set model=pi26 --set brand-id=abcDEF123 --snap pi=22/stable \

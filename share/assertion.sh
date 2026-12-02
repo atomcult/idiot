@@ -460,7 +460,9 @@ as_vs_snap() {
 
 # The essential snaps for base $1 on ${as_arch}: "role name channel" lines
 # (no name: ask, no default). A classic model's gadget and kernel are
-# optional ("gadget?", "kernel?"), with no default.
+# optional ("gadget?", "kernel?"), with no default. An Ubuntu Core model on
+# core24 or later also gets console-conf, optional, in the base's track
+# (an "extra" line: see as_model_extra).
 as_essentials() {
     _ae_track="${1#core}"
     case "${_ae_track}" in
@@ -483,6 +485,42 @@ as_essentials() {
     else
         printf 'gadget\nkernel\n'
     fi
+    if [ -n "${_ae_track}" ] && [ "${_ae_track}" -ge 24 ]; then
+        printf 'extra console-conf %s/stable\n' "${_ae_track}"
+    fi
+}
+
+# Propose optional snap $1 in channel $2 (an "extra" line of as_essentials)
+# for a new model that wasn't started from another assertion, once (the
+# sheet may remove it): asked on a terminal (none: leave it out), else
+# added, as optional. Left out, with a note, when --no-snap names it or the
+# store has no ${as_arch} revision in that channel.
+as_model_extra() {
+    [ "${as_mode:-new}" = new ] && [ -z "${as_src_type:-}" ] || return 0
+    [ "${as_extra_done:-0}" -eq 0 ] || return 0
+    as_extra_done=1
+    ! as_snap_names | grep -qx -- "${1}" || return 0
+    ! printf '%s' "${as_no_snaps:-}" | grep -qx -- "${1}" || return 0
+    _ame_n="${1}" _ame_c="${2}"
+    if [ "${as_asking}" -eq 1 ]; then
+        as_ask "${1} snap (optional: name or name=channel; none: leave it out)" "${1}=${2}"
+        case "${answer}" in
+        none) return 0 ;;
+        *=*) _ame_n="${answer%%=*}" _ame_c="${answer#*=}" ;;
+        *) _ame_n="${answer}" _ame_c='' ;;
+        esac
+    fi
+    _ame_rc=0
+    as_lookup "${_ame_n}" || _ame_rc=$?
+    if [ "${_ame_rc}" -eq 0 ] && [ -n "${_ame_c}" ] &&
+        [ -z "$(as_channel_field "${_ame_n}" "$(as_track "${_ame_c}")" 2)" ]; then
+        _ame_rc=6
+    fi
+    if [ "${_ame_rc}" -ne 0 ]; then
+        as_warn "snaps[${_ame_n}]" "${_ame_n}: no ${as_arch} revision in ${_ame_c:-latest/stable} — left out of the model (it is optional)"
+        return 0
+    fi
+    as_model_snap "${_ame_n}" "${_ame_c}" '' optional || return 0
 }
 
 # Split a --snap answer, <name>[=<channel>][,<presence>], into as_sa_name,
@@ -588,7 +626,18 @@ as_model_essentials() {
     _ams_base="$(as_get base || :)"
     [ -n "${_ams_base}" ] || return 0
     as_essentials "${_ams_base}" >"${work}/essentials"
+    # --no-snap leaves a proposal out, never an essential snap
+    printf '%s' "${as_no_snaps:-}" | while IFS= read -r _amn; do
+        [ -n "${_amn}" ] || continue
+        if as_essential_names | grep -qx -- "${_amn}"; then
+            die "--no-snap ${_amn}: it is an essential snap of the model"
+        fi
+    done || exit 1
     while read -r _role _name _chan; do
+        if [ "${_role}" = extra ]; then
+            as_model_extra "${_name}" "${_chan}"
+            continue
+        fi
         # optional (a classic model's gadget and kernel): no default
         _opt=0
         case "${_role}" in

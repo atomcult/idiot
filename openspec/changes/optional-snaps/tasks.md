@@ -25,7 +25,7 @@
 
 ## 2. console-conf and `--no-snap`
 
-- [ ] 2.1 Add the console-conf line to `as_essentials` for Ubuntu Core models whose base is `core24` or later (`console-conf <track>/stable`, optional, as an `extra` role). Handle `extra` in `as_model_essentials`:
+- [x] 2.1 Add the console-conf line to `as_essentials` for Ubuntu Core models whose base is `core24` or later (`console-conf <track>/stable`, optional, as an `extra` role). Handle `extra` in `as_model_essentials`:
   - Look it up and check for a revision for the architecture.
   - On a terminal, ask with the proposal as the default; `none` leaves it out.
   - Without a terminal, include it.
@@ -33,10 +33,10 @@
   - Skip it when editing, and for `--from` and `--from-store`.
 
   Verify: on amd64, `idiot assertion new model --no-edit -o - --set model=t --set base=core24` lists console-conf at `24/stable`, `optional`; `--set base=core22` doesn't.
-- [ ] 2.2 Parse `--no-snap <name>` in `cmd/assertion/new` (and pass it to `share/assertion.sh`). It leaves a proposed non-essential snap out and refuses an essential one. Add it to the help. Verify: `--no-snap console-conf` leaves it out; `--no-snap snapd` fails.
-- [ ] 2.3 Update the existing bare-host essentials checks in `tests/bare-host.d/assertion-writer` that list the snaps of a new core24 or core26 model, so they expect console-conf. Add checks for `--no-snap console-conf`, for a core22 model with no console-conf, and for `--from` adding none. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.4 Mention console-conf and `--no-snap` in `skills/using-idiot/references/commands.md` and the README. Verify: grep.
-- [ ] 2.5 Run `make check` until it passes, then commit: `feat(assertion): propose console-conf in new Ubuntu Core models`.
+- [x] 2.2 Parse `--no-snap <name>` in `cmd/assertion/new` (and pass it to `share/assertion.sh`). It leaves a proposed non-essential snap out and refuses an essential one. Add it to the help. Verify: `--no-snap console-conf` leaves it out; `--no-snap snapd` fails.
+- [x] 2.3 Update the existing bare-host essentials checks in `tests/bare-host.d/assertion-writer` that list the snaps of a new core24 or core26 model, so they expect console-conf. Add checks for `--no-snap console-conf`, for a core22 model with no console-conf, and for `--from` adding none. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 2.4 Mention console-conf and `--no-snap` in `skills/using-idiot/references/commands.md` and the README. Verify: grep.
+- [x] 2.5 Run `make check` until it passes, then commit: `feat(assertion): propose console-conf in new Ubuntu Core models`.
 
 ## 3. `p` in the draft sheet
 

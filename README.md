@@ -429,6 +429,7 @@ $ sudo snap ack hello.assert && sudo snap install ./hello-world_29.snap
 
 ```
 $ idiot assertion new model                    # the whole draft in one sheet, checked as you go
+$ idiot assertion new model --no-snap console-conf   # without the optional console-conf it proposes
 $ idiot assertion new model --classic          # a classic model: distribution, optional gadget/kernel
 $ idiot assertion new validation-set --snap core26=latest/stable --no-edit
 $ idiot assertion new validation-set --snap hello=optional --snap core26=latest/stable,optional --no-edit

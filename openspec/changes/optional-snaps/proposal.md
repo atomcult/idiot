@@ -75,6 +75,8 @@ dependencies.
   - "Snaps from the store" gains the presence on `--snap`, and
     `--no-snap`.
   - "Model essentials" proposes `console-conf`.
+  - "Writing an assertion": its no-prompt model scenario now has five
+    snaps, console-conf among them.
   - "The draft sheet" gains `p`.
 
 ## Impact
