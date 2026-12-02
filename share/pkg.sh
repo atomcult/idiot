@@ -17,7 +17,10 @@
 #                        lock/ (held while packages change)
 #   ${IDIOT_PKG_CACHE}   lists/<suite>-<pocket>/ (verified InRelease text,
 #                        <comp>.xz, <comp>.sha256, when), merged.idx(.key),
-#                        debs/, stage/
+#                        debs/, stage/, series/<suite>-<pocket>-<arch>/ (any
+#                        series' -updates/-security for inspect snap
+#                        --packages, pkg_series_lists: never merged, never
+#                        pruned by pkg_refresh)
 
 IDIOT_PKG_DIR="${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}"
 IDIOT_PKG_CACHE="${IDIOT_PKG_CACHE:-${IDIOT_CACHE_DIR}/pkg}"
@@ -361,29 +364,31 @@ pkg_refresh() {
 # InRelease, $6 the fingerprint that must have signed it (a source's; empty
 # for Ubuntu's: its keyring holds only Ubuntu's keys), $8 "quiet". A source
 # may lack a component for this architecture; Ubuntu may not. Fails, after
-# saying so and what's used instead, when it can't.
+# saying so and what's used instead, when it can't. $9: the architecture
+# (default: the snap's, pkg_source arch). PKG_FAIL_INSTEAD, when set, is
+# what a failure says it does without a verified copy.
 pkg_fetch_list() {
     _pf_label="${1}" _pf_url="${2}" _pf_suite="${3}" _pf_comps="${4}"
     _pf_keyring="${5}" _pf_fpr="${6}" _pf_dir="${7}" _pf_quiet="${8:-}"
     _pf_fetch="$(helper idiot-fetch)" || exit 1
-    _pf_arch="$(pkg_source arch)"
+    _pf_arch="${9:-$(pkg_source arch)}"
     _pf_new="$(dirname "${_pf_dir}")/.${_pf_dir##*/}.new"
     rm -rf "${_pf_new:?}"
     mkdir -p "${_pf_new}"
     [ -n "${_pf_quiet}" ] || say "Checking ${BOLD}${_pf_label}${RESET}..."
     if ! "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/InRelease" \
         "${_pf_new}/InRelease.signed" --max-size 10000000; then
-        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "could not fetch it" "${_pf_new}"
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "could not fetch it" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         return 1
     fi
     if ! pkg_verify "${_pf_keyring}" "${_pf_new}/InRelease.signed" \
         "${_pf_new}/Release" "${_pf_fpr}" >/dev/null; then
         if [ -n "${_pf_fpr}" ]; then
             _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
-                "its InRelease isn't signed by its key (${_pf_fpr})" "${_pf_new}"
+                "its InRelease isn't signed by its key (${_pf_fpr})" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         else
             _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
-                "its InRelease doesn't verify against the Ubuntu archive keyring" "${_pf_new}"
+                "its InRelease doesn't verify against the Ubuntu archive keyring" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         fi
         return 1
     fi
@@ -391,7 +396,7 @@ pkg_fetch_list() {
     if [ -f "${_pf_dir}/Release" ] && [ "$(_pkg_release_date "${_pf_new}/Release")" -lt \
         "$(_pkg_release_date "${_pf_dir}/Release")" ]; then
         _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
-            "it served an InRelease older than the one already verified" "${_pf_new}"
+            "it served an InRelease older than the one already verified" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         return 1
     fi
     _pf_ok=1
@@ -421,12 +426,12 @@ pkg_fetch_list() {
     done
     if [ "${_pf_ok}" -ne 1 ]; then
         _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "its package lists didn't check out" \
-            "${_pf_new}"
+            "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         return 1
     fi
     if [ "${_pf_any}" -eq 0 ]; then
         _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
-            "it has no packages for ${_pf_arch} in ${_pf_comps}" "${_pf_new}"
+            "it has no packages for ${_pf_arch} in ${_pf_comps}" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
         return 1
     fi
     rm -f "${_pf_new}/InRelease.signed"
@@ -457,14 +462,43 @@ pkg_verify() {
 }
 
 # Say that pocket or source $1 couldn't be refreshed ($3) and what's used
-# instead; $4 is the half-made new copy to drop.
+# instead; $4 is the half-made new copy to drop; $5 what is said without a
+# verified copy (default: resolving without it).
 _pkg_refresh_failed() {
     [ -z "${4:-}" ] || rm -rf "${4:?}"
     if [ -f "${2}/when" ]; then
         say "${YELLOW}${1}: ${3} — using the copy verified $(cat "${2}/when")${RESET}"
     else
-        say "${YELLOW}${1}: ${3} — resolving without it${RESET}"
+        say "${YELLOW}${1}: ${3} — ${5:-resolving without it}${RESET}"
     fi
+}
+
+# Fetch and verify suite $1's -updates and -security lists (all four
+# components) for architecture $2 into ${IDIOT_PKG_CACHE}/series/<suite>-
+# <pocket>-<arch>/, keeping the last verified copy of one that fails.
+# Works from a source install too (no share/pkg/source needed). Prints the
+# directories, one per line; fails when a pocket has no verified copy.
+pkg_series_lists() {
+    case "${2}" in
+    amd64 | i386) _psl_url=http://archive.ubuntu.com/ubuntu ;;
+    *) _psl_url=http://ports.ubuntu.com/ubuntu-ports ;;
+    esac
+    _psl_keyring="$(snap_root)/usr/share/keyrings/ubuntu-archive-keyring.gpg"
+    [ -n "$(snap_root)" ] && [ -f "${_psl_keyring}" ] ||
+        _psl_keyring=/usr/share/keyrings/ubuntu-archive-keyring.gpg
+    [ -f "${_psl_keyring}" ] ||
+        die "no Ubuntu archive keyring to verify the archive with (${_psl_keyring}) — install ubuntu-keyring"
+    mkdir -p "${IDIOT_PKG_CACHE}/series"
+    for _psl_pocket in ${PKG_POCKETS}; do
+        _psl_dir="${IDIOT_PKG_CACHE}/series/${1}-${_psl_pocket}-${2}"
+        PKG_FAIL_INSTEAD="no copy to use"
+        pkg_fetch_list "${1}-${_psl_pocket} (${2})" "${_psl_url}" \
+            "${1}-${_psl_pocket}" "${PKG_COMPONENTS}" "${_psl_keyring}" '' "${_psl_dir}" quiet "${2}" || :
+        PKG_FAIL_INSTEAD=''
+        [ -f "${_psl_dir}/when" ] ||
+            die "${1}-${_psl_pocket} for ${2} couldn't be fetched, and there is no verified copy to use"
+        printf '%s\n' "${_psl_dir}"
+    done
 }
 
 # The Date: of a verified Release file, as seconds (0 if unreadable).

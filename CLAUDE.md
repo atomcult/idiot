@@ -118,7 +118,10 @@ share/           # sourced helper modules (never executed directly)
   pkg.sh         # idiot pkg: IDIOT_PKG_DIR/IDIOT_PKG_CACHE, pkg_lock,
                  #   pkg_refresh (gpgv-checked pockets, merged index),
                  #   pkg_resolve, pkg_apply (fetch, stage, patch, move),
-                 #   pkg_launchers (env, alternatives, interpreters)
+                 #   pkg_launchers (env, alternatives, interpreters),
+                 #   pkg_series_lists (any series' -updates/-security for
+                 #   one arch, in pkg/series/, never merged: inspect snap
+                 #   --packages)
   pkg-env        # <package> <VAR> <value>: variables pkg launchers set
                  #   (sources live in IDIOT_PKG_DIR/sources/<id>/: source
                  #   file, keyring.gpg; cmd/pkg/source/ manages them)
