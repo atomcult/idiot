@@ -347,6 +347,7 @@ package_release	Publish releases
 package_update	Update package metadata
 store_admin	Administer store
 account_admin	Administer account
+modify_account_key	Register account keys
 openid	OpenID authentication
 edit_account	Edit account
 create_store	Create stores'

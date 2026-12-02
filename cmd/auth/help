@@ -18,6 +18,8 @@ main() {
 	help_command "bind" "Pair a credential with the active store (or any)"
 	help_command "export" "Output a credential"
 	echo >&2
+	help_command "keys" "Your signing keys, here and in the account (register: add one)"
+	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_AUTH_DIR" "Credentials directory"
 	help_env "IDIOT_CRED_WARN_DAYS" "Warn this many days before expiry (default 7)"

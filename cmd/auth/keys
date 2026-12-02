@@ -1,0 +1,239 @@
+#!/usr/bin/env sh
+# cmd/auth/keys - the signing keys of this machine and of the account; register one
+# idiot: host
+# Usage: idiot auth keys [--tsv | --json] [--cred <name>]
+#        idiot auth keys register <name> [--yes] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+include keys.sh
+
+usage() {
+	help_heading "Usage:" "idiot auth keys [--tsv | --json] [--cred <name>]"
+	help_heading "" "idiot auth keys register <key> [--yes] [--cred <name>]"
+	echo >&2
+	say "Lists this machine's snap signing keys (snap keys) with the keys"
+	say "registered to your account, each with a status:"
+	help_option "ready" "Here, and registered to this account: it can sign"
+	help_option "elsewhere" "Registered to this account, not on this machine"
+	help_option "other-account" "Here, registered to another account (named)"
+	help_option "unregistered" "Here, registered to no account"
+	help_option "registered" "Here and registered (without a credential: no account to compare)"
+	help_option "unknown" "Here; the store couldn't say"
+	echo >&2
+	say "register registers a local key to your account (as snapcraft"
+	say "register-key does). It needs the store permission modify_account_key:"
+	say "without it in your credential, it asks you to log in once for this"
+	say "registration only, limited to that permission for a day, and saves"
+	say "nothing. snap export-key asks for the key's passphrase; idiot never"
+	say "reads the key."
+	echo >&2
+	help_heading "Options:"
+	help_option "--tsv" "Tab-separated: status, name, sha3-384, account, registered"
+	help_option "--json" "A JSON array of objects with those fields"
+	help_option "--yes" "register: don't ask (needed without a terminal)"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+	echo >&2
+	say "Create a key with: snap create-key <name>"
+}
+
+_cleanup() {
+	[ -z "${work:-}" ] || rm -rf "${work:?}"
+}
+
+# A JSON string for $1 (key names and fingerprints: only " and \ to escape).
+_json() {
+	printf '"%s"' "$(printf '%s' "${1}" | sed 's/\\/\\\\/g; s/"/\\"/g')"
+}
+
+# The account's keys with the credential (query_file, or UBUNTU_STORE_AUTH),
+# or nothing without one. Dies on a rejected credential.
+_account_lines() {
+	[ "${has_cred}" -eq 1 ] || return 0
+	_al_rc=0
+	# shellcheck disable=SC2154 # query_file is set by query_cred (creds.sh)
+	"${store}" keys ${query_file:+--file "${query_file}"} 2>"${work}/keys.err" || _al_rc=$?
+	case "${_al_rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	*) die "couldn't read the account's keys: $(sed 's/^idiot-store: //' "${work}/keys.err" | head -n 1)" ;;
+	esac
+}
+
+_list() {
+	accounts="$(_account_lines)" || exit 1
+	rows="$(keys_table "${accounts}")"
+	[ "${has_cred}" -eq 1 ] ||
+		say "${DIM}no active credential: only this machine's keys (keys registered elsewhere need one: idiot auth use <name>, or --cred <name>)${RESET}"
+	if printf '%s\n' "${rows}" | awk -F '\t' '$3 == "unknown" { f = 1 } END { exit !f }'; then
+		say "${YELLOW}!${RESET} the store couldn't be asked about some keys: their status is unknown"
+	fi
+	# rows: name sha status account since
+	case "${format}" in
+	tsv)
+		[ -z "${rows}" ] || printf '%s\n' "${rows}" | awk -F '\t' -v OFS='\t' '{ print $3, $1, $2, $4, $5 }'
+		;;
+	json)
+		printf '['
+		_first=1
+		printf '%s\n' "${rows}" | while IFS="$(printf '\t')" read -r _n _s _st _a _since; do
+			[ -n "${_s}" ] || continue
+			[ "${_first}" -eq 1 ] || printf ','
+			_first=0
+			printf '{"status":%s,"name":%s,"sha3-384":%s,"account":%s,"registered":%s}' \
+				"$(_json "${_st}")" "$(_json "${_n}")" "$(_json "${_s}")" "$(_json "${_a}")" "$(_json "${_since}")"
+		done
+		printf ']\n'
+		;;
+	*)
+		if [ -z "${rows}" ]; then
+			say "no signing keys here${accounts:+ or in the account} — create one with: snap create-key <name>"
+			return 0
+		fi
+		stdout_colors
+		printf 'status\tname\tsha3-384\taccount\tregistered\n%s\n' \
+			"$(printf '%s\n' "${rows}" | awk -F '\t' -v OFS='\t' '{ print $3, $1, $2, $4, substr($5, 1, 10) }')" |
+			awk -F '\t' -v b="${OUT_BOLD}" -v g="${OUT_GREEN}" -v y="${OUT_YELLOW}" -v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+				{ for (i = 1; i <= NF; i++) { c[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } n = NR }
+				END {
+					for (l = 1; l <= n; l++) {
+						s = c[l, 1]
+						col = (l == 1 ? b : (s == "ready" ? g : (s == "elsewhere" || s == "registered" ? d : y)))
+						printf "%s%-" w[1] "s%s", col, s, r
+						for (i = 2; i <= 5; i++) printf (i < 5 ? "  %s%-" w[i] "s%s" : "  %s%s%s"), (l == 1 ? b : ""), c[l, i], (l == 1 ? r : "")
+						printf "\n"
+					}
+				}'
+		;;
+	esac
+}
+
+# Ask on the terminal (or take --yes); returns 1 for anything but yes.
+_confirm() {
+	[ "${yes}" -eq 0 ] || return 0
+	# In a subshell: a failed redirection on a special builtin like `:`
+	# would make dash exit outright, silently, with status 2.
+	(: </dev/tty) 2>/dev/null ||
+		die "no terminal to confirm on — re-run with --yes"
+	printf '%s [y/N] ' "${1}" >&2
+	read -r _c_answer </dev/tty || _c_answer=''
+	case "${_c_answer}" in
+	y | Y | yes | Yes | YES) return 0 ;;
+	esac
+	return 1
+}
+
+_register() {
+	[ -n "${key}" ] || die "usage: idiot auth keys register <key> [--yes] [--cred <name>]"
+	require snap "install snapd"
+	sha="$(keys_local | awk -F '\t' -v k="${key}" '$1 == k { print $2; exit }')"
+	[ -n "${sha}" ] ||
+		die "snap has no key named '${key}' (see: snap keys) — create it with: snap create-key ${key}"
+	# with a credential that may register keys, it is used; else a one-off login
+	cred_file=''
+	acct=''
+	if [ "${has_cred}" -eq 1 ] &&
+		"${store}" permissions ${query_file:+--file "${query_file}"} 2>/dev/null | grep -qx modify_account_key; then
+		accounts="$(_account_lines)" || exit 1
+		acct="$(printf '%s\n' "${accounts}" | awk -F '\t' '$1 == "account" { print $2; exit }')"
+		if printf '%s\n' "${accounts}" | awk -F '\t' -v s="${sha}" '$1 == "key" && $2 == s { f = 1 } END { exit !f }'; then
+			say "${GREEN}✓${RESET} ${key} is already registered to ${acct}: ready to sign"
+			return 0
+		fi
+		_confirm "Register ${key} (${sha}) to account ${acct}?" || die "not registered"
+		cred_file="${query_file}"
+	else
+		if [ "${has_cred}" -eq 1 ] && accounts="$(_account_lines)" &&
+			printf '%s\n' "${accounts}" | awk -F '\t' -v s="${sha}" '$1 == "key" && $2 == s { f = 1 } END { exit !f }'; then
+			say "${GREEN}✓${RESET} ${key} is already registered to $(printf '%s\n' "${accounts}" | awk -F '\t' '$1 == "account" { print $2; exit }'): ready to sign"
+			return 0
+		fi
+		_confirm "Register ${key} (${sha}) to the account you log in with next?" || die "not registered"
+		if [ "${has_cred}" -eq 1 ]; then
+			say "Registering a key needs the store permission modify_account_key, which ${query_cred:-the active credential} doesn't have."
+		else
+			say "Registering a key needs a login with the store permission modify_account_key."
+		fi
+		say "Log in once for it: limited to that permission, for a day, and saved nowhere."
+		printf 'modify_account_key\tRegister account keys\n' >"${work}/choices"
+		rc=0
+		"${store}" login --output "${work}/cred" \
+			--permissions modify_account_key \
+			--expires "$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%S+00:00)" \
+			--description "idiot auth keys register@$(uname -n)" \
+			--name "register ${key}" --store-label "the Snap Store" \
+			--choices "${work}/choices" >&2 || rc=$?
+		[ "${rc}" -eq 0 ] || exit "${rc}"
+		cred_file="${work}/cred"
+	fi
+	if [ -z "${acct}" ]; then
+		acct="$("${store}" keys ${cred_file:+--file "${cred_file}"} 2>/dev/null | awk -F '\t' '$1 == "account" { print $2; exit }')"
+		[ -n "${acct}" ] || die "couldn't read the account's ID from the store"
+	fi
+	# snap asks for the key's passphrase on the terminal; the request goes
+	# straight to the store, never to a file or the terminal
+	rc=0
+	out="$(snap export-key --account="${acct}" "${key}" |
+		"${store}" register-key ${cred_file:+--file "${cred_file}"} 2>"${work}/register.err")" || rc=$?
+	case "${rc}" in
+	0) ;;
+	1) die "snap export-key gave no account-key request (wrong passphrase?) — nothing registered" ;;
+	2) die "the store rejected the credential (expired or revoked?): idiot auth status" ;;
+	*) die "the key wasn't registered: $(sed 's/^idiot-store: //' "${work}/register.err" | head -n 1)" ;;
+	esac
+	case "${out}" in
+	registered) say "${GREEN}✓${RESET} registered ${BOLD}${key}${RESET} to ${acct}: it can now sign the account's assertions" ;;
+	refused*) die "the store refused the key: $(printf '%s' "${out}" | cut -f2-)" ;;
+	*) die "the key wasn't registered (snap export-key failed?)" ;;
+	esac
+}
+
+main() {
+	format=table
+	yes=0
+	cred=''
+	action=list
+	key=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--tsv) format=tsv ;;
+		--json) format=json ;;
+		--yes) yes=1 ;;
+		--cred)
+			[ -n "${2:-}" ] || die "--cred needs a value"
+			cred="${2}"
+			shift
+			;;
+		register)
+			[ "${action}" = list ] || die "usage: idiot auth keys register <key> [--yes] [--cred <name>]"
+			action=register
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ "${action}" = register ] && [ -z "${key}" ] ||
+				die "usage: idiot auth keys [--tsv | --json] [--cred <name>], or: idiot auth keys register <key>"
+			key="${1}"
+			;;
+		esac
+		shift
+	done
+	has_cred=1
+	query_cred "${cred}" || has_cred=0
+	store="$(store_helper)" || exit 1
+	work="$(umask 077 && mktemp -d)" || die "can't create a temporary directory"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	if [ "${action}" = register ]; then
+		_register
+	else
+		require snap "install snapd"
+		_list
+	fi
+}
+main "$@"

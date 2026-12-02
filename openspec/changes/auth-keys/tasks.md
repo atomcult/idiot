@@ -14,12 +14,12 @@
 
 ## 3. `idiot auth keys`
 
-- [ ] 3.1 Add `cmd/auth/keys` (`# idiot: host`): list with `--tsv`, `--json` and `--cred <name>`; aligned and coloured columns by default; the no-credential path with its stderr note; a rejected credential reported as `auth status` does
-- [ ] 3.2 Add `register <name> [--yes]`: refuse unknown keys and no terminal without `--yes`; report already-`ready` keys; one confirmation before anything; use the credential when `idiot-store permissions` lists `modify_account_key`
-- [ ] 3.3 Otherwise do a one-off login: a 0700 `mktemp -d` with an EXIT/INT/TERM/HUP trap removing it (`"${dir:?}"`), then `idiot-store login --permissions modify_account_key --expires 1d`, so nothing reaches `IDIOT_AUTH_DIR`
-- [ ] 3.4 Pipe `snap export-key --account=<id> <name>` straight into `idiot-store register-key` and report the result on stderr
-- [ ] 3.5 Add `modify_account_key	Register account keys` to `STORE_PERMISSIONS` (not in `DEFAULT_PERMISSIONS`), and `keys` to `cmd/auth/help` and doctor's command list if it lists them
-- [ ] 3.6 Commit: `feat(auth): list and register signing keys`
+- [x] 3.1 Add `cmd/auth/keys` (`# idiot: host`): list with `--tsv`, `--json` and `--cred <name>`; aligned and coloured columns by default; the no-credential path with its stderr note; a rejected credential reported as `auth status` does
+- [x] 3.2 Add `register <name> [--yes]`: refuse unknown keys and no terminal without `--yes`; report already-`ready` keys; one confirmation before anything; use the credential when `idiot-store permissions` lists `modify_account_key`
+- [x] 3.3 Otherwise do a one-off login: a 0700 `mktemp -d` with an EXIT/INT/TERM/HUP trap removing it (`"${dir:?}"`), then `idiot-store login --permissions modify_account_key --expires 1d`, so nothing reaches `IDIOT_AUTH_DIR`
+- [x] 3.4 Pipe `snap export-key --account=<id> <name>` straight into `idiot-store register-key` and report the result on stderr
+- [x] 3.5 Add `modify_account_key	Register account keys` to `STORE_PERMISSIONS` (not in `DEFAULT_PERMISSIONS`), and `keys` to `cmd/auth/help` and doctor's command list if it lists them
+- [x] 3.6 Commit: `feat(auth): list and register signing keys`
 
 ## 4. Docs and tests
 
