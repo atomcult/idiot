@@ -202,7 +202,7 @@ main() {
 		esac
 	done
 
-	require git
+	require git "install the git package"
 
 	# Resolve series and flavour
 	if [ -z "${series}" ]; then

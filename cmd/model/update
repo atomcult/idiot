@@ -37,6 +37,7 @@ main() {
 		exit 0
 		;;
 	esac
+	require git "install the git package"
 
 	_migrate_old_layout
 

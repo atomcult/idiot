@@ -157,9 +157,13 @@ die() {
 # The host's copy wins. On the host side of the snap, a tool only an
 # installed component has becomes a function of the same name running the
 # bundled copy (so the user's PATH is never changed); a name that can't be a
-# function (qemu-system-x86_64) is run with `tool` instead.
+# function (qemu-system-x86_64) is run with `tool` instead. Only a path
+# counts as the host's copy: a shell function of that name (git(), above,
+# or one an earlier require made) isn't the tool.
 require() {
-    command -v "${1}" >/dev/null 2>&1 && return 0
+    case "$(command -v "${1}" 2>/dev/null)" in
+    /*) return 0 ;;
+    esac
     _rq_path="$(tool_path "${1}")" || missing_tool "${1}" "${2:-}"
     case "${1}" in
     *[!A-Za-z0-9_]*) ;;

@@ -5,12 +5,12 @@ runner) has landed; otherwise in `tests/bare-host.d/`, to move later.
 
 ## 1. `require` and git
 
-- [ ] 1.1 In `share/common.sh` `require`, return early only when `command -v "$1"` prints a path (`/*`); anything else falls through to `tool_path`. Update the comment above it. Verify: `sh -c '. share/common.sh; PATH=/nonexistent require git "install the git package"'` (with `IDIOT_ROOT` set) fails with `git is required but not found — install the git package`.
-- [ ] 1.2 In `cmd/model/update`, `require git "install the git package"` after the help handling and before `_migrate_old_layout`. Verify: with git hidden from PATH, `idiot model update` fails with the hint and the models directory is unchanged.
-- [ ] 1.3 Add the hint to `require git` in `cmd/kernel` and `cmd/example` if they lack one (`install the git package`). Verify: with git hidden, `idiot kernel noble` and `idiot example pc-gadget` fail with the hint and create nothing.
-- [ ] 1.4 Remove the `unset -f` subshell from `cmd/doctor` `check_tools` (call `tool_path` directly) and its comment. Verify: `idiot doctor` still reports git's host path.
-- [ ] 1.5 Test: a check that, with a `PATH` holding only `sh`'s directory and core utilities but not git, `require git` fails and `require sh` succeeds. Verify: it passes, and fails if 1.1 is reverted.
-- [ ] 1.6 Run `make check` until it passes, then commit: `fix(common): make require ignore functions, so require git can fail`.
+- [x] 1.1 In `share/common.sh` `require`, return early only when `command -v "$1"` prints a path (`/*`); anything else falls through to `tool_path`. Update the comment above it. Verify: `sh -c '. share/common.sh; PATH=/nonexistent require git "install the git package"'` (with `IDIOT_ROOT` set) fails with `git is required but not found — install the git package`.
+- [x] 1.2 In `cmd/model/update`, `require git "install the git package"` after the help handling and before `_migrate_old_layout`. Verify: with git hidden from PATH, `idiot model update` fails with the hint and the models directory is unchanged.
+- [x] 1.3 Add the hint to `require git` in `cmd/kernel` and `cmd/example` if they lack one (`install the git package`). Verify: with git hidden, `idiot kernel noble` and `idiot example pc-gadget` fail with the hint and create nothing.
+- [x] 1.4 Remove the `unset -f` subshell from `cmd/doctor` `check_tools` (call `tool_path` directly) and its comment. Verify: `idiot doctor` still reports git's host path.
+- [x] 1.5 Test: a check that, with a `PATH` holding only `sh`'s directory and core utilities but not git, `require git` fails and `require sh` succeeds. Verify: it passes, and fails if 1.1 is reverted.
+- [x] 1.6 Run `make check` until it passes, then commit: `fix(common): make require ignore functions, so require git can fail`.
 
 ## 2. `clean`
 

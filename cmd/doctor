@@ -268,11 +268,8 @@ check_tools() {
 	for _ct_tool in $(printf '%s\n' "${_ct_table}" | cut -d'|' -f2 | awk '!seen[$0]++'); do
 		_ct_users="$(printf '%s\n' "${_ct_table}" | awk -F'|' -v t="${_ct_tool}" '$2 == t { printf "%sidiot %s", (n++ ? ", " : ""), $1 }')"
 		_ct_pkg="$(printf '%s\n' "${_ct_table}" | awk -F'|' -v t="${_ct_tool}" '$2 == t { print $3; exit }')"
-		# without common.sh's git() in the way, which runs PATH's git
-		if _ct_path="$(
-			unset -f "${_ct_tool}" 2>/dev/null
-			tool_path "${_ct_tool}"
-		)"; then
+		# tool_path takes only a path: common.sh's git() isn't git
+		if _ct_path="$(tool_path "${_ct_tool}")"; then
 			_ok "${_ct_tool}" "$(_where "${_ct_path}")"
 		else
 			_warn "${_ct_tool} not found" "needed by ${_ct_users}; $(_get_hint "${_ct_tool}" "${_ct_pkg}")"

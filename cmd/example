@@ -507,7 +507,7 @@ main() {
 	esac
 
 	_parse_clone_args "$@"
-	require git
+	require git "install the git package"
 	url=$(resolve_example_url "${repo}") || exit 1
 	repo_name="${repo##*/}"
 	[ -n "${subdir}" ] && bare=1
