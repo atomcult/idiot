@@ -10,6 +10,10 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg source list"
+		echo >&2
+		say "Lists the package sources, one per line, tab-separated: name, URL,"
+		say "suite, components, key fingerprint, and how many installed packages"
+		say "come from it."
 		exit 0
 		;;
 	esac

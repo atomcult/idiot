@@ -11,8 +11,8 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg list"
 		echo >&2
-		say "One line per installed package: name, version, and whether you asked"
-		say "for it or it came in as a dependency."
+		say "Prints one line per installed package: name, version, and whether"
+		say "you asked for it or it came in as a dependency."
 		exit 0
 		;;
 	esac

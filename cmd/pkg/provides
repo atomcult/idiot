@@ -11,10 +11,10 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg provides <command>"
 		echo >&2
-		say "The Ubuntu packages that ship <command> (in usr/bin, usr/sbin, bin,"
-		say "sbin or usr/games), each marked installed (with idiot pkg), ${IDIOT_BASE}"
-		say "(comes with it) or -. Offline, from the release pocket's index; PPAs"
-		say "aren't covered."
+		say "Prints the Ubuntu packages that ship <command> (in usr/bin, usr/sbin,"
+		say "bin, sbin or usr/games), each marked installed (with idiot pkg),"
+		say "${IDIOT_BASE} (comes with it) or -. Offline, from the release pocket's"
+		say "index; PPAs aren't covered."
 		exit 0
 		;;
 	esac

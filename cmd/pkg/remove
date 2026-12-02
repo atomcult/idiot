@@ -10,7 +10,7 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg remove <package>..."
 		echo >&2
-		say "Remove the packages, their commands, and the dependencies nothing"
+		say "Removes the packages, their commands, and the dependencies nothing"
 		say "else installed needs."
 		exit 0
 		;;

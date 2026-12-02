@@ -121,7 +121,7 @@ main() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot inspect diff [options] <a.img> <b.img>"
 			echo >&2
-			say "Print what differs between two Ubuntu Core images: the model,"
+			say "Prints what differs between two Ubuntu Core images: the model,"
 			say "recovery system and first boot, seeded snaps and partitions. Each"
 			say "is a raw image or a qcow2 disk (an idiot vm overlay)."
 			echo >&2

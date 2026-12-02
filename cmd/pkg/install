@@ -10,7 +10,7 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg install <package>... [<source>/<package>]... [--from <source> <package>...] [./file.deb]..."
 		echo >&2
-		say "Install each package at the newest version known (the archive's"
+		say "Installs each package at the newest version known (the archive's"
 		say "-updates and -security are checked first), with the dependencies"
 		say "${IDIOT_BASE} doesn't already provide. Installing an installed package"
 		say "upgrades it. A source's packages (idiot pkg source) install only when"

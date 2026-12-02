@@ -10,8 +10,9 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg files <package>"
 		echo >&2
-		say "The full path of every file an installed package put under"
-		say "${DIM}~/snap/idiot/common/pkg/root${RESET}, one per line."
+		say "Prints the full path of every file an installed package put in the"
+		say "prefix, one per line. The prefix's files are under:"
+		say "  ${DIM}${IDIOT_PKG_DIR}/root${RESET}"
 		exit 0
 		;;
 	esac

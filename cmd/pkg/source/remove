@@ -10,7 +10,7 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg source remove <name>"
 		echo >&2
-		say "Remove a source and its key. Packages installed from it must be"
+		say "Removes a source and its key. Packages installed from it must be"
 		say "removed first (idiot pkg remove)."
 		exit 0
 		;;

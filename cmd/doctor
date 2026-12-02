@@ -652,11 +652,10 @@ _skipped() {
 usage() {
 	help_heading "Usage:" "idiot doctor [--quiet]"
 	echo >&2
-	say "Check the shell integration, install, tools, VM support, credentials,"
-	say "data directories and idiot pkg's packages, and say what to do about"
-	say "anything amiss."
-	say "Read-only and offline. ${GREEN}✓${RESET} fine, ${YELLOW}!${RESET} worth knowing, ${RED}✗${RESET} broken"
-	say "(exit status 1)."
+	say "Checks the shell integration, install, tools, VM support, credentials,"
+	say "data directories and idiot pkg's packages, and says what to do about"
+	say "anything amiss. Read-only and offline. ${GREEN}✓${RESET} fine, ${YELLOW}!${RESET} worth knowing,"
+	say "${RED}✗${RESET} broken (exit status 1)."
 	echo >&2
 	help_heading "Options:"
 	help_option "-q, --quiet" "Show only what isn't fine (nothing when all is)"

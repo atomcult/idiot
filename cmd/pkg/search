@@ -12,8 +12,9 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg search <term>"
 		echo >&2
-		say "Packages whose name or short description contains <term> (any case),"
-		say "best matches first. Works offline, from the last verified indexes."
+		say "Prints the packages whose name or short description contains <term>"
+		say "(any case), best matches first. Works offline, from the last verified"
+		say "indexes."
 		exit 0
 		;;
 	esac

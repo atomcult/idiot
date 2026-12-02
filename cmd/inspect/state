@@ -192,18 +192,20 @@ main() {
 			say "       idiot inspect state [options] --name <vm>"
 			say "       idiot inspect state [options] --local"
 			echo >&2
+			say "Opens snapd's state in a full-screen explorer, or prints it (--json)"
+			say "or saves it (-o). A file is a state.json or an Ubuntu Core disk image"
+			say "(raw or qcow2); - reads a state.json from stdin. Macaroons, cookies,"
+			say "passwords and other secrets are always redacted before anything is"
+			say "shown or saved."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <vm>" "Read an idiot vm VM's state (running or stopped)"
 			help_option "--local" "Read this machine's state (through sudo)"
 			help_option "--view <view>" "Open on snaps, connections, changes, systems or tree"
-			help_option "--json" "Print the redacted state on stdout (with --view systems:"
-			help_option "" "the recovery systems, as a JSON array)"
+			help_option "--json" "Print the redacted state on stdout (with --view"
+			help_option "" "systems: the recovery systems, as a JSON array)"
 			help_option "-o <file>" "Save the redacted state to <file> (mode 0600)"
 			help_option "--force" "Overwrite the -o file"
-			echo >&2
-			say "A file is a state.json or an Ubuntu Core disk image (raw or qcow2);"
-			say "- reads a state.json from stdin. Macaroons, cookies, passwords and"
-			say "other secrets are always redacted before anything is shown or saved."
 			echo >&2
 			help_heading "Explorer keys:"
 			help_option "1-5  Tab" "Snaps, Connections, Changes, Systems, Tree"

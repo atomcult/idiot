@@ -6,6 +6,8 @@
 main() {
 	help_heading "Usage:" "idiot image <subcommand> [args...]"
 	echo >&2
+	say "Builds Ubuntu Core disk images."
+	echo >&2
 	help_heading "Subcommands:"
 	help_command "build" "Build an Ubuntu Core disk image from a signed model"
 	echo >&2

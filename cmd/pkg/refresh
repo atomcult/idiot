@@ -10,9 +10,9 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg refresh"
 		echo >&2
-		say "Fetch <suite>-updates' and <suite>-security's InRelease, check them against"
-		say "the Ubuntu archive keyring, and download a package list only when it"
-		say "changed. install and upgrade do this first."
+		say "Fetches <suite>-updates' and <suite>-security's InRelease, checks them"
+		say "against the Ubuntu archive keyring, and downloads a package list only"
+		say "when it changed. install and upgrade do this first."
 		exit 0
 		;;
 	esac

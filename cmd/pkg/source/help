@@ -4,7 +4,7 @@
 . "$(dirname "${0}")/../../../share/common.sh"
 
 main() {
-	help_heading "Usage:" "idiot pkg source <subcommand>"
+	help_heading "Usage:" "idiot pkg source <subcommand> [args...]"
 	echo >&2
 	say "Package sources beyond Ubuntu's archive: PPAs and other apt repositories."
 	say "Each is checked with its own signing key, pinned by fingerprint when added."

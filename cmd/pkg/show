@@ -11,7 +11,7 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg show <package | source/package>"
 		echo >&2
-		say "The package's version, the pocket it comes from, its description,"
+		say "Prints the package's version, the pocket it comes from, its description,"
 		say "and the packages an install would download, from the last verified"
 		say "indexes (run idiot pkg refresh first for the newest)."
 		exit 0

@@ -10,12 +10,14 @@ usage() {
 	help_heading "Usage:" "idiot pkg source add ppa:<owner>/<name> [--key <file>] [--yes]"
 	help_heading "      " "idiot pkg source add <name> <url> <suite> <component>... --key <file> [--yes]"
 	echo >&2
-	say "A PPA is looked up on Launchpad and its key fetched from"
-	say "keyserver.ubuntu.com (or taken from --key); any other repository needs"
-	say "--key, its signing key (armoured or binary). The fingerprint of the key"
-	say "that signs the repository is shown and asked about once (--yes to skip"
-	say "the question), then recorded: it must sign every later index."
+	say "Adds a package source. A PPA is looked up on Launchpad and its key"
+	say "fetched from keyserver.ubuntu.com (or taken from --key); any other"
+	say "repository needs --key, its signing key (armoured or binary). The"
+	say "fingerprint of the key that signs the repository is shown and asked"
+	say "about once (--yes to skip the question), then recorded: it must sign"
+	say "every later index."
 	echo >&2
+	help_heading "Options:"
 	help_option "--key <file>" "The repository's signing key"
 	help_option "-y, --yes" "Add without asking"
 }

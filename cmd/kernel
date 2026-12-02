@@ -46,7 +46,7 @@ _list_data() {
 		_ld_shown=$((_ld_shown + 1))
 	done <"${_ld_file}"
 	[ "${_ld_limit}" -gt 0 ] && [ "${_ld_total}" -gt "${_ld_limit}" ] &&
-		say "  ${DIM}… and $((_ld_total - _ld_limit)) more  (use fzf picker to see all)${RESET}"
+		say "  ${DIM}… and $((_ld_total - _ld_limit)) more  (without a series: pick one in fzf)${RESET}"
 }
 
 _pick_from() {
@@ -102,13 +102,15 @@ main() {
 	"" | --help | -h | help)
 		help_heading "Usage:" "idiot kernel [<series>] [<flavour>] [options]"
 		echo >&2
-		say "Clones an Ubuntu kernel from Launchpad. Tries ${BOLD}main-next${RESET} then"
-		say "falls back to ${BOLD}master-next${RESET}. Launchpad does not support shallow clones."
+		say "Clones an Ubuntu kernel from Launchpad. Tries ${BOLD}main-next${RESET}, then"
+		say "falls back to ${BOLD}master-next${RESET}. Launchpad does not support shallow"
+		say "clones. Without a series: pick one in fzf."
 		echo >&2
 		help_heading "Options:"
-		help_option "--series [name]" "Ubuntu series; omit value for fzf picker"
-		help_option "--flavour [name]" "Kernel flavour (default: generic); omit value for fzf picker"
-		help_option "--branch [name]" "Branch to clone; omit value for fzf picker"
+		help_option "--series [name]" "Ubuntu series; no value: pick in fzf"
+		help_option "--flavour [name]" "Kernel flavour (default: generic);"
+		help_option "" "no value: pick in fzf"
+		help_option "--branch [name]" "Branch to clone; no value: pick in fzf"
 		help_option "--dest <dir>" "Destination directory"
 		echo >&2
 		help_heading "Series:"

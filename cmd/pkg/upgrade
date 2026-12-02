@@ -67,11 +67,12 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg upgrade [--dry-run]"
 		echo >&2
-		say "Refresh the update indexes, then install the newest version of every"
-		say "installed package, add new dependencies and drop unneeded ones."
+		say "Refreshes the update indexes, then installs the newest version of"
+		say "every installed package, adds new dependencies and drops unneeded"
+		say "ones."
 		echo >&2
 		help_heading "Options:"
-		help_option "--dry-run" "Refresh, then say what it would install, upgrade and remove"
+		help_option "--dry-run" "Refresh, then list the installs, upgrades and removals"
 		exit 0
 		;;
 	--dry-run)

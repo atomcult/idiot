@@ -16,9 +16,11 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg owner <file | command>"
 		echo >&2
-		say "The installed package a file came from: a full path under"
-		say "${DIM}~/snap/idiot/common/pkg/root${RESET}, or one relative to it (usr/bin/rg)."
-		say "A name with no / is a command: the package its launcher runs."
+		say "Prints the installed package a file came from: a full path under the"
+		say "prefix's files, or one relative to them (usr/bin/rg). A name with no"
+		say "/ is a command: the package its launcher runs. The prefix's files are"
+		say "under:"
+		say "  ${DIM}${IDIOT_PKG_DIR}/root${RESET}"
 		exit 0
 		;;
 	esac

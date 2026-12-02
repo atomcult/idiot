@@ -8,8 +8,10 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot version [--short]"
 		echo >&2
+		say "Prints idiot's version, author and license."
+		echo >&2
 		help_heading "Options:"
-		help_option "--short" "Print version string only (stdout)"
+		help_option "--short" "Print the version string only (stdout)"
 		exit 0
 		;;
 	esac

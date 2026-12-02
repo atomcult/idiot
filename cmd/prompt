@@ -39,7 +39,7 @@ main() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot prompt [--format <fields>] [--separator <sep>]"
 			echo >&2
-			say "Print the active store, arch and credential as one line for a shell"
+			say "Prints the active store, arch and credential as one line for a shell"
 			say "prompt (nothing when none is active). Reads environment variables only."
 			say "The shell integration keeps the default segment in ${BOLD}IDIOT_PROMPT${RESET},"
 			say "so a prompt can show it without running anything."

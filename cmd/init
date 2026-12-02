@@ -69,10 +69,13 @@ main() {
 	"" | -h | --help | help)
 		help_heading "Usage:" "idiot init <shell>"
 		echo >&2
+		say "Prints the shell integration for <shell>: the idiot function (and iot),"
+		say "which applies what idiot commands change to the current shell."
+		echo >&2
 		help_heading "Shells:"
-		help_command "bash" "Bash shell integration"
-		help_command "zsh" "Zsh shell integration"
-		help_command "fish" "Fish shell integration"
+		help_command "bash" "For bash"
+		help_command "zsh" "For zsh"
+		help_command "fish" "For fish"
 		echo >&2
 		say "The integration also sets up Tab completion for idiot and iot. In"
 		say "zsh, load it after compinit (before it, completion is left out)."

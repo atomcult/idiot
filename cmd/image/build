@@ -16,23 +16,27 @@ USAGE="usage: idiot image build [options] <file.model>"
 usage() {
 	help_heading "Usage:" "idiot image build [options] <file.model>"
 	echo >&2
+	say "Builds an Ubuntu Core disk image from a signed model with ${BOLD}ubuntu-image${RESET}"
+	say "${BOLD}snap${RESET} (${CYAN}snap install ubuntu-image --classic${RESET}), as you, from the active"
+	say "store with the active credential. A gadget with several volumes gives"
+	say "${BOLD}<model>-<volume>.img${RESET} each. Classic models aren't built here. Boot the"
+	say "image with ${CYAN}idiot vm boot <file>${RESET}."
+	echo >&2
 	help_heading "Options:"
 	help_option "--snap <name>[=<channel>]" "Add a store snap (repeatable)"
 	help_option "--snap <file>.snap" "Add a local snap (repeatable)"
 	help_option "--channel <channel>" "Default channel for the model's snaps"
 	help_option "--validation <mode>" "The model's validation sets: enforce or ignore"
-	help_option "--cred <name>" "Download with this saved credential instead of the active one"
-	help_option "--user <file>" "Dangerous models: seed this signed system-user (auto-import)"
+	help_option "--cred <name>" "Download with this saved credential instead of"
+	help_option "" "the active one"
+	help_option "--user <file>" "Dangerous models: seed this signed system-user"
+	help_option "" "(auto-import)"
 	help_option "-o <file>" "Write the image here (default: <model>.img)"
 	echo >&2
-	say "Builds the image with ${BOLD}ubuntu-image snap${RESET} (${CYAN}snap install ubuntu-image --classic${RESET}),"
-	say "as you, from the active store with the active credential. A gadget with"
-	say "several volumes gives ${BOLD}<model>-<volume>.img${RESET} each. Classic models aren't"
-	say "built here. Boot the image with ${CYAN}idiot vm boot <file>${RESET}."
-	echo >&2
-	say "--user writes a system-user into the seed as systems/<label>/auto-import.assert,"
-	say "which snapd imports at first boot for a dangerous model only; for any model,"
-	say "${CYAN}idiot vm boot --user${RESET} hands one to a VM on a drive instead."
+	say "--user writes a system-user into the seed as"
+	say "systems/<label>/auto-import.assert, which snapd imports at first boot"
+	say "for a dangerous model only; for any model, ${CYAN}idiot vm boot --user${RESET}"
+	say "hands one to a VM on a drive instead."
 }
 
 # Write system-user file ${user_file} into the ubuntu-seed partition of

@@ -10,9 +10,12 @@ include pkg.sh
 usage() {
 	help_heading "Usage:" "idiot clean [containers|snaps|pkg|eval|complete] [-n] [-y]"
 	echo >&2
+	say "Removes what idiot and its builds leave behind: one kind, or all five"
+	say "without an argument."
+	echo >&2
 	help_heading "What:"
 	help_command "containers" "LXD containers in snapcraft's project (build leftovers)"
-	help_command "snaps" "Snaps installed from local files (x<N> revisions; not idiot itself)"
+	help_command "snaps" "Snaps installed from local files (x<N> revisions; not idiot)"
 	help_command "pkg" "idiot pkg's download cache (installed packages stay)"
 	help_command "eval" "Eval files interrupted commands left (older than a day)"
 	help_command "complete" "Tab completion's cache of snap names and channels"

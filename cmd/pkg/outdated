@@ -13,9 +13,10 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot pkg outdated"
 		echo >&2
-		say "One line per installed package that ${BOLD}idiot pkg upgrade${RESET} would move to"
-		say "another version: name, installed version, new version, and where it"
-		say "comes from (security, updates, release or the source's name)."
+		say "Prints one line per installed package that ${BOLD}idiot pkg upgrade${RESET}"
+		say "would move to another version: name, installed version, new version,"
+		say "and where it comes from (security, updates, release or the source's"
+		say "name)."
 		say "Works offline, from the last verified indexes; refresh them first with"
 		say "${BOLD}idiot pkg refresh${RESET}. Prints nothing when everything is up to date."
 		exit 0
