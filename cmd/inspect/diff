@@ -169,7 +169,12 @@ main() {
 	b_disk="${2}"
 	raw_a=''
 	raw_b=''
-	trap _cleanup EXIT INT TERM HUP
+	# the EXIT trap cleans up once; a signal ends the command
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	trap 'exit 141' PIPE
 	# a qcow2 disk is read through a raw copy, one at a time
 	raw_a="$(image_raw "${1}" "${1}")" || exit 1
 	image_load "${raw_a}" "${work}/a" "${1}"

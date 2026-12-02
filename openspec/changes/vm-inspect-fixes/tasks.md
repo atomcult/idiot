@@ -76,8 +76,8 @@
 
 ## 7. Ctrl-C in inspect and assertion commands
 
-- [ ] 7.1 In `cmd/inspect/image`, `cmd/inspect/diff`, `cmd/assertion/show`, `cmd/assertion/fetch` and `cmd/assertion/check`, replace `trap 'rm -rf …' EXIT INT TERM HUP` with an EXIT trap plus `trap 'exit 130' INT`, `trap 'exit 143' TERM` and `trap 'exit 129' HUP`. Verify: `idiot inspect image big.img & sleep 0.5; kill -INT $!` exits 130 with no "not found" errors after it, and the work directory is gone.
-- [ ] 7.2 Run `make check` until it passes, then commit: `fix(inspect,assertion): stop on Ctrl-C instead of carrying on without the work directory`.
+- [x] 7.1 In `cmd/inspect/image`, `cmd/inspect/diff`, `cmd/assertion/show`, `cmd/assertion/fetch` and `cmd/assertion/check`, replace `trap 'rm -rf …' EXIT INT TERM HUP` with an EXIT trap plus `trap 'exit 130' INT`, `trap 'exit 143' TERM` and `trap 'exit 129' HUP`. Verify: `idiot inspect image big.img & sleep 0.5; kill -INT $!` exits 130 with no "not found" errors after it, and the work directory is gone.
+- [x] 7.2 Run `make check` until it passes, then commit: `fix(inspect,assertion): stop on Ctrl-C instead of carrying on without the work directory`.
 
 ## 8. `model pick --force`
 

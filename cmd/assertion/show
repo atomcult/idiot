@@ -108,7 +108,11 @@ main() {
 	helper="$(helper idiot-helper)" || exit 1
 
 	work=$(mktemp -d) || die "can't create a temporary directory"
-	trap 'rm -rf "${work}"' EXIT INT TERM HUP
+	# the EXIT trap cleans up once; a signal ends the command
+	trap 'rm -rf "${work}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
 	if [ "${src}" = - ]; then
 		cat >"${work}/input" || die "can't read stdin"
 		input="${work}/input"

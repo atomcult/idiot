@@ -120,7 +120,11 @@ main() {
 	helper="$(store_helper)" || exit 1
 	arch="${arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
 	work="$(mktemp -d)" || die "can't create a temporary directory"
-	trap 'rm -rf "${work}"' EXIT INT TERM HUP
+	# the EXIT trap cleans up once; a signal ends the command
+	trap 'rm -rf "${work}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
 
 	set --
 	while IFS= read -r w; do
