@@ -79,10 +79,37 @@ _cp_cmds() {
     return 0
 }
 
+# The first column of data file $1 (share/kernels/…), without # lines.
+_cp_column() {
+    awk '!/^#/ && NF { print $1 }' "${1}" 2>/dev/null
+    return 0
+}
+
+# A comma-separated list: print <prefix><item> for each item (the
+# arguments after the word $1) not already in the prefix, the part of $1 up
+# to and including its last comma.
+_cp_list() {
+    _cpl_w="${1}"
+    shift
+    case "${_cpl_w}" in
+    *,*) _cpl_p="${_cpl_w%,*}," ;;
+    *) _cpl_p='' ;;
+    esac
+    for _cpl_i in "$@"; do
+        case ",${_cpl_p}" in
+        *",${_cpl_i},"*) ;;
+        *) printf '%s%s\n' "${_cpl_p}" "${_cpl_i}" ;;
+        esac
+    done
+    return 0
+}
+
 # Print the values for command path $1 (words joined by spaces) at key $2:
 # an option (--cred) or a position (#1, #2, …), or `:files`, or nothing
 # when the position takes nothing idiot knows. $3 is the command's first
-# positional word, if any (the snap, for --channel).
+# positional word, if any (the snap, for --channel); $4 the word being
+# completed (for comma-separated lists). complete_words filters and sorts
+# what this prints.
 complete_values() {
     case "${1}:${2}" in
     # snaps and their channels: what idiot's store commands have seen in
@@ -105,13 +132,31 @@ complete_values() {
     "profile use:#1" | "profile remove:#1")
         _cp_names "${IDIOT_PROFILES_DIR:-${IDIOT_DATA_HOME}/profiles}"
         ;;
-    vm*:--name | "vm stop:#1" | "vm reset:#1" | "vm delete:#1" | "vm console:#1")
+    vm*:--name | "inspect state:--name" | "vm stop:#1" | "vm reset:#1" | "vm delete:#1" | "vm console:#1")
         _cpv="${IDIOT_VM_DIR:-${IDIOT_DATA_HOME}/vm}"
         [ -d "${_cpv}" ] || return 0
         for _cpn in "${_cpv}"/*; do
             [ -f "${_cpn}/vm.conf" ] && printf '%s\n' "${_cpn##*/}"
         done
         ;;
+    # comma-separated lists: the last item
+    "store browse:--arch")
+        include arch.sh
+        # shellcheck disable=SC2086 # the architectures, one per word
+        _cp_list "${4}" ${STORE_ARCHES}
+        ;;
+    "auth add:--permissions")
+        include creds.sh
+        # shellcheck disable=SC2046 # the permissions, one per word
+        _cp_list "${4}" $(printf '%s\n' "${STORE_PERMISSIONS}" | cut -f1)
+        ;;
+    "profile save:--fields")
+        include profiles.sh
+        # shellcheck disable=SC2086 # the fields, one per word
+        _cp_list "${4}" ${PROFILE_FIELDS}
+        ;;
+    # cmd/prompt's FIELDS (a command file can't be sourced)
+    "prompt:--format") _cp_list "${4}" store arch cred lp profile ;;
     *:--arch | "arch set:#1")
         include arch.sh
         # shellcheck disable=SC2086 # the architectures, one per word
@@ -132,6 +177,11 @@ complete_values() {
             validation-set serial system-user snap-resource-revision snap-resource-pair \
             confdb-schema
         ;;
+    "store members:--role") printf '%s\n' admin review view access ;;
+    "store browse:--confinement") printf '%s\n' strict classic devmode ;;
+    "store browse:--type") printf '%s\n' app base gadget kernel snapd os ;;
+    "kernel:--series") _cp_column "${IDIOT_ROOT}/share/kernels/series" ;;
+    "kernel:--flavour" | "kernel:#2") _cp_column "${IDIOT_ROOT}/share/kernels/flavours" ;;
     "store metrics:--metric") printf '%s\n' channel version os country arch device-change ;;
     "run:#1")
         for _cpn in "${IDIOT_ROOT}/share/components"/*; do
@@ -139,13 +189,14 @@ complete_values() {
         done
         ;;
     # positions and options that take a name idiot can't know (a snap, a
-    # snapshot, a key, a date, a number): nothing
+    # snapshot, a key, a date, a number, a search): nothing
     "vm snapshot "*:#1 | *:--snap | *:--channel | *:--version | *:--from | *:--to | \
         *:--timeout | *:--memory | *:--cpus | *:--port | *:--revision | *:--set | \
-        *:--add | *:--key | *:-k | *:--permissions | *:--snaps | *:--channels | \
+        *:--add | *:--key | *:-k | *:--snaps | *:--channels | \
         *:--expires | *:--category | *:--sequence | *:--since | *:--status | \
-        *:--type | *:--base | *:--confinement | *:--publisher | *:--fields | \
-        *:--format | *:--branch | *:--flavour | *:--dest | *:-n)
+        *:--base | *:--publisher | *:--format | *:--branch | *:--flavour | \
+        *:--dest | *:-n | "store browse:--name" | *:--search | *:--separator | \
+        *:--tag | *:--subdir | *:--from-store | *:--ssh-port)
         :
         ;;
     *) printf ':files\n' ;;
@@ -233,7 +284,7 @@ complete_words() {
             printf '%s\n' "${_cw_lit}" | _cp_filter "${_cw_cur}"
             return 0
         fi
-        _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}" "${_cw_arg1}")"
+        _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}" "${_cw_arg1}" "${_cw_cur}")"
         case "${_cw_vals}" in
         :files) printf ':files\n' ;;
         *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
@@ -255,7 +306,7 @@ complete_words() {
             return 0
         fi
     fi
-    _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}" "${_cw_arg1}")"
+    _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}" "${_cw_arg1}" "${_cw_cur}")"
     case "${_cw_vals}" in
     :files) printf ':files\n' ;;
     *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;

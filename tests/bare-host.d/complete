@@ -4,10 +4,12 @@
 # Usage: complete
 # Checks idiot __complete through the snap (confined, without the shell
 # integration): a group's subcommands, the top level without old names,
-# vm's own subcommands and options, an option's value, a fixed list, a
-# saved credential, :files, an empty answer, snaps and channels from the
-# snap cache (per store, private), never anything on stderr, and quick
-# enough for a Tab. Then the completion idiot init sets up: bash's
+# vm's own subcommands and options, an option's value, fixed lists (store
+# roles, confinements, kernel flavours; each copied list against its
+# command), comma-separated lists, a saved credential and VM, :files, an
+# empty answer instead of files, snaps and channels from the snap cache
+# (per store, private), never anything on stderr, and quick enough for a
+# Tab. Then the completion idiot init sets up: bash's
 # function fills COMPREPLY for idiot and iot; zsh (loading, compdef, and
 # _idiot itself with compadd stubbed) and fish when the
 # container has them.
@@ -39,6 +41,30 @@ cpl "all latest" assertion list --sequence ''
 cpl ":files" inspect image ''
 cpl "" nonsense ''
 cpl "amd64 arm64 armhf" arch set a
+cpl "access admin review view" store members --role ''
+cpl "classic devmode strict" store browse --confinement ''
+cpl "raspi" kernel noble ra
+cpl "package_push" auth add ci --permissions package_p
+cpl "auth,arch auth,lp auth,store" profile save w --fields auth,
+cpl "store,cred" prompt --format store,c
+cpl "" store browse --name ''
+cpl ":files" assertion new model -o ''
+
+# the lists completion copies match their commands
+bare() { env -u IDIOT_SHELL -u IDIOT_EVAL_FILE NO_COLOR=1 /snap/bin/idiot "$@" 2>&1 </dev/null; }
+fields="$(bare prompt --help | sed -n '/^Fields:/,/^$/p' | awk '/^  [a-z]/ { print $1 }' | sort | tr '\n' ' ' | sed 's/ $//')"
+[ "${fields}" = "arch cred lp profile store" ] && ok "complete: prompt --format's fields match idiot prompt --help" ||
+	fail "complete: prompt --help's fields are '${fields}'"
+out="$(NO_COLOR=1 idiot store members --role x 2>&1 </dev/null)"
+case "${out}" in
+*"admin, review, view or access"*) ok "complete: store members' roles match its error" ;;
+*) fail "complete: store members --role x: ${out}" ;;
+esac
+out="$(NO_COLOR=1 idiot store browse --confinement x 2>&1 </dev/null)"
+case "${out}" in
+*"strict, classic or devmode"*) ok "complete: store browse's confinements match its error" ;;
+*) fail "complete: store browse --confinement x: ${out}" ;;
+esac
 
 out="$(env -u IDIOT_SHELL -u IDIOT_EVAL_FILE /snap/bin/idiot __complete '' 2>/dev/null)"
 printf '%s\n' "${out}" | grep -qx auth && printf '%s\n' "${out}" | grep -qx vm &&
@@ -55,6 +81,15 @@ fi
 cpl "bh-complete" auth use bh-c
 cpl "bh-complete" store snaps --cred bh-c
 [ "${made}" -eq 0 ] || rm -f "${auth_dir:?}/bh-complete" "${auth_dir:?}/.store.bh-complete"
+
+# a VM (a directory with vm.conf in the snap's vm dir, removed afterwards)
+vm_dir="${HOME}/snap/idiot/common/vm"
+made=0
+if [ ! -e "${vm_dir}/bh-complete" ]; then
+	mkdir -p "${vm_dir}/bh-complete" && : >"${vm_dir}/bh-complete/vm.conf" && made=1
+fi
+cpl "bh-complete" inspect state --name bh-c
+[ "${made}" -eq 0 ] || rm -rf "${vm_dir:?}/bh-complete"
 
 # snaps and channels from the snap cache: written the way the host side
 # writes it (snapcache.sh from the snap, outside confinement), read by the

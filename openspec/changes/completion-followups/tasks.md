@@ -1,7 +1,7 @@
 ## 1. Fixed values, comma lists, and nothing instead of files
 
-- [ ] 1.1 In `share/complete.sh`, pass the word being completed to `complete_values` as `$4` (both calls in `complete_words`), and update its header comment. Verify: `make check`; `idiot __complete store check ce-dummy --channel ''` gives the same answer as before.
-- [ ] 1.2 Add the fixed values to `complete_values`:
+- [x] 1.1 In `share/complete.sh`, pass the word being completed to `complete_values` as `$4` (both calls in `complete_words`), and update its header comment. Verify: `make check`; `idiot __complete store check ce-dummy --channel ''` gives the same answer as before.
+- [x] 1.2 Add the fixed values to `complete_values`:
   - `store members:--role`: `admin review view access`;
   - `store browse:--confinement`: `strict classic devmode`;
   - `store browse:--type`: `app base gadget kernel snapd os`;
@@ -10,15 +10,15 @@
   - `inspect state:--name`: the VMs, the same as `vm*:--name`.
 
   Take `--confinement` and `--type` out of the "nothing" list. Verify: from a source checkout with `IDIOT_DATA_HOME` and `IDIOT_CACHE_DIR` set to a temp dir, `./idiot __complete store members --role ''` gives the four roles, and `./idiot __complete kernel noble ra` gives `raspi`.
-- [ ] 1.3 Add a comma-list helper (`_cp_list <word> <items…>`). It prints `<prefix><item>` for each item not already in the prefix, where the prefix is the word up to and including its last comma. Use it for:
+- [x] 1.3 Add a comma-list helper (`_cp_list <word> <items…>`). It prints `<prefix><item>` for each item not already in the prefix, where the prefix is the word up to and including its last comma. Use it for:
   - `auth add:--permissions`: `STORE_PERMISSIONS`' first column, via `include creds.sh`;
   - `profile save:--fields`: `PROFILE_FIELDS`, via `include profiles.sh`;
   - `prompt:--format`: `store arch cred lp profile`, as `FIELDS` in `cmd/prompt`;
   - `store browse:--arch`: `STORE_ARCHES`.
 
   Take `--permissions` and `--fields` out of the "nothing" list. Verify: `./idiot __complete auth add ci --permissions package_p` gives `package_push`, and `./idiot __complete profile save w --fields auth,` gives `auth,arch auth,lp auth,store`.
-- [ ] 1.4 Add these to the "nothing" list, so they no longer offer files: `store browse:--name`, `--search`, `--separator`, `--tag`, `--subdir`, `--from-store` and `--ssh-port`. Verify: each gives empty stdout from `./idiot __complete`, and `./idiot __complete assertion new model -o ''` still gives `:files`.
-- [ ] 1.5 Extend `tests/bare-host.d/complete` with `cpl` checks:
+- [x] 1.4 Add these to the "nothing" list, so they no longer offer files: `store browse:--name`, `--search`, `--separator`, `--tag`, `--subdir`, `--from-store` and `--ssh-port`. Verify: each gives empty stdout from `./idiot __complete`, and `./idiot __complete assertion new model -o ''` still gives `:files`.
+- [x] 1.5 Extend `tests/bare-host.d/complete` with `cpl` checks:
   - `store members --role ''`;
   - `store browse --confinement ''`;
   - `kernel noble ra`;
@@ -35,9 +35,9 @@
   - the confinements against `idiot store browse --confinement x`'s error.
 
   Update the file's header comment. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.6 Update the README's completion paragraph (roles, permissions and other fixed lists) and the `idiot init` row in `skills/using-idiot/references/commands.md`. Verify: grep both for `--permissions`.
-- [ ] 1.7 Replace the placeholder Purpose of `openspec/specs/shell-completion/spec.md` with one sentence on what completion is for. Verify: `openspec validate shell-completion --type spec --strict` no longer warns about the Purpose.
-- [ ] 1.8 Run `make check` until it passes, then commit: `feat(complete): complete fixed values and comma-separated lists`.
+- [x] 1.6 Update the README's completion paragraph (roles, permissions and other fixed lists) and the `idiot init` row in `skills/using-idiot/references/commands.md`. Verify: grep both for `--permissions`.
+- [x] 1.7 Replace the placeholder Purpose of `openspec/specs/shell-completion/spec.md` with one sentence on what completion is for. Verify: `openspec validate shell-completion --type spec --strict` no longer warns about the Purpose.
+- [x] 1.8 Run `make check` until it passes, then commit: `feat(complete): complete fixed values and comma-separated lists`.
 
 ## 2. Components
 

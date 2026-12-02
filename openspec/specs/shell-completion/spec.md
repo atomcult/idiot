@@ -1,7 +1,7 @@
 # shell-completion Specification
 
 ## Purpose
-TBD - created by archiving change shell-completion. Update Purpose after archive.
+Tab completion for idiot and iot in bash, zsh and fish: commands, options and the values idiot already knows (saved names, fixed lists, snaps and channels its store commands have seen), offline and quick enough for a key press.
 
 ## Requirements
 
