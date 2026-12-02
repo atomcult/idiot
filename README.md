@@ -466,8 +466,12 @@ sequence); `a` adds a snap from the ones your credential sees in the
 store (or a name you type) and Enter on one picks among the channels
 with a revision for the architecture; `d` removes it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no
-errors; Escape cancels. What the store fills in is looked up when you
-write, and the sheet opens again if the store has a problem with a snap.
+errors; Escape cancels. `p` on a snap changes its presence. The sheet
+opens straight away, without waiting for the store: the snaps it
+proposes are looked up in the background, one after another on one
+connection, while you edit, and filled in when you write (the sheet opens
+again if the store has a problem with a snap). The brand comes from your
+credential's cached account when `idiot auth status` has seen it.
 With `--no-edit`, `IDIOT_UI=plain` or a terminal under 60×16, idiot asks
 one header at a time instead, then opens the editor until the draft
 passes (not with `--no-edit`).

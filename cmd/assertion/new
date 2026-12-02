@@ -177,6 +177,9 @@ main() {
 
 	as_mode=new as_type="${type}"
 	as_prefetch
+	# the sheet opens before the store answers: its proposals wait as rows
+	as_defer=0
+	[ "${as_ui}" != sheet ] || as_defer=1
 	case "${type}" in
 	model)
 		as_model_headers

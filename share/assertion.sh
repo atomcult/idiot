@@ -564,6 +564,13 @@ as_model_extra() {
     ! as_snap_names | grep -qx -- "${1}" || return 0
     ! printf '%s' "${as_no_snaps:-}" | grep -qx -- "${1}" || return 0
     _ame_n="${1}" _ame_c="${2}"
+    # the sheet opens first: a row looked up when writing (as_sheet_fill
+    # drops it then if the store hasn't got it)
+    if [ "${as_defer:-0}" -eq 1 ]; then
+        as_extra_name="${1}"
+        as_keep_snap "${1}" "${2}" '' optional
+        return 0
+    fi
     if [ "${as_asking}" -eq 1 ]; then
         as_ask "${1} snap (optional: name or name=channel; none: leave it out)" "${1}=${2}"
         case "${answer}" in
@@ -653,18 +660,21 @@ ${as_snaps_given}
 EOF
 }
 
-# In sheet mode, keep snap $1 (channel $2), which the store couldn't fill
-# in, as a row of the sheet: its problem is marked there, and it waits to
-# be looked up again (or removed).
+# In sheet mode, keep snap $1 (channel $2; for a model, type $3 and
+# presence $4) as a row of the sheet waiting for the store: one the store
+# couldn't fill in (its problem is marked there), or a proposal before the
+# first sheet (as_defer). It is looked up when writing (or removed).
 as_keep_snap() {
     [ "${as_ui}" = sheet ] || return 0
     as_snap_names | grep -qx -- "${1}" && return 0
     as_put s "${1}"
     if [ "${as_type}" = model ]; then
+        # a proposal's role is its type until the store says
+        [ -z "${3:-}" ] || as_put f type "${3}"
         as_put f default-channel "$(as_track "${2:-latest/stable}")"
-    else
-        printf '%s\t%s\n' "${1}" "${2:-}" >>"${work}/pending"
+        [ -z "${4:-}" ] || as_put f presence "${4}"
     fi
+    printf '%s\t%s\n' "${1}" "${2:-}" >>"${work}/pending"
 }
 
 # The model's snaps: the --snap ones, then each essential snap not yet
@@ -718,6 +728,13 @@ as_model_essentials() {
                 "${as_rec}" && continue
             ;;
         esac
+        # before the first sheet, a proposal is a row looked up when writing
+        # (a gadget or kernel the store hasn't got for the architecture is
+        # marked then, and the sheet opens again)
+        if [ "${as_defer:-0}" -eq 1 ] && [ "${_opt}" -eq 0 ]; then
+            [ -z "${_name}" ] || as_keep_snap "${_name}" "${_chan}" "${_role}"
+            continue
+        fi
         # a proposed gadget or kernel only where the store has it for this
         # architecture (pi-kernel has no armhf revision in 26/stable)
         case "${_role}" in
@@ -1380,6 +1397,21 @@ as_sheet_fill() {
     grep "^snap${AS_TAB}" "${work}/result" >"${work}/fill" || :
     while IFS="${AS_TAB}" read -r _ _asf_n _asf_c _asf_k; do
         _asf_rc=0
+        # the proposed console-conf, optional: left out if the store hasn't
+        # got it for the architecture in that channel
+        if [ "${_asf_n}" = "${as_extra_name:-}" ] && [ "${as_type}" = model ]; then
+            _asf_x=0
+            as_lookup "${_asf_n}" || _asf_x=$?
+            if [ "${_asf_x}" -eq 0 ] && [ -z "$(as_channel_field "${_asf_n}" "$(as_track "${_asf_c:-latest/stable}")" 2)" ]; then
+                _asf_x=6
+            fi
+            if [ "${_asf_x}" -ne 0 ] && [ "${_asf_x}" -ne 5 ]; then
+                as_drop_snap "${_asf_n}"
+                as_warn "snaps[${_asf_n}]" "${_asf_n}: no ${as_arch} revision in ${_asf_c:-latest/stable} — left out of the model (it is optional)"
+                as_extra_name=''
+                continue
+            fi
+        fi
         # the presence the sheet left (p), kept through the lookup; an
         # invalid one is the invalid "channel"
         _asf_p="$(as_snap_field "${_asf_n}" presence)"
@@ -1440,18 +1472,49 @@ as_sheet_warnings() {
     done <"${work}/store.tsv"
 }
 
+# Write ${work}/channels, the sheet's channel menu command (--arch <a>
+# <snap>): the rows store channels --tsv would print, from the answer the
+# writer already has for that snap (the prefetch's), else from store
+# channels itself.
+as_channels_script() {
+    # shellcheck disable=SC2016 # the script's own expansions
+    {
+        printf '#!/bin/sh\n'
+        printf 'IDIOT_ROOT=%s\n' "$(shell_quote "${IDIOT_ROOT}")"
+        printf 'export IDIOT_ROOT\n'
+        printf '. "${IDIOT_ROOT}/share/common.sh"\n'
+        printf 'include stores.sh\n'
+        printf 'a=\n'
+        printf '[ "${1:-}" != --arch ] || a="${2:-}"\n'
+        printf 'eval "s=\\${$#}"\n'
+        printf 'f=%s/info."${s}"\n' "$(shell_quote "${work}")"
+        printf 'case "${s}" in */* | .* | "") f= ;; esac\n'
+        printf 'if [ -n "${f}" ] && [ -s "${f}" ]; then\n'
+        printf '    rows="$(info_channel_rows "${a}" <"${f}")"\n'
+        printf '    [ -n "${rows}" ] || die "${s} has no revision${a:+ for ${a}} in any open channel"\n'
+        printf '    printf "%%s\\n" "${rows}"\n'
+        printf '    exit 0\n'
+        printf 'fi\n'
+        printf 'exec %s --tsv%s "$@"\n' "$(shell_quote "${IDIOT_ROOT}/cmd/store/channels")" \
+            "${cred:+ --cred $(shell_quote "${cred}")}"
+    } >"${work}/channels"
+}
+
 # The draft sheet (as_ui=sheet), once the header and snap functions have
 # filled in what they can: open it on the draft, take back what it
 # returns, look up what changed, derive, and open it again while the store
 # or the check finds an error. Then the password, if it is to be set, and
 # ${work}/draft.json as as_build leaves it.
 as_sheet() {
+    # from here on, the snaps the writer proposes are looked up at once
+    as_defer=0
     _as_h="$(helper idiot-helper)" || exit 1
     as_sheet_choices
     as_sheet_base="$(as_get base || :)"
     # shellcheck disable=SC2016 # the cred's quoting is shell_quote's
     _as_snaps="$(shell_quote "${IDIOT_ROOT}/cmd/store/snaps") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
-    _as_channels="$(shell_quote "${IDIOT_ROOT}/cmd/store/channels") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
+    as_channels_script
+    _as_channels="sh $(shell_quote "${work}/channels")"
     _as_kept="$(as_kept_list)"
     while :; do
         "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||

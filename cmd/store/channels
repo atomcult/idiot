@@ -123,8 +123,7 @@ main() {
 		_components
 		exit 0
 	fi
-	rows="$(printf '%s\n' "${lines}" | awk -F '\t' -v only="${only}" \
-		'$1 == "channel" && (only == "" || $3 == only) { print $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6 }')"
+	rows="$(printf '%s\n' "${lines}" | info_channel_rows "${only}")"
 	[ -n "${rows}" ] || die "${snap} has no revision${only:+ for ${only}} in any open channel"
 	if [ -n "${names}" ]; then
 		shown="$(printf '%s\n' "${names}" | tr ' ' '\n' | awk 'NR <= 4 { printf "%s%s", (NR > 1 ? ", " : ""), $0 } END { if (NR > 4) printf " and %d more", NR - 4 }')"

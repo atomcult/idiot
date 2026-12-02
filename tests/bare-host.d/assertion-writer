@@ -143,6 +143,25 @@ idiot assertion new model --set model=bh-opt --set brand-id=abcDEF123 --set base
 fails "new model: an essential snap can't be given a presence" 'pc is an essential snap' \
 	new model --set model=k --set brand-id=a --set base=core24 --snap pc=24/stable,optional --arch amd64 --no-edit -o -
 
+# the account behind a saved credential comes from its cached status: a
+# fake active credential with a cached account gives that brand, with no
+# store call (one would be refused, saying it couldn't read the account)
+auth_dir="${HOME}/snap/idiot/common/auth"
+whoami_dir="${HOME}/snap/idiot/common/cache/whoami"
+mkdir -p "${auth_dir}" "${whoami_dir}" && chmod 700 "${auth_dir}"
+(umask 077 && printf 'not a real credential' >"${auth_dir}/bh-cached" &&
+	printf 'id: cachedBrandId123\nexpires: 2099-01-01T00:00:00Z\n' >"${whoami_dir}/bh-cached")
+touch -d '-1 hour' "${auth_dir}/bh-cached"
+out="$(
+	export IDIOT_ACTIVE_CRED=bh-cached UBUNTU_STORE_AUTH="not a real credential"
+	idiot assertion new system-user --set email=c@example.com --set username=cached --add models=k \
+		--no-edit -o - 2>"${work}/err" </dev/null
+)"
+printf '%s' "${out}" | grep -q '"brand-id": "cachedBrandId123"' && ! grep -q "couldn't read the account" "${work}/err" &&
+	ok "assertion new: the brand from a saved credential's cached account, no store call" ||
+	fail "assertion new with a cached account: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+rm -f "${auth_dir:?}/bh-cached" "${whoami_dir:?}/bh-cached"
+
 idiot assertion new system-user --set email=dev@example.com --set username=dev \
 	--set brand-id=abc --add models=kiosk --add ssh-keys='ssh-ed25519 AAAA dev@host' \
 	--no-edit 2>"${work}/err" </dev/null

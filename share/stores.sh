@@ -26,6 +26,14 @@ validate_store_name() {
     esac
 }
 
+# Print the channel rows of idiot-store info's lines on stdin, as store
+# channels --tsv prints them (channel, arch, revision, version, released),
+# only architecture $1's when it isn't empty.
+info_channel_rows() {
+    awk -F '\t' -v only="${1:-}" \
+        '$1 == "channel" && (only == "" || $3 == only) { print $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6 }'
+}
+
 # Print channel $1 as snapd reads it: a risk first is in latest
 # (beta -> latest/beta, edge/fix -> latest/edge/fix), a bare track is its
 # stable risk (2.0 -> 2.0/stable), anything else as given. Keep in step

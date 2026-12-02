@@ -24,8 +24,9 @@
 //!   the file being edited.
 //! - `--problems`: `level\tat\tmessage` lines the shell found (the store's),
 //!   marked like the check's until that row changes.
-//! - `--pending`: `name\tchannel` lines, a validation set's snaps waiting
-//!   for a lookup.
+//! - `--pending`: `name\tchannel` lines, the snaps waiting for a lookup
+//!   (a model's proposals before the store answers, or a snap the store
+//!   couldn't fill in); a model's channel is its default-channel.
 //! - `--snaps-cmd`/`--channels-cmd`: shell commands listing the snaps the
 //!   credential sees (TSV, the name first) and a snap's channels (TSV:
 //!   channel, arch, revision, version; `--arch <a> <snap>` is appended),
@@ -2446,6 +2447,32 @@ mod tests {
         select(&mut s, Row::Header("revision".into()));
         send(&mut s, &keys("\n2\n"));
         assert_eq!(s.draft.scalar("revision"), Some("2"), "can be set back");
+    }
+
+    #[test]
+    fn pending_model_snaps_are_looked_up_when_writing() {
+        // the proposals as the shell leaves them before the store answers:
+        // no id, the role as the type, one of them optional
+        let proposed = r#"{"type": "model", "authority-id": "abc", "series": "16", "brand-id": "abc",
+            "model": "kiosk", "architecture": "amd64", "base": "core26", "grade": "signed",
+            "timestamp": "2026-12-01T10:00:00Z",
+            "snaps": [{"name": "snapd", "type": "snapd", "default-channel": "latest/stable"},
+                      {"name": "core26", "type": "base", "default-channel": "latest/stable"},
+                      {"name": "pc", "type": "gadget", "default-channel": "26/stable"},
+                      {"name": "pc-kernel", "type": "kernel", "default-channel": "26/stable"},
+                      {"name": "console-conf", "default-channel": "26/stable", "presence": "optional"}]}"#;
+        let mut s = sheet(proposed);
+        for n in ["snapd", "core26", "pc", "pc-kernel", "console-conf"] {
+            s.pending.insert(n.into(), String::new());
+        }
+        s.refresh();
+        assert_eq!(s.blocking(), 0, "the lookups may settle: {:?}", s.problems);
+        let out = screen(&mut s, 100, 30);
+        assert!(out.contains("filled in wh"), "{out}");
+        let r = s.result();
+        assert!(r.contains("snap\tpc\t26/stable\tnew\n"), "{r}");
+        assert!(r.contains("snap\tconsole-conf\t26/stable\tnew\n"), "{r}");
+        assert_eq!(r.lines().count(), 5, "{r}");
     }
 
     #[test]
