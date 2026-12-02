@@ -38,10 +38,10 @@
 
 ## 4. `vm reset`, `vm delete` and `vm tpm`
 
-- [ ] 4.1 In `do_reset` and `do_delete`, also remove `console.sock`, `console.lock/` (`rm -rf`), `boot.pid` and `swtpm.err`. Verify: after killing a detached `--state-dir` VM's qemu and an attached `vm console`, `idiot vm delete --yes s` removes the directory (no "Kept").
-- [ ] 4.2 In `do_tpm`, when given a state directory, resolve it with `pwd -P`. If it is a VM's (any `vm_names` entry whose `vm_dir` resolves to the same path), refuse it when that VM is running, naming `idiot vm stop <name>`. For any directory, refuse when its `swtpm.pid` names a live swtpm. Verify: `idiot vm tpm ./state` on a running `--tpm --state-dir ./state` VM fails, and no second swtpm runs (`pgrep -c swtpm` is 1).
-- [ ] 4.3 Add to `tests/bare-host.d/vm-second`: a detached `--state-dir` VM killed with its console lock left behind, then deleted, leaving no directory; and `vm tpm <state-dir>` of a running `--tpm` VM refused. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 4.4 Run `make check` until it passes, then commit: `fix(vm): clean up console files and refuse vm tpm on a running VM's directory`.
+- [x] 4.1 In `do_reset` and `do_delete`, also remove `console.sock`, `console.lock/` (`rm -rf`), `boot.pid` and `swtpm.err`. Verify: after killing a detached `--state-dir` VM's qemu and an attached `vm console`, `idiot vm delete --yes s` removes the directory (no "Kept").
+- [x] 4.2 In `do_tpm`, when given a state directory, resolve it with `pwd -P`. If it is a VM's (any `vm_names` entry whose `vm_dir` resolves to the same path), refuse it when that VM is running, naming `idiot vm stop <name>`. For any directory, refuse when its `swtpm.pid` names a live swtpm. Verify: `idiot vm tpm ./state` on a running `--tpm --state-dir ./state` VM fails, and no second swtpm runs (`pgrep -c swtpm` is 1).
+- [x] 4.3 Add to `tests/bare-host.d/vm-second`: a detached `--state-dir` VM killed with its console lock left behind, then deleted, leaving no directory; and `vm tpm <state-dir>` of a running `--tpm` VM refused. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 4.4 Run `make check` until it passes, then commit: `fix(vm): clean up console files and refuse vm tpm on a running VM's directory`.
 
 ## 5. One disk loader for inspect
 

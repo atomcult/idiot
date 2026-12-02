@@ -298,9 +298,22 @@ do_tpm() {
 
 	_state_dir_arg "${1:-}" "${2:-}" '' tpm
 	[ -d "${state_dir}" ] || die "state directory not found: ${state_dir}"
+	# a state directory given by path may be a VM's: find it by any path
+	if [ -z "${vm_name}" ]; then
+		_dt_real="$(cd "${state_dir}" && pwd -P)"
+		for _dt_vm in $(vm_names); do
+			[ "$(cd "$(vm_dir "${_dt_vm}")" && pwd -P)" = "${_dt_real}" ] || continue
+			vm_name="${_dt_vm}"
+			break
+		done
+	fi
 	# a running VM's swtpm holds the state
 	[ -z "${vm_name}" ] || ! vm_running "${vm_name}" ||
 		die "VM '${vm_name}' is running, and its swtpm holds the TPM state — stop it first: idiot vm stop ${vm_name}"
+	_dt_tpm="$(tr -dc '0-9' 2>/dev/null <"${state_dir}/swtpm.pid")"
+	# by /proc, not kill -0: AppArmor may refuse the user's signals to it
+	[ -z "${_dt_tpm}" ] || ! tr '\0' '\n' <"/proc/${_dt_tpm}/cmdline" 2>/dev/null | head -n 1 | grep -q swtpm ||
+		die "an swtpm (pid ${_dt_tpm}) still holds the TPM state in ${state_dir} — stop what started it first"
 
 	# Check for existing TPM state files
 	found=0
@@ -1015,6 +1028,8 @@ do_stop() {
 _require_stopped() {
 	! vm_running "${1}" ||
 		die "VM '${1}' is running — stop it first: idiot vm stop ${1}"
+	! _rs="$(vm_booting "${1}")" ||
+		die "VM '${1}' is being booted (pid ${_rs}) — stop it once it runs: idiot vm stop ${1}"
 }
 
 # Asks question $2 on the terminal and succeeds on yes; with yes=1 (--yes)
@@ -1068,8 +1083,9 @@ do_reset() {
 	fi
 	rm -f "${_d}/disk.qcow2" "${_d}/fw_vars.fd" "${_d}"/tpm2-* "${_d}"/*.restore \
 		"${_d}/serial.log" "${_d}/serial.log.1" "${_d}/swtpm.pid" "${_d}/swtpm.sock" \
-		"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl"
-	rm -rf "${_d:?}/snapshots"
+		"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl" \
+		"${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock"
+	rm -rf "${_d:?}/snapshots" "${_d:?}/console.lock"
 	say "Reset VM ${BOLD}${name}${RESET}: it boots as a freshly flashed device"
 	[ "$(vm_conf_get "${name}" in_place)" -ne 1 ] ||
 		say "${YELLOW}warning:${RESET} VM '${name}' writes $(vm_conf_get "${name}" image) in place: the image itself can't be reset"
@@ -1110,8 +1126,8 @@ do_delete() {
 		rm -f "${_d}/vm.conf" "${_d}/disk.qcow2" "${_d}/fw_vars.fd" "${_d}"/tpm2-* \
 			"${_d}/serial.log" "${_d}/serial.log.1" "${_d}/swtpm.pid" "${_d}/swtpm.sock" \
 			"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl" \
-			"${_d}"/*.restore
-		rm -rf "${_d:?}/snapshots"
+			"${_d}"/*.restore "${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock"
+		rm -rf "${_d:?}/snapshots" "${_d:?}/console.lock"
 		rmdir "${_real}" 2>/dev/null || say "${DIM}Kept ${_real}: it holds other files${RESET}"
 		rm -f "${_d}"
 	else

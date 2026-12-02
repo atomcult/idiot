@@ -119,7 +119,7 @@ vm_boot_lock() {
     _vbl="${IDIOT_VM_DIR}/.boot.lock"
     _vbl_n=0
     until mkdir "${_vbl}" 2>/dev/null; do
-        _vbl_pid="$(tr -dc '0-9' <"${_vbl}/pid" 2>/dev/null)"
+        _vbl_pid="$(tr -dc '0-9' 2>/dev/null <"${_vbl}/pid")"
         if [ -n "${_vbl_pid}" ] && ! kill -0 "${_vbl_pid}" 2>/dev/null; then
             rm -rf "${_vbl:?}"
             continue

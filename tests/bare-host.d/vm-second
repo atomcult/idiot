@@ -23,7 +23,7 @@ installed vm && installed tpm || {
 work="$(mktemp -d)"
 export IDIOT_VM_DIR="${work}/vm"
 cleanup() {
-	for n in a b c size cross i386 race race2; do
+	for n in a b c size cross i386 race race2 sd; do
 		idiot vm stop --force "${n}" >/dev/null 2>&1
 	done
 	rm -rf "${work:?}"
@@ -126,6 +126,21 @@ idiot vm stop --force race2 >/dev/null 2>&1
 [ ! -e "${IDIOT_VM_DIR}/.boot.lock" ] && [ ! -e "${IDIOT_VM_DIR}/race/boot.pid" ] && [ ! -e "${IDIOT_VM_DIR}/race2/boot.pid" ] &&
 	ok "vm-second: no boot lock or boot claim left after the boots" ||
 	fail "vm-second: left: $(find "${IDIOT_VM_DIR}" -maxdepth 2 -name "*boot*" | tr '\n' ' ')"
+
+# a --state-dir VM: vm tpm of its directory is refused while it runs;
+# killed with its console lock left behind, delete still removes it all
+idiot vm boot --detach --no-gfx --tpm --name sd --state-dir "${work}/sd" "${work}/two.img" </dev/null >/dev/null 2>&1
+n_swtpm="$(swtpms)"
+expect "vm tpm of a running VM's state directory is refused" "idiot vm stop sd" \
+	idiot vm tpm "${work}/./sd"
+[ "$(swtpms)" -eq "${n_swtpm}" ] && ok "vm-second: no second swtpm for a running VM's state" ||
+	fail "vm-second: $(swtpms) swtpm after vm tpm (was ${n_swtpm})"
+kill -9 "$(cat "${work}/sd/qemu.pid")" 2>/dev/null
+mkdir -p "${work}/sd/console.lock"
+sleep 1
+idiot vm delete --yes sd >/dev/null 2>&1
+[ ! -e "${work}/sd" ] && ok "vm-second: delete removes a killed --state-dir VM's directory, console lock and all" ||
+	fail "vm-second: left in ${work}/sd: $(find "${work}/sd" -mindepth 1 -maxdepth 1 2>&1 | tr '\n' ' ')"
 
 # b recorded 18080:80 before: it moves up while a has 18080
 out="$(idiot vm boot --detach --no-gfx --name b "${work}/one.img" </dev/null 2>&1)" ||
