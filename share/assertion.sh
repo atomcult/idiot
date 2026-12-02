@@ -1368,10 +1368,12 @@ as_kept_list() {
         sort -u | paste -sd , -
 }
 
-# The fixed choices the sheet offers, as files in ${work}/choices.
+# The fixed choices the sheet offers, as files in ${work}/choices (and
+# cred, the credential in use, for the account menu).
 as_sheet_choices() {
     _asc="${work}/choices"
     mkdir -p "${_asc}"
+    printf '%s\n' "${cred:-${IDIOT_ACTIVE_CRED:-}}" >"${_asc}/cred"
     case "${as_type}" in
     system-user)
         as_saved_models "$(as_get brand-id || :)" >"${_asc}/models"
@@ -1389,6 +1391,32 @@ as_sheet_choices() {
         [ -z "${as_vs_next:-}" ] || printf '%s\n' "${as_vs_next}" >"${_asc}/next"
         ;;
     esac
+}
+
+# The sheet picked another saved login's account (a cred= result line):
+# that credential looks the snaps up from now on, all of them again, as it
+# sees the store. Said on stderr, with a warning when it belongs to another
+# store than the active one.
+as_sheet_switch() {
+    _ass="$(sed -n 's/^cred=//p' "${work}/result")"
+    [ -n "${_ass}" ] || return 0
+    require_cred "${_ass}"
+    cred="${_ass}"
+    say "${DIM}The store lookups use credential '${cred}' now${RESET}"
+    include stores.sh
+    warn_store_mismatch "${cred}" "${UBUNTU_STORE_ID:-}"
+    # the answers so far were the other credential's
+    as_prefetch_stop
+    : >"${work}/prefetch.list"
+    rm -f "${work}"/info.*
+    printf '%s\n' "${cred}" >"${work}/choices/cred"
+    as_snap_names | while IFS= read -r _ass_n; do
+        grep -q "^snap${AS_TAB}${_ass_n}${AS_TAB}" "${work}/result" && continue
+        _ass_c=''
+        [ "${as_type}" != model ] || _ass_c="$(as_snap_field "${_ass_n}" default-channel)"
+        printf 'snap\t%s\t%s\tchanged\n' "${_ass_n}" "${_ass_c}"
+    done >"${work}/result.more"
+    cat "${work}/result.more" >>"${work}/result"
 }
 
 # Look up in the store what the sheet left to look up (its result file's
@@ -1516,6 +1544,7 @@ as_sheet() {
     as_channels_script
     _as_channels="sh $(shell_quote "${work}/channels")"
     _as_kept="$(as_kept_list)"
+    _as_accounts="$(shell_quote "${IDIOT_ROOT}/cmd/auth/list") --tsv --fetch"
     while :; do
         "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
             die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
@@ -1525,6 +1554,7 @@ as_sheet() {
             --given "$(as_given_list)" --kept "${_as_kept}" \
             --problems "${work}/store.tsv" --pending "${work}/pending" \
             --snaps-cmd "${_as_snaps}" --channels-cmd "${_as_channels}" \
+            --accounts-cmd "${_as_accounts}" \
             --result "${work}/result" >"${work}/sheet.json" 2>"${work}/sheet.err" || _as_rc=$?
         case "${_as_rc}" in
         0) ;;
@@ -1543,6 +1573,7 @@ as_sheet() {
         sed '/^[to]\t/d' "${work}/sheet.read" >"${as_rec}"
         : >"${work}/store.tsv"
         : >"${work}/pending"
+        as_sheet_switch
         as_sheet_fill
         as_sheet_derive
         "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||

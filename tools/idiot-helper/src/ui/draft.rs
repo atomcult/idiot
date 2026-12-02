@@ -5,7 +5,7 @@
 //! idiot-helper ui draft <draft.json> --type <t> --result <file>
 //!     [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…]
 //!     [--kept h,…] [--problems <file>] [--pending <file>]
-//!     [--snaps-cmd <cmd>] [--channels-cmd <cmd>]
+//!     [--snaps-cmd <cmd>] [--channels-cmd <cmd>] [--accounts-cmd <cmd>]
 //! ```
 //!
 //! A leaf, as fzf is: the shell fills in the draft (defaults, the store's
@@ -13,6 +13,8 @@
 //! fill-ins for what changed, the password). On `w` it prints the draft on
 //! stdout and writes the result file:
 //!   password=keep|ask|none               (a system-user)
+//!   cred=<name>                          (the saved credential whose account
+//!                                         was picked, when not the one in use)
 //!   snap <name> <channel> <new|changed>  (each snap the shell looks up:
 //!                                         channel may be empty or invalid)
 //! and exits 0; Escape exits 1, writing neither.
@@ -31,6 +33,10 @@
 //!   credential sees (TSV, the name first) and a snap's channels (TSV:
 //!   channel, arch, revision, version; `--arch <a> <snap>` is appended),
 //!   run the first time a menu needs them, in the background.
+//! - `--accounts-cmd`: a shell command listing the saved credentials (TSV:
+//!   name, account ID, store ID, expiry; `idiot auth list --tsv --fetch`),
+//!   run the first time an account header's menu opens; `--choices` may
+//!   hold `cred`, the name of the credential in use.
 //!
 //! It never sees a password (only whether to ask for one) and makes no
 //! network calls of its own.
@@ -428,6 +434,8 @@ enum Purpose {
     Next,
     AddSnap,
     Channel(String),
+    /// brand-id, authority-id or account-id: a saved login's account.
+    Account(String),
 }
 
 struct Menu {
@@ -485,9 +493,18 @@ impl Menu {
                 Some(_) => "[ ] ",
                 None => "",
             };
+            // a key starting with ! is shown dim: there, but not to choose
+            let line = if k.starts_with('!') {
+                Line::styled(
+                    format!("{mark}{label}"),
+                    Style::new().add_modifier(ratatui::style::Modifier::DIM),
+                )
+            } else {
+                Line::from(format!("{mark}{label}"))
+            };
             items.push(Item {
                 key: k.clone(),
-                line: Line::from(format!("{mark}{label}")),
+                line,
                 text: label.clone(),
             });
         }
@@ -529,7 +546,11 @@ pub struct Sheet {
     pending: BTreeMap<String, String>,
     snaps_cmd: Option<String>,
     channels_cmd: Option<String>,
-    /// Store lists already fetched: "snaps", "channels <snap>".
+    accounts_cmd: Option<String>,
+    /// The saved credential whose account was picked, when it isn't the
+    /// one in use (`cred=` in the result).
+    switch_cred: Option<String>,
+    /// Store lists already fetched: "snaps", "channels <snap>", "accounts".
     cache: HashMap<String, Vec<String>>,
     password: &'static str,
     orig_password: &'static str,
@@ -562,7 +583,7 @@ const KEYS: [(&str, &str); 7] = [
     ("?", "keys"),
 ];
 
-const HELP: [(&str, &str); 13] = [
+const HELP: [(&str, &str); 14] = [
     ("↑↓ k j", "move"),
     ("PgUp PgDn", "move by ten"),
     ("Enter", "edit the value, or pick from its choices"),
@@ -570,6 +591,7 @@ const HELP: [(&str, &str); 13] = [
     ("Ctrl-U", "while editing: clear the value"),
     ("a", "add a snap (the store's, or a typed name)"),
     ("Enter on a snap", "pick its channel"),
+    ("Enter on brand-id", "a saved login's account, or type one"),
     ("d", "remove a snap, or clear a header"),
     ("p", "a snap's presence: required, optional (invalid)"),
     ("e", "open the draft in $VISUAL or $EDITOR"),
@@ -598,6 +620,8 @@ impl Sheet {
             pending: BTreeMap::new(),
             snaps_cmd: None,
             channels_cmd: None,
+            accounts_cmd: None,
+            switch_cred: None,
             cache: HashMap::new(),
             password,
             orig_password: password,
@@ -1261,6 +1285,11 @@ impl Sheet {
                     self.say(format!("{h} is set when writing"), false);
                 } else if matches!(self.draft.get(&h), Some(HVal::X(_))) {
                     self.say(format!("{h} isn't a plain value — edit it with e"), false);
+                } else if self.accounts_cmd.is_some()
+                    && matches!(h.as_str(), "brand-id" | "authority-id" | "account-id")
+                {
+                    let m = self.account_menu(&h);
+                    self.mode = Mode::Menu(Box::new(m));
                 } else if let Some(m) = self.menu_for(&h) {
                     self.mode = Mode::Menu(Box::new(m));
                 } else {
@@ -1284,7 +1313,9 @@ impl Sheet {
                 .collect();
             self.draft.set(h, (!l.is_empty()).then_some(HVal::L(l)));
         } else {
+            let old = self.draft.scalar(h).map(str::to_string);
             self.draft.set_str(h, v);
+            self.account_changed(h, old.as_deref());
         }
         self.clear_store(h);
     }
@@ -1362,11 +1393,96 @@ impl Sheet {
         m.select(&cur);
     }
 
+    /// The account headers' menu: the saved logins (auth list --tsv),
+    /// loaded in the background, and a typed account ID.
+    fn account_menu(&self, h: &str) -> Menu {
+        let mut m = Menu::new(
+            &format!("{h}: a saved login's account (or type one)"),
+            Purpose::Account(h.into()),
+            Vec::new(),
+        );
+        m.typed = true;
+        match self.cache.get("accounts").cloned() {
+            Some(l) => self.account_choices(&mut m, &l),
+            None => self.start_load(&mut m, "accounts", &[]),
+        }
+        m
+    }
+
+    /// auth list --tsv lines (name, account, store, expiry) as choices:
+    /// "<account>\t<credential>", or "!<credential>" (dim) for one that
+    /// has expired; a credential with no account known is left out.
+    fn account_choices(&self, m: &mut Menu, lines: &[String]) {
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let mut c = Vec::new();
+        for l in lines {
+            let f: Vec<&str> = l.split('\t').collect();
+            let (name, acct) = (*f.first().unwrap_or(&""), *f.get(1).unwrap_or(&""));
+            if name.is_empty() || acct.is_empty() {
+                continue;
+            }
+            let store = match *f.get(2).unwrap_or(&"") {
+                "" => "global".to_string(),
+                "*" => "any store".to_string(),
+                id => format!("store {id}"),
+            };
+            let expired = f
+                .get(3)
+                .and_then(|e| e.parse::<u64>().ok())
+                .is_some_and(|e| e <= now);
+            if expired {
+                c.push((format!("!{name}"), format!("{name:<12} {acct}  expired")));
+            } else {
+                c.push((
+                    format!("{acct}\t{name}"),
+                    format!("{name:<12} {acct}  {store}"),
+                ));
+            }
+        }
+        m.choices = c;
+        m.rebuild();
+        let Purpose::Account(h) = &m.purpose else {
+            return;
+        };
+        if let Some(cur) = self.draft.scalar(h) {
+            if let Some((k, _)) = m
+                .choices
+                .iter()
+                .find(|(k, _)| k.split('\t').next() == Some(cur))
+            {
+                let k = k.clone();
+                m.select(&k);
+            }
+        }
+    }
+
+    /// The account in `h` changed from `old`: authority-id follows brand-id
+    /// (or a validation set's account-id) when it was the same and wasn't
+    /// given or read from the file.
+    fn account_changed(&mut self, h: &str, old: Option<&str>) {
+        let follows = matches!(h, "brand-id" | "account-id");
+        if !follows || self.given.contains("authority-id") || self.kept.contains("authority-id") {
+            return;
+        }
+        let auth = self.draft.scalar("authority-id").map(str::to_string);
+        if auth.as_deref() == old || auth.is_none() {
+            let new = self.draft.scalar(h).map(str::to_string);
+            match new {
+                Some(v) => self.draft.set_str("authority-id", &v),
+                None => self.draft.set("authority-id", None),
+            }
+            self.clear_store("authority-id");
+        }
+    }
+
     fn start_load(&self, m: &mut Menu, what: &str, extra: &[&str]) {
-        let cmd = if what == "snaps" {
-            &self.snaps_cmd
-        } else {
-            &self.channels_cmd
+        let cmd = match what {
+            "snaps" => &self.snaps_cmd,
+            "accounts" => &self.accounts_cmd,
+            _ => &self.channels_cmd,
         };
         let Some(cmd) = cmd else {
             m.note = Some("no list to offer: type a name".into());
@@ -1417,6 +1533,8 @@ impl Sheet {
                 if what == "snaps" {
                     m.choices = lines.iter().map(|n| (n.clone(), n.clone())).collect();
                     m.rebuild();
+                } else if what == "accounts" {
+                    self.account_choices(&mut m, &lines);
                 } else {
                     self.channel_choices(&mut m, &lines);
                 }
@@ -1465,6 +1583,49 @@ impl Sheet {
                 let k = key.unwrap_or_default();
                 self.draft.set_str(&h, &k);
                 self.clear_store(&h);
+            }
+            Purpose::Account(h) => {
+                let k = key.unwrap_or_default();
+                if let Some(name) = k.strip_prefix('!') {
+                    self.say(
+                        format!(
+                            "credential '{name}' has expired — renew it: idiot auth add {name}"
+                        ),
+                        true,
+                    );
+                    return;
+                }
+                let (acct, cred) = match k.split_once('\t') {
+                    Some((a, c)) => (a.to_string(), Some(c.to_string())),
+                    None => (k.clone(), None),
+                };
+                let old = self.draft.scalar(&h).map(str::to_string);
+                self.draft.set_str(&h, &acct);
+                self.clear_store(&h);
+                self.account_changed(&h, old.as_deref());
+                // the account of another saved login: its credential looks
+                // the snaps up from now on
+                if h != "authority-id" {
+                    if let Some(c) = cred {
+                        let now = self
+                            .choices
+                            .get("cred")
+                            .and_then(|l| l.first())
+                            .cloned()
+                            .unwrap_or_default();
+                        if c == now {
+                            self.switch_cred = None;
+                        } else {
+                            self.say(
+                                format!("the store lookups will use '{c}' when writing"),
+                                false,
+                            );
+                            self.switch_cred = Some(c);
+                            self.refresh();
+                            return;
+                        }
+                    }
+                }
             }
             Purpose::Kind => {
                 if key.as_deref() == Some("classic") {
@@ -1633,6 +1794,9 @@ impl Sheet {
         let mut out = String::new();
         if self.ty() == "system-user" {
             out += &format!("password={}\n", self.password);
+        }
+        if let Some(c) = &self.switch_cred {
+            out += &format!("cred={c}\n");
         }
         for s in &self.draft.snaps {
             if !self.is_pending(&s.name) {
@@ -2003,7 +2167,7 @@ impl Screen for Sheet {
 
 fn usage() -> u8 {
     eprintln!(
-        "usage: idiot-helper ui draft <draft.json> --type <model|system-user|validation-set> --result <file> [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…] [--kept h,…] [--problems <file>] [--pending <file>] [--snaps-cmd <cmd>] [--channels-cmd <cmd>]"
+        "usage: idiot-helper ui draft <draft.json> --type <model|system-user|validation-set> --result <file> [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…] [--kept h,…] [--problems <file>] [--pending <file>] [--snaps-cmd <cmd>] [--channels-cmd <cmd>] [--accounts-cmd <cmd>]"
     );
     2
 }
@@ -2030,14 +2194,13 @@ pub fn run(args: &[String]) -> u8 {
     while let Some(a) = it.next() {
         match a.as_str() {
             o @ ("--type" | "--result" | "--mode" | "--arch" | "--choices" | "--given"
-            | "--kept" | "--problems" | "--pending" | "--snaps-cmd" | "--channels-cmd") => {
-                match it.next() {
-                    Some(v) => {
-                        opts.insert(o, v.clone());
-                    }
-                    None => return usage(),
+            | "--kept" | "--problems" | "--pending" | "--snaps-cmd" | "--channels-cmd"
+            | "--accounts-cmd") => match it.next() {
+                Some(v) => {
+                    opts.insert(o, v.clone());
                 }
-            }
+                None => return usage(),
+            },
             f if file.is_none() && !f.starts_with('-') => file = Some(f.to_string()),
             _ => return usage(),
         }
@@ -2088,7 +2251,7 @@ pub fn run(args: &[String]) -> u8 {
     s.given = list("--given");
     s.kept = list("--kept");
     if let Some(dir) = opts.get("--choices") {
-        for name in ["grade", "models", "ssh-keys", "next", "was"] {
+        for name in ["grade", "models", "ssh-keys", "next", "was", "cred"] {
             if let Ok(t) = std::fs::read_to_string(std::path::Path::new(dir).join(name)) {
                 let l: Vec<String> = t
                     .lines()
@@ -2114,6 +2277,7 @@ pub fn run(args: &[String]) -> u8 {
         }
     }
     s.snaps_cmd = opts.get("--snaps-cmd").cloned();
+    s.accounts_cmd = opts.get("--accounts-cmd").cloned();
     s.channels_cmd = opts.get("--channels-cmd").cloned();
     if let Some(dir) = std::path::Path::new(&file).parent() {
         if !dir.as_os_str().is_empty() {
@@ -2447,6 +2611,99 @@ mod tests {
         select(&mut s, Row::Header("revision".into()));
         send(&mut s, &keys("\n2\n"));
         assert_eq!(s.draft.scalar("revision"), Some("2"), "can be set back");
+    }
+
+    /// What `idiot auth list --tsv --fetch` gives: two saved logins and an
+    /// expired one, the first in use.
+    const LOGINS: &str = "work\tworkAcct00000000000000000000000\t\t4102444800
+acme\tacmeAcct00000000000000000000000\tacmeStoreId\t4102444800
+old\toldAcct000000000000000000000000\t*\t1000000000
+unknown\t\t\t
+";
+
+    fn account_sheet() -> Sheet {
+        let mut s = sheet(MODEL);
+        s.accounts_cmd = Some(format!(
+            "printf '{}'",
+            LOGINS.replace('\t', "\\t").replace('\n', "\\n")
+        ));
+        s.choices.insert("cred".into(), vec!["work".into()]);
+        s.draft
+            .set_str("brand-id", "workAcct00000000000000000000000");
+        s.draft
+            .set_str("authority-id", "workAcct00000000000000000000000");
+        s.refresh();
+        s
+    }
+
+    #[test]
+    fn brand_from_a_saved_login() {
+        let mut s = account_sheet();
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        let out = screen(&mut s, 100, 30);
+        assert!(out.contains("acmeAcct"), "{out}");
+        assert!(out.contains("expired"), "{out}");
+        assert!(
+            !out.contains("unknown "),
+            "a login with no account isn't offered: {out}"
+        );
+        send(&mut s, &keys("acme"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(
+            s.draft.scalar("brand-id"),
+            Some("acmeAcct00000000000000000000000")
+        );
+        assert_eq!(
+            s.draft.scalar("authority-id"),
+            Some("acmeAcct00000000000000000000000"),
+            "authority-id follows"
+        );
+        assert!(s.result().contains("cred=acme\n"), "{}", s.result());
+        let msg = s.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(msg.contains("'acme'"), "{msg}");
+        // back to the one in use: no switch
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("work"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert!(!s.result().contains("cred="), "{}", s.result());
+    }
+
+    #[test]
+    fn a_typed_account_and_an_expired_login() {
+        let mut s = account_sheet();
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        send(&mut s, &keys("typedBrand123\n"));
+        assert_eq!(s.draft.scalar("brand-id"), Some("typedBrand123"));
+        assert!(!s.result().contains("cred="), "a typed ID switches nothing");
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("oldAcct"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(
+            s.draft.scalar("brand-id"),
+            Some("typedBrand123"),
+            "an expired login isn't chosen"
+        );
+        let msg = s.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(msg.contains("'old' has expired"), "{msg}");
+    }
+
+    #[test]
+    fn authority_given_stays() {
+        let mut s = account_sheet();
+        s.given.insert("authority-id".into());
+        s.draft.set_str("authority-id", "canonical");
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        send(&mut s, &keys("acme"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("authority-id"), Some("canonical"));
     }
 
     #[test]

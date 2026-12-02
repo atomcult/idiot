@@ -12,15 +12,15 @@
 
 ## 2. The account menu in the sheet
 
-- [ ] 2.1 In `tools/idiot-helper/src/ui/draft.rs`, add `--accounts-cmd`, a background loader like `--snaps-cmd`, and a menu for `brand-id`, `authority-id` and `account-id`:
+- [x] 2.1 In `tools/idiot-helper/src/ui/draft.rs`, add `--accounts-cmd`, a background loader like `--snaps-cmd`, and a menu for `brand-id`, `authority-id` and `account-id`:
   - rows `<account id>  <credential>  <store>`;
   - expired rows dim and unselectable;
   - a typed ID accepted.
 
   Update the module doc and the help overlay. Verify: `cargo test -p idiot-helper`, with unit tests that feed loader output and pick a row, type an ID, and try an expired row.
-- [ ] 2.2 Make `authority-id` follow `brand-id` when it was equal to it and isn't given or kept. Verify: unit tests for following, and for staying when given.
-- [ ] 2.3 Emit `cred=<name>` in the result when the picked account belongs to a credential other than the one in use (the shell passes the current credential's name, for example in `--choices/cred`), and show the switch in the message line. Verify: a unit test on `result()`.
-- [ ] 2.4 In `share/assertion.sh` `as_sheet`, pass `--accounts-cmd`. On a `cred=` result line:
+- [x] 2.2 Make `authority-id` follow `brand-id` when it was equal to it and isn't given or kept. Verify: unit tests for following, and for staying when given.
+- [x] 2.3 Emit `cred=<name>` in the result when the picked account belongs to a credential other than the one in use (the shell passes the current credential's name, for example in `--choices/cred`), and show the switch in the message line. Verify: a unit test on `result()`.
+- [x] 2.4 In `share/assertion.sh` `as_sheet`, pass `--accounts-cmd`. On a `cred=` result line:
   - set `cred`;
   - remove the prefetched `info.*` files;
   - mark every snap pending;
@@ -28,7 +28,7 @@
   - call `warn_store_mismatch`.
 
   Verify: with a stub `idiot-store` (logging `--file`) in a copied tree and two test credentials, picking the second account makes the lookups at `w` use the second credential's file.
-- [ ] 2.5 Run `make check` until it passes, then commit: `feat(assertion): pick brand and account from saved logins`.
+- [x] 2.5 Run `make check` until it passes, then commit: `feat(assertion): pick brand and account from saved logins`.
 
 ## 3. Plain mode
 
