@@ -39,6 +39,8 @@
 #            leftovers (as that user; removes and reinstalls vm and tpm)
 #   refresh  a refresh under a shell set up before it
 #   vm-snapshot  (with idiot+vm) snapshots of hand-made VM state, offline
+#   vm-user  (with idiot+core and idiot+vm) vm boot --user's checks and
+#            drive, and the VM's login user (a stub ssh), offline
 #   vm-second  (with idiot+vm and idiot+tpm) detached VMs side by side on
 #            blank images: forwards, shared images, no swtpm left
 #   vm       (with --boot) an Ubuntu Core image boots with secure boot and
@@ -222,6 +224,10 @@ for c in "$@"; do
 	idiot+vm.* | idiot+vm_*)
 		say "vm-snapshot"
 		on bash "${d}/vm-snapshot" | tee -a "${log}"
+		if printf '%s\n' "$@" | grep -q 'idiot+core[._]'; then
+			say "vm-user"
+			on bash "${d}/vm-user" | tee -a "${log}"
+		fi
 		printf '%s\n' "$@" | grep -q 'idiot+tpm[._]' || continue
 		say "vm-second"
 		on bash "${d}/vm-second" | tee -a "${log}"

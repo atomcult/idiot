@@ -45,7 +45,7 @@ in the same shell (see SKILL.md). They run confined under the snap.
 | `idiot store members [--role r] [--email] [--tsv] [--cred n]` | The active brand store's members: username, roles, display name (stdout); admins with a `store_admin` credential only. Emails only with `--email`: other people's data, keep them out of the transcript unless needed. Host command |
 | `idiot store metrics <snap> [--metric channel\|version\|os\|country\|arch\|device-change] [--weekly] [--from/--to YYYY-MM-DD] [--tsv \| --json] [--cred n]` | How many devices run a snap (publishers and collaborators, a `package_metrics` credential). Default: by channel, daily, the 30 days ending yesterday. For agents `--tsv`: date, series, value (`-` for none), or `--json` (the store's metric object). No data yet: empty stdout, exit 0. Host command |
 | `idiot arch set <arch>` / `unset` / `status` | Sets `UBUNTU_STORE_ARCH` (amd64, arm64, armhf, riscv64, …) |
-| `idiot lp set <user>` / `unset` / `status` | Launchpad username (also the VM guest user for `vm ssh`) |
+| `idiot lp set <user>` / `unset` / `status` | Launchpad username (also the VM guest user for `vm ssh` when the VM has no system user) |
 | `idiot profile save <name> [--fields auth,store,arch,lp]` | Record the current setup (names only, never credential contents) |
 | `idiot profile use <name>` / `unset` / `list` / `status` / `remove` | Switch everything at once (checks everything before changing anything); `unset` clears what the active profile set |
 
@@ -68,7 +68,8 @@ together; the warning says how to fix it and never blocks.
 | `idiot vm boot [--name n] [--arch a] [--tpm] [--no-sb] [--in-place] [--ssh-port p] [--port h:g] [--state-dir d] <image> [-- qemu-args]` | Create and boot a VM (foreground, serial console; Ctrl-a x quits). The image must be raw: an xz/gzip/zstd/bzip2 one (cdimage's `.img.xz`) is refused naming `xz -dk <file>` (or the format's tool); `inspect image`/`diff`/`state` refuse it the same way |
 | `idiot vm boot --name n` | Boot an existing VM again (`idiot vm …` without `boot` is the same) |
 | `idiot vm list` | Name, arch, state, ssh port, image |
-| `idiot vm ssh --name n [ssh-args]` / `scp --name n src dst` | As the lp user, on the VM's forwarded port (`:path` is the guest side for scp) |
+| `idiot vm ssh --name n [ssh-args]` / `scp --name n src dst` | As the VM's system user (`vm boot --user`), else the lp user (`--port` alone: the lp user), on the VM's forwarded port (`:path` is the guest side for scp) |
+| `idiot vm boot --user <file> \| --no-user` | Attach a signed system-user (`assertion sign --chain`) on a removable USB drive that snapd's auto-import reads at first boot (core20+; only on a device with no users yet), kept across boots and `vm reset` until `--no-user`; refused before booting when the guest would ignore it (brand, authority, models/series, until, no account-key for its key, unsigned or a JSON draft); records its `username` as the login user for ssh/scp/install/logs/inspect state. Needs mkfs.vfat and mtools (host or `idiot+core`) |
 | `idiot vm install --name n [--channel c] [--cred name] <snap>...` | Copy in and install in one change, following reboots; a `<snap>` is a `.snap` file (`<file>.assert` beside every one makes them asserted, else `--dangerous`) or a store snap `name[=channel]`, downloaded on the host for the VM's arch with the active credential, verified, cached, with its assertions |
 | `idiot vm logs --name n [snap[.app]] [-f] [-n lines]` | The guest journal on stdout |
 | `idiot vm stop [--timeout s] [--force] <n>` | Power button, then quit after the timeout |

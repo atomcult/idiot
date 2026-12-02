@@ -119,7 +119,7 @@ _from_vm() {
 		fi
 		return 0
 	fi
-	lp_user="$(require_lp_user)" || exit 1
+	lp_user="$(vm_login_user "${name}")" || exit 1
 	port="$(vm_conf_get "${name}" ssh_port)"
 	require ssh "install openssh-client"
 	_rc=0

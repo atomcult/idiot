@@ -60,6 +60,17 @@ tpm_device_for_arch() {
 	esac
 }
 
+# Sets port and lp_user (the user to log in as) for ssh/scp: with --port
+# alone, the Launchpad user; else the chosen VM's login user.
+_vm_login() {
+	if [ -n "${port}" ]; then
+		lp_user="$(require_lp_user)" || exit 1
+		return 0
+	fi
+	_vm_port
+	lp_user="$(vm_login_user "${name}")" || exit 1
+}
+
 # Sets port for ssh/scp: --port as given, else the recorded ssh port of
 # VM $name (or of the only running VM).
 _vm_port() {
@@ -140,8 +151,9 @@ do_ssh() {
 			help_option "--name <name>" "VM to connect to (default: the running one)"
 			help_option "--port <port>" "Connect to this host port instead"
 			echo >&2
-			say "The Launchpad username is used as the SSH user."
-			say "Set it with: ${CYAN}idiot lp set <username>${RESET}"
+			say "Logs in as the VM's system user (from ${CYAN}idiot vm boot --user${RESET}), else"
+			say "as your Launchpad user (${CYAN}idiot lp set <username>${RESET}); with --port, as"
+			say "the Launchpad user."
 			exit 0
 			;;
 		--)
@@ -164,9 +176,7 @@ do_ssh() {
 		shift
 	done
 
-	lp_user="$(require_lp_user)" || exit 1
-	_vm_port
-
+	_vm_login
 	vm_ssh_raw "${port}" "${lp_user}" "$@" >&2
 }
 
@@ -183,8 +193,9 @@ do_scp() {
 			help_option "--name <name>" "VM to copy to/from (default: the running one)"
 			help_option "--port <port>" "Connect to this host port instead"
 			echo >&2
-			say "Use ${BOLD}vm:${RESET} as an alias for the guest host. The Launchpad username"
-			say "is used as the SSH user (set with ${CYAN}idiot lp set${RESET})."
+			say "Use ${BOLD}vm:${RESET} as an alias for the guest host. Logs in as the VM's"
+			say "system user (from ${CYAN}idiot vm boot --user${RESET}), else as your Launchpad user"
+			say "(${CYAN}idiot lp set${RESET}); with --port, as the Launchpad user."
 			echo >&2
 			help_heading "Examples:"
 			say "  ${CYAN}idiot vm scp${RESET} ./gadget.snap ${BOLD}vm${RESET}:/home/user/"
@@ -213,8 +224,7 @@ do_scp() {
 
 	[ $# -ge 2 ] || die "usage: idiot vm scp [--name <name> | --port <port>] <src> <dst>"
 
-	lp_user="$(require_lp_user)" || exit 1
-	_vm_port
+	_vm_login
 
 	# Rewrite vm: → localhost: in all path arguments
 	_orig=$#
@@ -479,6 +489,18 @@ _build_fw_flags() {
 	fw_flags="${fw_flags} -drive if=pflash,format=raw,unit=1,file=${fw_vars}"
 }
 
+# Sets user_flags: the system user's drive (rebuilt from user.assert on
+# every boot) as a read-only removable USB disk, which snapd's coldplug
+# auto-import reads at first boot; nothing without --user.
+_build_user_flags() {
+	user_flags=''
+	[ -f "${workdir}/user.assert" ] || return 0
+	vm_user_drive "${workdir}/user.assert" "${workdir}/user-drive.img"
+	user_flags="-device qemu-xhci,id=uxhci -drive if=none,id=user0,format=raw,readonly=on,file=${workdir}/user-drive.img"
+	user_flags="${user_flags} -device usb-storage,bus=uxhci.0,drive=user0,removable=on"
+	say "${DIM}System user $(vm_conf_get "${name}" user): attached for snapd to create at first boot${RESET}"
+}
+
 # Prints a hint (with a leading " — ") when the host's swtpm may have been
 # refused by its AppArmor profile, which lets it create sockets only under
 # the home directory and /tmp; nothing otherwise.
@@ -591,6 +613,8 @@ do_run() {
 	memory=''
 	cpus=''
 	detach=0
+	user_file=''
+	no_user=0
 
 	# Parse arguments
 	while [ $# -gt 0 ]; do
@@ -628,6 +652,9 @@ do_run() {
 			help_option "--detach" "Run in the background (the console goes to its log)"
 			help_option "--memory <size>" "Guest memory: MB, or with M/G (default: 2G; remembered)"
 			help_option "--cpus <n>" "Guest CPUs (default: all the host's; remembered)"
+			help_option "--user <file>" "A signed system-user (assertion sign --chain) snapd"
+			help_option "" "creates at first boot: log in as it (remembered)"
+			help_option "--no-user" "Stop attaching the system user"
 			echo >&2
 			say "Each VM keeps its disk overlay, UEFI variables and TPM state between runs,"
 			say "in ${DIM}${IDIOT_VM_DIR}/<name>${RESET}; the image is never written unless"
@@ -637,6 +664,11 @@ do_run() {
 			say "${CYAN}idiot vm logs --console -f${RESET}, stop it with ${CYAN}idiot vm stop${RESET}."
 			say "A second VM gets a free ssh port, and its recorded --port forwards move"
 			say "up to free ones when another VM has them."
+			echo >&2
+			say "--user hands the guest a system user on a removable USB drive, so a"
+			say "model without console-conf can be logged into: snapd creates it only"
+			say "on a device with no users yet (not after console-conf or an earlier"
+			say "--user made one). vm ssh, scp, install and logs then log in as it."
 			exit 0
 			;;
 		--)
@@ -663,6 +695,12 @@ do_run() {
 		--gfx) gfx=1 ;;
 		--no-gfx) gfx=0 ;;
 		--detach) detach=1 ;;
+		--user)
+			[ -n "${2:-}" ] || die "--user requires a system-user assertion file"
+			user_file="${2}"
+			shift
+			;;
+		--no-user) no_user=1 ;;
 		--ssh-port)
 			[ -n "${2:-}" ] || die "--ssh-port requires an argument"
 			case "${2}" in
@@ -725,6 +763,14 @@ do_run() {
 	fi
 	[ -n "${name}" ] || name="$(vm_name_from_image "${image}")"
 	vm_validate_name "${name}"
+	[ -z "${user_file}" ] || [ "${no_user}" -eq 0 ] || die "--user and --no-user don't go together"
+	if [ -n "${user_file}" ]; then
+		# before anything is written: snapd would skip a bad one silently
+		_u_image="${image:-$(vm_conf_get "${name}" image)}"
+		[ -n "${_u_image}" ] ||
+			die "no VM named '${name}' — create it from an image: idiot vm boot --name ${name} --user ${user_file} <image>"
+		user_name="$(vm_user_check "${user_file}" "${_u_image}")" || exit 1
+	fi
 
 	# the state directory and everything qemu, swtpm and idiot write there
 	umask 077
@@ -793,6 +839,14 @@ do_run() {
 	_check_size "${memory}" "${cpus}"
 	vm_conf_set "${name}" ports "${ports}"
 	vm_conf_set "${name}" ssh_port "${ssh_port}"
+	if [ -n "${user_file}" ]; then
+		cp "${user_file}" "$(vm_dir "${name}")/user.assert" || die "couldn't copy ${user_file} into VM '${name}'"
+		chmod 600 "$(vm_dir "${name}")/user.assert"
+		vm_conf_set "${name}" user "${user_name}"
+	elif [ "${no_user}" -eq 1 ]; then
+		rm -f "$(vm_dir "${name}")/user.assert" "$(vm_dir "${name}")/user-drive.img"
+		vm_conf_unset "${name}" user
+	fi
 	printf '%s\n' "$$" >"$(vm_dir "${name}")/boot.pid"
 	vm_boot_unlock
 	[ -f "${image}" ] || die "image not found: ${image} (VM '${name}' was created from it)"
@@ -812,6 +866,7 @@ do_run() {
 	_build_disk_flags
 	_build_fw_flags
 	_build_tpm_flags
+	_build_user_flags
 
 	[ "${gfx}" -eq 0 ] || [ -z "${qemu_comp}" ] ||
 		say "${DIM}The bundled qemu has no display window: the console is here (serial).${RESET}"
@@ -860,6 +915,7 @@ do_run() {
 		${fw_flags} \
 		-drive "${disk_flags}" \
 		-device virtio-blk-pci,drive=disk1,bootindex=1 \
+		${user_flags} \
 		${tpm_flags} \
 		-chardev "${con_chardev}" \
 		-serial chardev:con0 \
@@ -1126,7 +1182,8 @@ do_delete() {
 		rm -f "${_d}/vm.conf" "${_d}/disk.qcow2" "${_d}/fw_vars.fd" "${_d}"/tpm2-* \
 			"${_d}/serial.log" "${_d}/serial.log.1" "${_d}/swtpm.pid" "${_d}/swtpm.sock" \
 			"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl" \
-			"${_d}"/*.restore "${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock"
+			"${_d}"/*.restore "${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock" \
+			"${_d}/user.assert" "${_d}/user-drive.img"
 		rm -rf "${_d:?}/snapshots" "${_d:?}/console.lock"
 		rmdir "${_real}" 2>/dev/null || say "${DIM}Kept ${_real}: it holds other files${RESET}"
 		rm -f "${_d}"
@@ -1527,11 +1584,11 @@ _console_log() {
 	fi
 }
 
-# Sets lp_user and port for install/logs: the VM $name (or the only
+# Sets lp_user (the VM's login user) and port for install/logs: the VM $name (or the only
 # running one) must be running and reachable as the Launchpad user.
 _vm_target() {
-	lp_user="$(require_lp_user)" || exit 1
 	name="$(vm_resolve "${name}")" || exit 1
+	lp_user="$(vm_login_user "${name}")" || exit 1
 	vm_running "${name}" || die "VM '${name}' is not running — boot it: idiot vm boot --name ${name}"
 	port="$(vm_conf_get "${name}" ssh_port)"
 }

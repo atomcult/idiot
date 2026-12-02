@@ -108,6 +108,9 @@ components, and a host's own copy of a tool always wins:
   any guest arch other than the host's), `idiot vm` runs QEMU with TCG:
   boot times are minutes, not seconds. `idiot doctor` reports it. Use
   `idiot vm stop --timeout <seconds>` with a generous timeout.
+- **First login without console-conf:** `idiot assertion new system-user`,
+  `idiot assertion sign --chain`, then `idiot vm boot --user <file>`; vm
+  ssh/scp/install/logs then log in as that user.
 - **sudo** works for a system-user or console-conf account; `idiot vm
   install` also needs passwordless sudo inside the guest.
 - **No python3 is needed** on either platform.

@@ -1,0 +1,135 @@
+#!/bin/bash
+# tests/bare-host.d/vm-user - vm boot --user and the VM's login user, offline
+#
+# Usage: vm-user   (as root; needs idiot+core and idiot+vm)
+# Builds a Core-like image (as inspect does) whose model is brand xyz,
+# model kiosk, and hand-written system-user streams (headers and a dummy
+# signature: nothing here verifies one). Checks that a wrong brand, a
+# model not listed, an expired one, one with no account-key for its key,
+# an unsigned one and a JSON draft are refused naming why, leaving no VM;
+# that a good one boots --detach with a removable USB drive holding it
+# byte for byte, kept 0600, attached again on the next boot, kept by vm
+# reset and removed by --no-user. Then, with a stub ssh on PATH and a fake
+# running VM: the recorded user wins over IDIOT_LP_USER (vm ssh, inspect
+# state --name), --port alone keeps the Launchpad user, and with neither
+# vm install fails naming both ways before any ssh.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+installed core && installed vm || {
+	fail "vm-user: needs idiot+core and idiot+vm"
+	exit 1
+}
+
+work="$(mktemp -d)"
+export IDIOT_VM_DIR="${work}/vm"
+lpfile="${HOME}/snap/idiot/common/lp-user"
+[ ! -f "${lpfile}" ] || mv "${lpfile}" "${work}/lp-user.kept"
+cleanup() {
+	for n in k k2 fake; do idiot vm stop --force "${n}" >/dev/null 2>&1; done
+	[ -z "${fake_pid:-}" ] || kill "${fake_pid}" 2>/dev/null
+	[ ! -f "${work}/lp-user.kept" ] || mv "${work}/lp-user.kept" "${lpfile}"
+	rm -rf "${work:?}"
+}
+trap cleanup EXIT
+
+# the image: one recovery system whose model is xyz/kiosk
+img="${work}/kiosk.img"
+truncate -s 40M "${img}"
+printf 'label: gpt\nstart=2048, size=69632, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ubuntu-seed\n' |
+	idiot run sfdisk -q "${img}" >/dev/null
+printf 'type: model\nauthority-id: xyz\nseries: 16\nbrand-id: xyz\nmodel: kiosk\ngrade: dangerous\nsign-key-sha3-384: modelkey\n\nSIG\n' >"${work}/model"
+m="${img}@@1048576"
+if idiot run mformat -i "${m}" -T 69632 -h 64 -s 32 :: &&
+	idiot run mmd -i "${m}" ::/systems ::/systems/20240603 ::/snaps &&
+	idiot run mcopy -i "${m}" "${work}/model" ::/systems/20240603/model; then
+	ok "vm-user: built an xyz/kiosk image with the core component's tools"
+else
+	fail "vm-user: couldn't build the image"
+	exit 1
+fi
+
+# su <authority> <brand> <model> <until> <sign-key>: a system-user ada
+su() {
+	printf 'type: system-user\nauthority-id: %s\nbrand-id: %s\nemail: ada@example.com\nseries:\n  - 16\nmodels:\n  - %s\nname: Ada\nusername: ada\nssh-keys:\n  - ssh-ed25519 AAAAbarehostkey test\nsince: 2026-01-01T00:00:00Z\nuntil: %s\nsign-key-sha3-384: %s\n\nDUMMYSIGNATURE\n' \
+		"$@"
+}
+su xyz xyz kiosk 2099-01-01T00:00:00Z modelkey >"${work}/good.assert"
+su xyz abc kiosk 2099-01-01T00:00:00Z modelkey >"${work}/brand.assert"
+su xyz xyz gateway 2099-01-01T00:00:00Z modelkey >"${work}/models.assert"
+su xyz xyz kiosk 2020-01-01T00:00:00Z modelkey >"${work}/expired.assert"
+su xyz xyz kiosk 2099-01-01T00:00:00Z otherkey >"${work}/nokey.assert"
+sed '/^DUMMYSIGNATURE$/d' "${work}/good.assert" >"${work}/unsigned.assert"
+printf '{"type": "system-user"}\n' >"${work}/ada.json"
+
+# refused <label> <file> <pattern>: boot --user fails saying it, no VM
+refused() {
+	o="$(idiot vm boot --detach --no-gfx --name k --user "${2}" "${img}" </dev/null 2>&1)" && rc=0 || rc=$?
+	[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -qF -- "${3}" && [ ! -e "${IDIOT_VM_DIR}/k" ] &&
+		ok "vm-user: ${1} is refused, and no VM is made" || fail "vm-user: ${1}: rc ${rc}, ${o}"
+}
+refused "a wrong brand" "${work}/brand.assert" "is for brand abc, but"
+refused "a model not listed" "${work}/models.assert" "for models gateway, not kiosk"
+refused "an expired one" "${work}/expired.assert" "expired at 2020-01-01"
+refused "one with no account-key for its key" "${work}/nokey.assert" "idiot assertion sign --chain"
+refused "an unsigned one" "${work}/unsigned.assert" "isn't signed"
+refused "a JSON draft" "${work}/ada.json" "idiot assertion sign ${work}/ada.json"
+
+# a good one: a removable USB drive with it, byte for byte
+o="$(idiot vm boot --detach --no-gfx --name k --user "${work}/good.assert" "${img}" </dev/null 2>&1)" ||
+	fail "vm-user: boot --user: ${o}"
+d="${IDIOT_VM_DIR}/k"
+cmdline="$(tr '\0' ' ' <"/proc/$(cat "${d}/qemu.pid" 2>/dev/null)/cmdline" 2>/dev/null)"
+printf '%s' "${cmdline}" | grep -q 'usb-storage,bus=uxhci.0,drive=user0,removable=on' &&
+	printf '%s' "${cmdline}" | grep -q 'readonly=on,file=[^ ]*user-drive.img' &&
+	ok "vm-user: qemu gets the drive as a read-only removable USB disk" || fail "vm-user: qemu arguments: ${cmdline}"
+idiot run mcopy -i "${d}/user-drive.img" ::/auto-import.assert "${work}/back.assert" &&
+	cmp -s "${work}/back.assert" "${work}/good.assert" &&
+	ok "vm-user: the drive's auto-import.assert is the file, byte for byte" || fail "vm-user: the drive's copy differs"
+[ "$(stat -c %a "${d}/user.assert")" = 600 ] && grep -qx 'user=ada' "${d}/vm.conf" &&
+	ok "vm-user: the copy is 0600 and the login user is recorded" ||
+	fail "vm-user: $(stat -c %a "${d}/user.assert") / $(grep user= "${d}/vm.conf")"
+idiot vm stop --force k >/dev/null 2>&1
+o="$(idiot vm boot --detach --no-gfx --name k </dev/null 2>&1)"
+printf '%s' "${o}" | grep -q 'System user ada: attached' &&
+	tr '\0' ' ' <"/proc/$(cat "${d}/qemu.pid")/cmdline" | grep -q usb-storage &&
+	ok "vm-user: the next boot attaches it again" || fail "vm-user: second boot: ${o}"
+idiot vm stop --force k >/dev/null 2>&1
+idiot vm reset k >/dev/null 2>&1
+[ -f "${d}/user.assert" ] && grep -qx 'user=ada' "${d}/vm.conf" &&
+	ok "vm-user: vm reset keeps the system user" || fail "vm-user: reset dropped it"
+idiot vm boot --detach --no-gfx --name k --no-user </dev/null >/dev/null 2>&1
+! tr '\0' ' ' <"/proc/$(cat "${d}/qemu.pid")/cmdline" | grep -q usb-storage &&
+	[ ! -e "${d}/user.assert" ] && [ ! -e "${d}/user-drive.img" ] && ! grep -q '^user=' "${d}/vm.conf" &&
+	ok "vm-user: --no-user detaches it and forgets the user" || fail "vm-user: --no-user left $(find "${d}" -name 'user*' | tr '\n' ' ')"
+idiot vm stop --force k >/dev/null 2>&1
+
+# the login user, with a stub ssh and a fake running VM
+mkdir -p "${work}/stub" "${IDIOT_VM_DIR}/fake"
+printf '#!/bin/sh\necho "ssh $*" >>"%s/ssh.log"\nexit 255\n' "${work}" >"${work}/stub/ssh"
+chmod +x "${work}/stub/ssh"
+printf 'image=%s\narch=amd64\nsb=1\nin_place=0\ntpm=0\ngfx=0\nssh_port=8099\nuser=ada\n' "${img}" >"${IDIOT_VM_DIR}/fake/vm.conf"
+bash -c 'exec -a qemu-system-x86_64 sleep 120' &
+fake_pid=$!
+printf '%s\n' "${fake_pid}" >"${IDIOT_VM_DIR}/fake/qemu.pid"
+sleep 0.5
+login() { tail -n 1 "${work}/ssh.log" 2>/dev/null | grep -o -- '-l [^ ]*'; }
+PATH="${work}/stub:${PATH}" IDIOT_LP_USER=jdoe idiot vm ssh --name fake -- true >/dev/null 2>&1
+[ "$(login)" = '-l ada' ] && ok "vm-user: vm ssh logs in as the recorded user over IDIOT_LP_USER" ||
+	fail "vm-user: vm ssh as '$(login)'"
+PATH="${work}/stub:${PATH}" IDIOT_LP_USER=jdoe idiot vm ssh --port 8099 -- true >/dev/null 2>&1
+[ "$(login)" = '-l jdoe' ] && ok "vm-user: vm ssh --port alone keeps the Launchpad user" ||
+	fail "vm-user: vm ssh --port as '$(login)'"
+o="$(PATH="${work}/stub:${PATH}" IDIOT_LP_USER=jdoe idiot inspect state --json --name fake 2>&1)"
+[ "$(login)" = '-l ada' ] && printf '%s' "${o}" | grep -q 'over ssh as ada' &&
+	ok "vm-user: inspect state --name logs in as the recorded user and names it" ||
+	fail "vm-user: inspect state as '$(login)': ${o}"
+sed -i '/^user=/d' "${IDIOT_VM_DIR}/fake/vm.conf"
+: >"${work}/ssh.log"
+# shellcheck disable=SC2016 # expanded by the inner bash
+o="$(env -u IDIOT_LP_USER PATH="${work}/stub:${PATH}" bash -c 'eval "$(idiot init bash)"; idiot vm install --name fake hello-world' 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'idiot lp set <username>' &&
+	printf '%s' "${o}" | grep -q 'idiot vm boot --user' && [ ! -s "${work}/ssh.log" ] &&
+	ok "vm-user: with no user at all, vm install fails naming both, before any ssh" ||
+	fail "vm-user: no user: rc ${rc}, ${o}, ssh calls $(wc -l <"${work}/ssh.log")"

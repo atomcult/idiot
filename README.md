@@ -316,6 +316,25 @@ terminal); `logs --console` also reads the only VM when none is running.
 
 The dev loop, from a built snap to its logs:
 
+A model without console-conf can't be logged into through the console.
+Give the VM a system user instead, which snapd creates at first boot from a
+removable drive idiot attaches:
+
+```
+$ idiot assertion new system-user              # ada.json: your brand, model, ssh key
+$ idiot assertion sign --chain ada.json        # ada.assert, with the key's account-key
+$ idiot vm boot --detach --user ada.assert kiosk.img
+$ idiot vm ssh -- id -un                       # ada: vm ssh, scp, install and logs log in as it
+```
+
+Before booting, idiot refuses a system-user the guest would ignore without
+a word (another brand, a model it doesn't list, expired, signed by a key
+the guest can't verify without `--chain`, unsigned), and warns when none of
+your `~/.ssh` keys is in it and it has no password. snapd creates it only
+on a device with no users yet. The drive is attached on every boot (and
+after `vm reset`) until `--no-user`; it needs `mkfs.vfat` and mtools, the
+host's or `idiot+core`'s.
+
 ```
 $ idiot vm install ./my-app_1.0_amd64.snap     # copy, install, follow the change
 $ idiot vm logs -f my-app                      # its services' journal
@@ -328,8 +347,9 @@ following it to the end (waiting for ssh when a kernel, gadget or base snap
 reboots the guest), then reports each snap's version and revision, or the
 failed tasks. A `<file>.assert` next to every snap (as `snap download`
 leaves them) makes it an asserted install; otherwise it is `--dangerous`,
-and idiot says so. The guest user (your Launchpad username, as for `ssh`)
-needs passwordless sudo, as console-conf and system-user accounts have.
+and idiot says so. The guest user (the VM's system user, else your
+Launchpad username, as for `ssh`) needs passwordless sudo, as console-conf
+and system-user accounts have.
 `logs` prints a snap's service logs, or the whole journal of the current
 boot, on stdout.
 
