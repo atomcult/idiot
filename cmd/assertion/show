@@ -72,7 +72,7 @@ main() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot assertion show [options] <file|->"
 			echo >&2
-			say "Summarise each assertion in a file (or stdin, with -) and check its"
+			say "Summarises each assertion in a file (or stdin, with -) and checks its"
 			say "signature, up to a key snapd trusts or Canonical's root key. Never"
 			say "changes snapd's assertion database; needs no root."
 			echo >&2

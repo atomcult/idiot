@@ -69,7 +69,7 @@ For each group: put its help in the rule's order; give every leaf a description;
 
 ## 3. Finish
 
-- [ ] 3.1 Remove the `known` handling from `tests/unit/help.sh`: every command passes. Verify: `make test-sh`, no `known` lines from it.
-- [ ] 3.2 Compare `__complete` with 1.3's recording. Keep or fix each difference, and name the kept ones in the commit message. Verify: the diff is empty or only the named differences.
-- [ ] 3.3 Read every help again (dump them all, as for the review) for wording the check can't see. Verify: no row mixes styles, and no picker wording is left over.
-- [ ] 3.4 Run `make check` until it passes, then commit: `test(help): every command's help follows the rules`.
+- [x] 3.1 Remove the `known` handling from `tests/unit/help.sh`: every command passes. Verify: `make test-sh`, no `known` lines from it.
+- [x] 3.2 Compare `__complete` with 1.3's recording. Keep or fix each difference, and name the kept ones in the commit message. Verify: the diff is empty or only the named differences.
+- [x] 3.3 Read every help again (dump them all, as for the review) for wording the check can't see. Verify: no row mixes styles, and no picker wording is left over.
+- [x] 3.4 Run `make check` until it passes, then commit: `test(help): every command's help follows the rules`.

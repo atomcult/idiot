@@ -16,7 +16,9 @@ main() {
 	-h | --help | help)
 		help_heading "Usage:" "idiot profile use [<name>]"
 		echo >&2
-		say "Changes nothing unless every credential and store the profile names exists."
+		say "Switches this shell to a saved profile's credential, store, arch and"
+		say "Launchpad user. Without a name: pick one in fzf. Changes nothing unless"
+		say "every credential and store the profile names exists."
 		exit 0
 		;;
 	esac
