@@ -36,7 +36,9 @@ snap_arch_to_qemu() {
     riscv64) printf 'riscv64' ;;
     s390x) printf 's390x' ;;
     ppc64el) printf 'ppc64' ;;
-    i386) printf 'i386' ;;
+    # qemu-system-x86_64 runs 32-bit guests too (the vm component has no
+    # qemu-system-i386)
+    i386) printf 'x86_64' ;;
     *) die "unsupported architecture: ${1}" ;;
     esac
 }

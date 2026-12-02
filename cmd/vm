@@ -348,11 +348,14 @@ _build_machine_flags() {
 	esac
 
 	# Without KVM, emulate the most capable CPU: QEMU's default for arm64
-	# virt is the 32-bit cortex-a15, which cannot boot a 64-bit guest.
-	if [ "${arch}" = "$(uname_to_snap_arch)" ] && [ -e /dev/kvm ]; then
+	# virt is the 32-bit cortex-a15, which cannot boot a 64-bit guest. KVM
+	# only when /dev/kvm opens: outside the kvm group qemu would fail.
+	kvm_flags='-cpu max'
+	[ "${arch}" = "$(uname_to_snap_arch)" ] && [ -e /dev/kvm ] || return 0
+	if [ -r /dev/kvm ] && [ -w /dev/kvm ]; then
 		kvm_flags='-enable-kvm -cpu host'
 	else
-		kvm_flags='-cpu max'
+		say "${DIM}Emulating the CPU (slow): /dev/kvm can't be used — join the kvm group with sudo usermod -aG kvm \$USER, then log in again${RESET}"
 	fi
 }
 
@@ -432,17 +435,21 @@ _build_disk_flags() {
 	disk_flags="file=${_bdf_overlay},if=none,format=qcow2,id=disk1"
 }
 
-# Whether the VM boots from UEFI firmware we provide: always with secure
-# boot, and without it on every arch but i386 (which keeps QEMU's BIOS).
+# Whether the VM boots from UEFI firmware we provide: every arch but i386,
+# which has none and keeps QEMU's BIOS, secure boot or not.
 _needs_firmware() {
-	[ "${sb}" -eq 1 ] || [ "${arch}" != "i386" ]
+	[ "${arch}" != "i386" ]
 }
 
 # Sets fw_flags for UEFI (secure boot or not). No-ops when the VM uses the
-# BIOS.
+# BIOS (saying so when secure boot was asked for).
 _build_fw_flags() {
 	fw_flags=''
-	_needs_firmware || return 0
+	if ! _needs_firmware; then
+		[ "${sb}" -ne 1 ] ||
+			say "${DIM}i386 boots QEMU's BIOS: no UEFI firmware, so no secure boot.${RESET}"
+		return 0
+	fi
 	setup_firmware "${arch}" "${sb}"
 	fw_vars="${workdir}/fw_vars.fd"
 	# Reuse existing vars if present (allows persistent SB state across runs)
@@ -589,7 +596,7 @@ do_run() {
 			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM name (default: from the image file name)"
-			help_option "--arch <arch>" "Target architecture (default: host)"
+			help_option "--arch <arch>" "amd64, arm64, armhf, i386 or riscv64 (default: host)"
 			help_option "--sb / --no-sb" "Enable/disable UEFI secure boot (default: sb)"
 			help_option "--in-place" "Write the image itself (default: an overlay)"
 			help_option "--tpm / --no-tpm" "Enable/disable TPM emulation"
@@ -622,6 +629,8 @@ do_run() {
 			;;
 		--arch)
 			[ -n "${2:-}" ] || die "--arch requires an argument"
+			vm_arch_ok "${2}" ||
+				die "--arch: '${2}' isn't an architecture idiot vm boots ($(printf '%s' "${VM_ARCHES}" | sed 's/ /, /g'))"
 			arch="${2}"
 			shift
 			;;
@@ -720,6 +729,8 @@ do_run() {
 		image="$(vm_conf_get "${name}" image)"
 		[ ! -f "${image}" ] || image_refuse_compressed "${image}" "the image of VM '${name}', ${image},"
 		arch="$(vm_conf_get "${name}" arch)"
+		vm_arch_ok "${arch}" ||
+			die "VM '${name}' is for ${arch:-an unknown architecture}, which idiot vm doesn't boot — start over: idiot vm delete ${name}"
 		sb="$(vm_conf_get "${name}" sb)"
 		in_place="$(vm_conf_get "${name}" in_place)"
 		[ -n "${tpm}" ] || tpm="$(vm_conf_get "${name}" tpm)"

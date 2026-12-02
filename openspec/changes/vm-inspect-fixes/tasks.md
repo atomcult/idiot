@@ -13,17 +13,17 @@
 
 ## 2. KVM and architectures in `vm boot`
 
-- [ ] 2.1 In `_build_machine_flags`, use KVM only when `/dev/kvm` is readable and writable. When it exists but isn't, say (DIM, stderr) that the CPU is emulated because `/dev/kvm` can't be used, naming `sudo usermod -aG kvm $USER` and a new login. Verify: as a non-root user outside the `kvm` group on a host with `/dev/kvm`, `idiot vm boot --detach <blank.img>` prints the note and the VM starts (`idiot vm list` shows it running).
-- [ ] 2.2 Add `VM_ARCHES='amd64 arm64 armhf i386 riscv64'` to `share/vm.sh`. Check `--arch` against it while parsing, failing with the list. An existing VM whose recorded arch isn't in it fails naming `idiot vm delete`. Verify: `idiot vm boot --arch x86 core.img` fails listing the five, and `ls ${IDIOT_VM_DIR}` has no `core`.
-- [ ] 2.3 Make `_needs_firmware` false for i386 whatever `sb` is, and say once at boot that i386 boots QEMU's BIOS without secure boot when `sb` is 1. Verify: `idiot vm boot --detach --arch i386 blank.img` on amd64 starts the VM, with the note and no "UEFI firmware is not supported".
-- [ ] 2.4 Add to `tests/bare-host.d/vm-second`:
+- [x] 2.1 In `_build_machine_flags`, use KVM only when `/dev/kvm` is readable and writable. When it exists but isn't, say (DIM, stderr) that the CPU is emulated because `/dev/kvm` can't be used, naming `sudo usermod -aG kvm $USER` and a new login. Verify: as a non-root user outside the `kvm` group on a host with `/dev/kvm`, `idiot vm boot --detach <blank.img>` prints the note and the VM starts (`idiot vm list` shows it running).
+- [x] 2.2 Add `VM_ARCHES='amd64 arm64 armhf i386 riscv64'` to `share/vm.sh`. Check `--arch` against it while parsing, failing with the list. An existing VM whose recorded arch isn't in it fails naming `idiot vm delete`. Verify: `idiot vm boot --arch x86 core.img` fails listing the five, and `ls ${IDIOT_VM_DIR}` has no `core`.
+- [x] 2.3 Make `_needs_firmware` false for i386 whatever `sb` is, and say once at boot that i386 boots QEMU's BIOS without secure boot when `sb` is 1. Verify: `idiot vm boot --detach --arch i386 blank.img` on amd64 starts the VM, with the note and no "UEFI firmware is not supported".
+- [x] 2.4 Add to `tests/bare-host.d/vm-second`:
   - `--arch x86` refused, with no VM left;
   - a cross-architecture TCG boot: a blank image with `--detach --arch arm64 --no-sb` (on amd64; amd64 on arm64) whose `serial.log` shows the UEFI firmware's output within 60 s, then `vm stop`;
   - `--arch i386` on a blank image starts.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.5 Update `cmd/vm`'s `--arch` help line to list the architectures. Update the README and `skills/using-idiot/references/classic-vs-core.md`: emulation when `/dev/kvm` can't be used, and i386 BIOS-only. Verify: `idiot vm --help`, and grep for `i386` in both.
-- [ ] 2.6 Run `make check` until it passes, then commit: `fix(vm): use KVM only when /dev/kvm opens, and check --arch before creating a VM`.
+- [x] 2.5 Update `cmd/vm`'s `--arch` help line to list the architectures. Update the README and `skills/using-idiot/references/classic-vs-core.md`: emulation when `/dev/kvm` can't be used, and i386 BIOS-only. Verify: `idiot vm --help`, and grep for `i386` in both.
+- [x] 2.6 Run `make check` until it passes, then commit: `fix(vm): use KVM only when /dev/kvm opens, and check --arch before creating a VM`.
 
 ## 3. Boot claims
 

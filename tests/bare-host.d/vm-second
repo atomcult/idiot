@@ -8,7 +8,9 @@
 # --port another VM forwards is refused naming it, a recorded one moves up
 # and vm list shows it; --memory/--cpus reach qemu, vm list and the next
 # boot, and an impossible size is refused; --in-place and an overlay of one
-# image don't run together, two overlays do; vm stop leaves no qemu or swtpm.
+# image don't run together, two overlays do; vm stop leaves no qemu or swtpm;
+# compressed images and unknown architectures are refused, another
+# architecture boots under emulation, i386 on the BIOS.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -21,7 +23,7 @@ installed vm && installed tpm || {
 work="$(mktemp -d)"
 export IDIOT_VM_DIR="${work}/vm"
 cleanup() {
-	for n in a b c size; do
+	for n in a b c size cross i386; do
 		idiot vm stop --force "${n}" >/dev/null 2>&1
 	done
 	rm -rf "${work:?}"
@@ -73,6 +75,35 @@ expect "a gzipped image is refused with the command that decompresses it" \
 [ ! -e "${IDIOT_VM_DIR}/gz" ] && ok "vm-second: a compressed image creates no VM" ||
 	fail "vm-second: a compressed image left ${IDIOT_VM_DIR}/gz"
 rm -f "${work}/gz.img"
+
+# an architecture idiot vm doesn't boot: refused before anything is written
+expect "--arch x86 is refused, listing the architectures" \
+	"isn't an architecture idiot vm boots (amd64, arm64, armhf, i386, riscv64)" \
+	idiot vm boot --detach --no-gfx --arch x86 --name x86 "${work}/two.img"
+[ ! -e "${IDIOT_VM_DIR}/x86" ] && ok "vm-second: --arch x86 creates no VM" ||
+	fail "vm-second: --arch x86 left ${IDIOT_VM_DIR}/x86"
+
+# another architecture, emulated (TCG): its UEFI firmware starts
+case "$(dpkg --print-architecture)" in
+arm64) other=amd64 ;;
+*) other=arm64 ;;
+esac
+out="$(idiot vm boot --detach --no-gfx --no-sb --arch "${other}" --name cross "${work}/two.img" </dev/null 2>&1)" ||
+	fail "vm-second: --arch ${other} boot: ${out}"
+for _ in $(seq 60); do
+	grep -aqi 'uefi\|bdsdxe\|edk' "${IDIOT_VM_DIR}/cross/serial.log" 2>/dev/null && break
+	sleep 1
+done
+grep -aqi 'uefi\|bdsdxe\|edk' "${IDIOT_VM_DIR}/cross/serial.log" 2>/dev/null &&
+	ok "vm-second: an ${other} VM boots its UEFI firmware under emulation" ||
+	fail "vm-second: ${other} under TCG: $(tr -d '\r' <"${IDIOT_VM_DIR}/cross/serial.log" 2>&1 | head -c 200)"
+idiot vm stop --force cross >/dev/null 2>&1
+
+# i386: QEMU's BIOS, secure boot or not
+out="$(idiot vm boot --detach --no-gfx --arch i386 --name i386 "${work}/two.img" </dev/null 2>&1)" &&
+	printf '%s' "${out}" | grep -q "i386 boots QEMU's BIOS" && row i386 | grep -q ' running ' &&
+	ok "vm-second: an i386 VM starts on QEMU's BIOS, saying so" || fail "vm-second: i386: ${out}"
+idiot vm stop --force i386 >/dev/null 2>&1
 
 # b recorded 18080:80 before: it moves up while a has 18080
 out="$(idiot vm boot --detach --no-gfx --name b "${work}/one.img" </dev/null 2>&1)" ||

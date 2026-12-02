@@ -280,6 +280,13 @@ image you'll inspect or flash afterwards). The image, `--arch`, `--sb` and
 `--memory` and `--cpus` can change on any boot and are remembered. A VM
 gets 2 GB and all of the host's CPUs unless told otherwise.
 
+`--arch` is one of amd64, arm64, armhf, i386 and riscv64. The host's own
+architecture runs with KVM when you can open `/dev/kvm`; otherwise (another
+architecture, or you're not in the `kvm` group yet, which `vm boot` points
+out) the CPU is emulated, which is slow. armhf and riscv64 have no
+secure-boot firmware and boot without it; i386 has no UEFI firmware at all
+and boots QEMU's BIOS, saying so.
+
 Each VM forwards one host port to its ssh: 8022 for the first, the next
 free one for the others (`--ssh-port` to choose), recorded so `idiot vm
 ssh` finds it. `--port host:guest` forwards more; a host port another

@@ -114,7 +114,10 @@ components, and a host's own copy of a tool always wins:
 
 On Classic, KVM needs the user in the `kvm` group
 (`sudo usermod -aG kvm $USER`, then a new login); `idiot doctor` says when
-`/dev/kvm` isn't accessible.
+`/dev/kvm` isn't accessible, and `idiot vm boot` then emulates the CPU,
+saying so, instead of failing. `--arch` takes amd64, arm64, armhf, i386 and
+riscv64; i386 has no UEFI firmware, so it boots QEMU's BIOS without secure
+boot (said at boot; `--no-sb` isn't needed).
 
 The host's swtpm (`/usr/bin/swtpm`, Classic) runs under an AppArmor profile
 that lets it create sockets only under `~` and `/tmp`. A VM whose state

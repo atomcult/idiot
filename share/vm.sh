@@ -9,6 +9,17 @@
 
 IDIOT_VM_DIR="${IDIOT_VM_DIR:-${IDIOT_DATA_HOME}/vm}"
 
+# The architectures idiot vm boots (a machine type and firmware for each).
+VM_ARCHES='amd64 arm64 armhf i386 riscv64'
+
+# Succeed when $1 is one of VM_ARCHES.
+vm_arch_ok() {
+    case " ${VM_ARCHES} " in
+    *" ${1} "*) return 0 ;;
+    esac
+    return 1
+}
+
 # Print the VM name for image path $1: its file name without the directory
 # and a .img or .raw extension, other characters than [A-Za-z0-9._-] as '-'.
 vm_name_from_image() {
