@@ -40,7 +40,7 @@ SHALL queue nothing in the eval file. It SHALL be a host command.
 
 #### Scenario: Model without prompts
 - **WHEN** the user runs `idiot assertion new model --set model=kiosk --set base=core24 --set grade=signed --snap pc=24/stable --snap pc-kernel=24/stable --snap core24 --snap snapd --no-edit -o -` with stdin not a terminal
-- **THEN** stdout holds one JSON object with `"type": "model"`, `"model": "kiosk"`, `"series": "16"`, every scalar a string, and four entries in `snaps`
+- **THEN** stdout holds one JSON object with `"type": "model"`, `"model": "kiosk"`, `"series": "16"`, every scalar a string, and five entries in `snaps`: the four given and the proposed `console-conf`
 
 #### Scenario: Required value missing without a terminal
 - **WHEN** the user runs `idiot assertion new validation-set --no-edit` with stdin not a terminal and no `--set name=…`
@@ -112,6 +112,25 @@ target architecture SHALL be an error listing the channels that have one.
 A validation-set snap's `presence` SHALL default to `required`, and
 `--snap <name>=invalid` SHALL mark it `invalid` with no revision.
 
+`--snap` SHALL also take a presence, for both types:
+`--snap <name>[=<channel>][,<presence>]`, where `<presence>` is `required`
+or `optional`. `--snap <name>=optional` and `--snap <name>=required`
+SHALL give the presence with no channel. Then:
+- a model snap gets the default channel (`latest/stable`), or keeps its
+  `default-channel` when editing;
+- a validation-set snap being added gets no revision (any revision is
+  allowed), and one already in the draft keeps its revision.
+
+With a channel, a validation-set snap's revision SHALL come from that
+channel, and the presence given SHALL hold. Without a presence, a snap
+already in the draft SHALL keep the presence it has, except that an
+`invalid` snap given a channel becomes `required`. An essential snap of a
+model (snapd, the base, the gadget, the kernel) given a presence SHALL be
+an error naming the snap, before the store is contacted.
+
+`--no-snap <name>` SHALL leave out a snap the writer would propose (see
+"Model essentials"). For an essential snap, it SHALL be an error.
+
 #### Scenario: IDs and types filled
 - **WHEN** the user adds `pc-kernel` with channel `24/stable` to an amd64 model
 - **THEN** its entry has `"name": "pc-kernel"`, `"id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"`, `"type": "kernel"` and `"default-channel": "24/stable"`
@@ -136,6 +155,30 @@ A validation-set snap's `presence` SHALL default to `required`, and
 - **WHEN** the user gives `--snap pc=24/edge` and `pc` has no amd64 revision in `24/edge`
 - **THEN** the writer fails listing the channels where `pc` has an amd64 revision
 
+#### Scenario: Optional snap added to a validation set
+- **WHEN** the user runs `idiot assertion new validation-set --snap hello=optional`
+- **THEN** the `hello` entry has its `id` and `"presence": "optional"`, and no `revision`
+
+#### Scenario: Optional at a revision
+- **WHEN** the user runs `idiot assertion new validation-set --snap core24=latest/stable,optional --arch amd64` and `core24`'s amd64 revision in `latest/stable` is 2307
+- **THEN** the `core24` entry has `"presence": "optional"` and `"revision": "2307"`
+
+#### Scenario: Pinned snap made optional
+- **WHEN** a validation-set draft has `core24` `required` at revision 2307 and the user runs `idiot assertion edit set.json --snap core24=optional`
+- **THEN** the `core24` entry has `"presence": "optional"` and still `"revision": "2307"`
+
+#### Scenario: A channel keeps the presence
+- **WHEN** a validation-set draft has `hello` `optional` with no revision and the user runs `idiot assertion edit set.json --snap hello=latest/stable`
+- **THEN** the `hello` entry has its revision in `latest/stable` and is still `"presence": "optional"`
+
+#### Scenario: Optional model snap
+- **WHEN** the user adds `--snap htop=latest/stable,optional` to a model
+- **THEN** the `htop` entry has `"default-channel": "latest/stable"`, its `id` and `type`, and `"presence": "optional"`
+
+#### Scenario: Essential snap refused
+- **WHEN** the user gives `--snap pc=24/stable,optional` for a model
+- **THEN** the writer fails saying `pc` is an essential snap and can't be given a presence, without contacting the store
+
 ### Requirement: Model essentials
 For a model, the writer SHALL ask for `model`, `base` (default `core26`),
 `grade` (`dangerous`, `signed` or `secured`; default `signed`) and an
@@ -147,7 +190,18 @@ that base and architecture:
 - for amd64, `pc` and `pc-kernel`, and for arm64 and armhf, `pi` and
   `pi-kernel`, each in the base's track (`26/stable` for `core26`), each
   only when the store has a revision for the model's architecture in that
-  channel.
+  channel;
+- for a base of `core24` or later, `console-conf` in the base's track
+  (`24/stable` for `core24`), with `presence` `optional`, only when the
+  store has a revision for the model's architecture in that channel.
+
+`console-conf` SHALL be proposed only for a new Ubuntu Core model that
+isn't started from another assertion (`--from`, `--from-store`). On a
+terminal it SHALL be asked like the essential snaps, with the proposal as
+the default, and the answer `none` SHALL leave it out. Without a
+terminal it SHALL be included unless `--no-snap console-conf` is given.
+When the store has no revision for the architecture in that channel, it
+SHALL be left out, saying so on stderr.
 
 For any other architecture, and for a proposed gadget or kernel the store
 has no revision of for the architecture in that channel, it SHALL ask for
@@ -161,7 +215,7 @@ sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 
 #### Scenario: Essentials for core24 on amd64
 - **WHEN** the user writes an amd64 model with base `core24` and accepts the proposed essentials
-- **THEN** `snaps` holds `pc` and `pc-kernel` with `default-channel` `24/stable`, and `core24` and `snapd` with `latest/stable`, none with `presence`
+- **THEN** `snaps` holds `pc` and `pc-kernel` with `default-channel` `24/stable`, and `core24` and `snapd` with `latest/stable`, none with `presence`, and `console-conf` with `default-channel` `24/stable` and `presence` `optional`
 
 #### Scenario: An Ubuntu Core model is still the default
 - **WHEN** the user runs `idiot assertion new model --no-edit -o -` without a terminal, with no `--classic` and no `classic` header given
@@ -173,7 +227,7 @@ sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 
 #### Scenario: core26 by default
 - **WHEN** the user writes an amd64 model without giving a base and accepts the proposed essentials
-- **THEN** `base` is `core26`, and `snaps` holds `pc` and `pc-kernel` with `default-channel` `26/stable` and `core26` and `snapd` with `latest/stable`
+- **THEN** `base` is `core26`, and `snaps` holds `pc` and `pc-kernel` with `default-channel` `26/stable`, `core26` and `snapd` with `latest/stable`, and `console-conf` with `default-channel` `26/stable` and `presence` `optional`
 
 #### Scenario: No revision for the architecture
 - **WHEN** the user writes an armhf model with base `core26` on a terminal, and `pi-kernel` has no armhf revision in `26/stable`
@@ -182,6 +236,18 @@ sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 #### Scenario: No revision without a terminal
 - **WHEN** the same armhf model is written with `--no-edit` and no `--snap` for the kernel, without a terminal
 - **THEN** the command fails naming `pi-kernel` and the channels where it has an armhf revision, and writes nothing
+
+#### Scenario: console-conf left out
+- **WHEN** the user runs `idiot assertion new model --no-edit --no-snap console-conf -o -` without a terminal for an amd64 core24 model
+- **THEN** the draft has the essential snaps and no `console-conf`
+
+#### Scenario: No console-conf before core24
+- **WHEN** the user writes an amd64 model with base `core22`
+- **THEN** `console-conf` is not proposed
+
+#### Scenario: No console-conf from a template
+- **WHEN** the user runs `idiot assertion new model --from kiosk.model` and `kiosk.model` has no `console-conf`
+- **THEN** `console-conf` is not added
 
 ### Requirement: System users
 For a system-user, the writer SHALL ask for `email`, `username` (a
@@ -556,7 +622,13 @@ In the snaps table:
   active store and accepting a typed name;
 - Enter on a snap's channel SHALL offer only the channels with a revision
   for the target architecture;
-- `d` SHALL remove a snap.
+- `d` SHALL remove a snap;
+- `p` SHALL change a snap's presence: for a model, between `required` and
+  `optional`; for a validation set, from `required` to `optional` to
+  `invalid` and back to `required`, with `invalid` dropping the revision.
+  On a model's essential snap, `p` SHALL change nothing and say the snap
+  is always required. The presence chosen SHALL hold when the writer
+  fills the snap in from the store.
 
 Values the writer fills in from the store or derives (`id`, `type`,
 `revision`, a default `sequence`, `timestamp`, `format`) SHALL be shown
@@ -625,6 +697,14 @@ When editing (`idiot assertion edit`):
 #### Scenario: Password outside the sheet
 - **WHEN** the user marks a password to be set in a system-user's sheet and presses `w`
 - **THEN** the sheet closes, the writer asks for the password twice with echo off, and the draft holds only its hash
+
+#### Scenario: Optional from the sheet
+- **WHEN** the user highlights `console-conf` in a model's sheet, presses `p`, then `w`
+- **THEN** the written model has `console-conf` with `"presence": "required"`
+
+#### Scenario: Presence on an essential snap
+- **WHEN** the user highlights `pc` in a model's sheet and presses `p`
+- **THEN** nothing changes, and the sheet says `pc` is an essential snap and always required
 
 ### Requirement: Listing published assertions
 `idiot assertion list validation-set|confdb-schema [<name>] [--sequence
