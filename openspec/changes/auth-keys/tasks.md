@@ -8,9 +8,9 @@
 
 ## 2. The shared key lookup
 
-- [ ] 2.1 Add `share/keys.sh`: `keys_local` (from sign's `_keys`), `keys_account` (from `_key_account`, returning 4 for not registered), and `keys_table` (the join into `ready`/`elsewhere`/`other-account`/`unregistered`/`unknown` rows)
-- [ ] 2.2 Switch `cmd/assertion/sign` to `share/keys.sh`; point the "not registered" and "no keys" messages at `idiot auth keys register <name>`
-- [ ] 2.3 Commit: `refactor(assertion): share the key lookup in share/keys.sh`
+- [x] 2.1 Add `share/keys.sh`: `keys_local` (from sign's `_keys`), `keys_account` (from `_key_account`, returning 4 for not registered), and `keys_table` (the join into `ready`/`elsewhere`/`other-account`/`unregistered`/`unknown` rows)
+- [x] 2.2 Switch `cmd/assertion/sign` to `share/keys.sh`; point the "not registered" and "no keys" messages at `idiot auth keys register <name>`
+- [x] 2.3 Commit: `refactor(assertion): share the key lookup in share/keys.sh`
 
 ## 3. `idiot auth keys`
 

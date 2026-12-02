@@ -14,9 +14,11 @@ date it was registered (when the store gives it), and one status:
 - `unregistered`: on this machine and registered to no account.
 
 With no active credential, it SHALL list only the local keys. It SHALL
-still tell `other-account` from `unregistered` by looking up each key's
-account-key assertion anonymously, and it SHALL say on stderr that keys
-registered elsewhere need a credential.
+still tell a registered key from an `unregistered` one by looking up each
+key's account-key assertion anonymously: a registered key gets the status
+`registered` and names the account it is registered to (with no
+credential there is no account to call `ready` or `other-account`). It
+SHALL say on stderr that keys registered elsewhere need a credential.
 
 It SHALL write the rows to stdout: aligned columns by default, or one
 tab-separated line per key with `--tsv` (status, name, fingerprint,
@@ -44,7 +46,7 @@ SHALL queue nothing in the eval file.
 
 #### Scenario: No credential
 - **WHEN** no credential is active and the user runs `idiot auth keys`
-- **THEN** the local keys are listed with their status from anonymous lookups, stderr says that registered keys not on this machine need a credential, and the exit status is zero
+- **THEN** the local keys are listed as `registered` (with their account) or `unregistered` from anonymous lookups, stderr says that registered keys not on this machine need a credential, and the exit status is zero
 
 #### Scenario: Machine-readable
 - **WHEN** the user runs `idiot auth keys --json | jq -r '.[] | select(.status == "ready") | .name'`

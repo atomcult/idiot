@@ -7,6 +7,7 @@
 include creds.sh
 include assertion.sh
 include fzf.sh
+include keys.sh
 
 USAGE="usage: idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]"
 
@@ -28,37 +29,14 @@ _cleanup() {
 	[ -z "${work:-}" ] || rm -rf "${work:?}"
 }
 
-# Prints the keys snap knows: "name<TAB>sha3-384" lines.
-_keys() {
-	snap keys 2>/dev/null | awk 'NR > 1 && NF >= 2 { print $1 "\t" $2 }'
-}
-
-# Sets key_account and key_since for the key with SHA3-384 $1 from its
-# account-key in the store; returns 4 when it isn't registered, 1 when the
-# store can't be asked.
-_key_account() {
-	key_account='' key_since=''
-	_ka_h="$(store_helper)" || return 1
-	_ka_rc=0
-	"${_ka_h}" assertion account-key "public-key-sha3-384=${1}" \
-		>"${work}/account-key" 2>/dev/null || _ka_rc=$?
-	case "${_ka_rc}" in
-	0) ;;
-	4) return 4 ;;
-	*) return 1 ;;
-	esac
-	key_account="$(awk '/^$/ { exit } /^account-id: / { print $2; exit }' "${work}/account-key")"
-	key_since="$(awk '/^$/ { exit } /^since: / { print $2; exit }' "${work}/account-key")"
-}
-
 # Picks the key on the terminal: each key with the account it is
 # registered to, the one registered to $1 first. Prints its name.
 _pick_key() {
 	while IFS="${AS_TAB}" read -r _pk_name _pk_sha; do
 		_pk_rc=0
-		_key_account "${_pk_sha}" || _pk_rc=$?
+		keys_account "${_pk_sha}" || _pk_rc=$?
 		case "${_pk_rc}" in
-		0) _pk_acct="${key_account}" ;;
+		0) _pk_acct="${keys_acct}" ;;
 		4) _pk_acct="not registered" ;;
 		*) _pk_acct="(couldn't ask the store)" ;;
 		esac
@@ -131,9 +109,9 @@ main() {
 	[ "${out}" = - ] || [ ! -e "${out}" ] || die "${out} already exists — pick another with -o <file>"
 
 	require snap "install snapd"
-	_keys >"${work}/keys"
+	keys_local >"${work}/keys"
 	[ -s "${work}/keys" ] ||
-		die "snap has no keys — create one with: snap create-key <name>, then register it with: snapcraft register-key <name>"
+		die "snap has no keys — create one with: snap create-key <name>, then register it with: idiot auth keys register <name>"
 	authority="$(as_get authority-id || :)"
 	if [ -z "${key}" ]; then
 		if [ "${as_tty}" -eq 1 ]; then
@@ -148,19 +126,19 @@ main() {
 	[ -n "${sha}" ] || die "snap has no key named '${key}' — see: snap keys"
 
 	rc=0
-	_key_account "${sha}" || rc=$?
+	keys_account "${sha}" || rc=$?
 	case "${rc}" in
 	0)
-		if [ "${key_account}" != "${authority}" ]; then
-			say "${YELLOW}!${RESET} key ${BOLD}${key}${RESET} is registered to ${key_account}, not ${authority} (the authority-id) — devices won't accept the signature"
+		if [ "${keys_acct}" != "${authority}" ]; then
+			say "${YELLOW}!${RESET} key ${BOLD}${key}${RESET} is registered to ${keys_acct}, not ${authority} (the authority-id) — devices won't accept the signature"
 		fi
 		ts="$(as_get timestamp || as_get since || :)"
-		if [ -n "${ts}" ] && [ -n "${key_since}" ] &&
-			[ "$(date -u -d "${ts}" +%s 2>/dev/null || echo 0)" -lt "$(date -u -d "${key_since}" +%s 2>/dev/null || echo 0)" ]; then
-			say "${YELLOW}!${RESET} the timestamp ${ts} is before the key's registration (${key_since}) — snapd will refuse it; move it on with: idiot assertion edit ${file}"
+		if [ -n "${ts}" ] && [ -n "${keys_since}" ] &&
+			[ "$(date -u -d "${ts}" +%s 2>/dev/null || echo 0)" -lt "$(date -u -d "${keys_since}" +%s 2>/dev/null || echo 0)" ]; then
+			say "${YELLOW}!${RESET} the timestamp ${ts} is before the key's registration (${keys_since}) — snapd will refuse it; move it on with: idiot assertion edit ${file}"
 		fi
 		;;
-	4) say "${YELLOW}!${RESET} key ${BOLD}${key}${RESET} isn't registered in the store — register it with: snapcraft register-key ${key}" ;;
+	4) say "${YELLOW}!${RESET} key ${BOLD}${key}${RESET} isn't registered in the store — register it with: idiot auth keys register ${key}" ;;
 	*) say "${YELLOW}!${RESET} couldn't ask the store which account key ${BOLD}${key}${RESET} is registered to — signing anyway" ;;
 	esac
 
