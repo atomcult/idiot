@@ -4,8 +4,11 @@
 
 IDIOT_STORES_DIR="${IDIOT_STORES_DIR:-${IDIOT_DATA_HOME}/stores}"
 
-# Die unless a store named $1 exists.
+# Die unless $1 is a valid store name and a store of that name exists.
+# Every reader of a saved name comes through here, so a name like
+# ../auth/x never reaches a path.
 require_store() {
+    validate_store_name "${1}"
     [ -f "${IDIOT_STORES_DIR}/${1}" ] || die "store '${1}' not found"
 }
 

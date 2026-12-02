@@ -22,8 +22,11 @@ ensure_auth_dir() {
     chmod 700 "${IDIOT_AUTH_DIR}"
 }
 
-# Die unless a credential named $1 exists.
+# Die unless $1 is a valid credential name and a credential of that name
+# exists. Every reader of a saved name comes through here, so a name like
+# .store.x or ../stores/x never reaches a path.
 require_cred() {
+    validate_cred_name "${1}"
     [ -f "${IDIOT_AUTH_DIR}/${1}" ] || die "credentials '${1}' not found"
 }
 

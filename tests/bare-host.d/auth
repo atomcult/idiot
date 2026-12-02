@@ -1,0 +1,83 @@
+#!/bin/bash
+# tests/bare-host.d/auth - saved credential and store names under the snap
+#
+# Usage: auth   (offline)
+# Builds a fake store credential (a V1 macaroon with a dummy signature),
+# then checks: auth export to stdout gives the file's bytes and -f writes a
+# private file; names that aren't saved names (.store.x, ../stores/x,
+# ../auth/x) are refused by auth remove/export and store remove/use, and
+# nothing is touched.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+# One V1 macaroon packet: 4 hex digits of length (all of it), key, value.
+_pkt() {
+	_b="${1} ${2}"
+	printf '%04x%s\n' $((${#_b} + 5)) "${_b}"
+}
+# A base64url V1 macaroon: location, identifier, first-party caveats.
+_mac() {
+	{
+		_pkt location "${1}"
+		_pkt identifier "${2}"
+		shift 2
+		for _c in "$@"; do _pkt cid "${_c}"; done
+		printf '002fsignature '
+		head -c 32 /dev/zero
+		printf '\n'
+	} | base64 -w0 | tr '+/' '-_' | tr -d '='
+}
+# A credential whose root caveat expires at $1 (none when empty).
+_cred() {
+	_loc=myapps.developer.ubuntu.com
+	if [ -n "${1}" ]; then
+		_r="$(_mac "${_loc}" root-id "${_loc}|expires|${1}")"
+	else
+		_r="$(_mac "${_loc}" root-id "${_loc}|valid_since|2026-01-01T00:00:00")"
+	fi
+	_d="$(_mac login.ubuntu.com dis-id 'login.ubuntu.com|account|eyJ4IjogMX0=')"
+	printf '{"t":"u1-macaroon","v":{"r":"%s","d":"%s"}}' "${_r}" "${_d}" | base64 -w0
+}
+
+work="$(mktemp -d)"
+auth="${HOME}/snap/idiot/common/auth"
+stores="${HOME}/snap/idiot/common/stores"
+_cred "$(date -u -d '+30 days' +%Y-%m-%dT%H:%M:%S.000123)" >"${work}/a.cred"
+idiot auth import bare-auth "${work}/a.cred" 2>/dev/null
+# a pairing record beside it, for auth remove .store.<name> to aim at
+(umask 077 && printf 'store: \n' >"${auth}/.store.bare-auth")
+idiot store add bare-auth-store bareauthstoreid 2>/dev/null
+
+# auth export: stdout is the file's bytes, -f writes it private
+idiot auth export bare-auth >"${work}/out" 2>/dev/null
+cmp -s "${work}/out" "${auth}/bare-auth" &&
+	ok "auth: export prints the credential file's bytes" ||
+	fail "auth: export to stdout differs from the file"
+(umask 022 && idiot auth export bare-auth -f "${work}/exported" 2>/dev/null)
+[ "$(stat -c %a "${work}/exported" 2>/dev/null)" = 600 ] && cmp -s "${work}/exported" "${auth}/bare-auth" &&
+	ok "auth: export -f writes a 0600 copy under umask 022" ||
+	fail "auth: export -f: mode $(stat -c %a "${work}/exported" 2>&1)"
+
+# refused <what> <words...>: fails saying the name is invalid
+refused() {
+	_what="${1}"
+	shift
+	_e="$(idiot "$@" 2>&1 >/dev/null)" && _rc=0 || _rc=$?
+	[ "${_rc}" -ne 0 ] && printf '%s' "${_e}" | grep -q 'invalid' &&
+		ok "auth: ${_what} is refused as an invalid name" ||
+		fail "auth: ${_what}: rc ${_rc}, stderr '${_e}'"
+}
+refused "auth remove .store.bare-auth" auth remove .store.bare-auth
+refused "auth export ../stores/bare-auth-store" auth export ../stores/bare-auth-store
+refused "store remove ../auth/bare-auth" store remove ../auth/bare-auth
+before="${UBUNTU_STORE_ID-unset}"
+refused "store use ../auth/bare-auth" store use ../auth/bare-auth
+[ -f "${auth}/bare-auth" ] && [ -f "${auth}/.store.bare-auth" ] && [ -f "${stores}/bare-auth-store" ] &&
+	[ "${UBUNTU_STORE_ID-unset}" = "${before}" ] &&
+	ok "auth: nothing was removed, and UBUNTU_STORE_ID is unchanged" ||
+	fail "auth: a refused name touched something (UBUNTU_STORE_ID=${UBUNTU_STORE_ID-unset})"
+
+idiot store remove bare-auth-store 2>/dev/null
+idiot auth remove bare-auth 2>/dev/null
+rm -rf "${work:?}"

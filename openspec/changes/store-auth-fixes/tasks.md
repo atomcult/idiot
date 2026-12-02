@@ -1,14 +1,14 @@
 ## 1. Saved names validated on every read
 
-- [ ] 1.1 In `share/stores.sh` `require_store`, call `validate_store_name "${1}"` first; in `share/creds.sh` `require_cred`, call `validate_cred_name "${1}"` first. Update both header comments. Verify: `idiot store remove ../auth/x`, `idiot store use ../auth/x`, `idiot auth remove .store.x` and `idiot auth export ../stores/x` each fail with the invalid-name error, and the target files are untouched.
-- [ ] 1.2 Add a new offline check file `tests/bare-host.d/auth` (fake credentials built as in `tests/bare-host.d/expiry`), register it in `tests/bare-host`'s check list and header, and cover:
+- [x] 1.1 In `share/stores.sh` `require_store`, call `validate_store_name "${1}"` first; in `share/creds.sh` `require_cred`, call `validate_cred_name "${1}"` first. Update both header comments. Verify: `idiot store remove ../auth/x`, `idiot store use ../auth/x`, `idiot auth remove .store.x` and `idiot auth export ../stores/x` each fail with the invalid-name error, and the target files are untouched.
+- [x] 1.2 Add a new offline check file `tests/bare-host.d/auth` (fake credentials built as in `tests/bare-host.d/expiry`), register it in `tests/bare-host`'s check list and header, and cover:
   - `auth export <name>` to stdout (the file's exact bytes) and `-f <file>` (mode 0600 under `umask 022`);
   - `auth remove .store.<name>` and `auth export ../stores/<name>` refused, nothing touched;
   - `store remove ../auth/<name>` and `store use ../auth/<name>` refused, the credential still there and `UBUNTU_STORE_ID` unchanged.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.3 Add to `tests/bare-host.d/store` the refusals of `store add ../x <id>` (nothing written) and `store add <existing> <id>` (ID unchanged). Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.4 Run `make check` until it passes, then commit: `fix(store,auth): validate saved store and credential names on every use`.
+- [x] 1.3 Add to `tests/bare-host.d/store` the refusals of `store add ../x <id>` (nothing written) and `store add <existing> <id>` (ID unchanged). Verify: bare-host in a `local:` container, or ask the user.
+- [x] 1.4 Run `make check` until it passes, then commit: `fix(store,auth): validate saved store and credential names on every use`.
 
 ## 2. Not shown versus failed
 
