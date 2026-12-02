@@ -5,8 +5,9 @@
 # Checks idiot __complete through the snap (confined, without the shell
 # integration): a group's subcommands, the top level without old names,
 # vm's own subcommands and options, an option's value, a fixed list, a
-# saved credential, :files, an empty answer, never anything on stderr, and
-# quick enough for a Tab. Then the completion idiot init sets up: bash's
+# saved credential, :files, an empty answer, snaps and channels from the
+# snap cache (per store, private), never anything on stderr, and quick
+# enough for a Tab. Then the completion idiot init sets up: bash's
 # function fills COMPREPLY for idiot and iot; zsh and fish when the
 # container has them.
 
@@ -53,6 +54,33 @@ fi
 cpl "bh-complete" auth use bh-c
 cpl "bh-complete" store snaps --cred bh-c
 [ "${made}" -eq 0 ] || rm -f "${auth_dir:?}/bh-complete" "${auth_dir:?}/.store.bh-complete"
+
+# snaps and channels from the snap cache: written the way the host side
+# writes it (snapcache.sh from the snap, outside confinement), read by the
+# confined __complete; only in test stores, removed afterwards
+cache_dir="${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}"
+cache="${cache_dir}/complete"
+sc() { IDIOT_CACHE_DIR="${cache_dir}" UBUNTU_STORE_ID="${1}" sh -c '. /snap/idiot/current/lib/idiot/share/snapcache.sh; '"${2}"; }
+# cpls <store id> <expected> <words...>: cpl with that store active
+cpls() (
+	export UBUNTU_STORE_ID="${1}"
+	shift
+	cpl "$@"
+)
+printf 'ce-dummy\nce-tools\nBad_Name\n' | sc bhcomplete snapcache_add_snaps
+printf 'latest/stable\n2.0/edge\n' | sc bhcomplete 'snapcache_set_channels ce-dummy'
+printf 'ce-elsewhere\n' | sc bhother snapcache_add_snaps
+cpls bhcomplete "ce-dummy ce-tools" store check ce-
+cpls bhcomplete "ce-dummy" store tracks ce-d
+cpls bhcomplete "2.0/edge beta candidate edge latest/stable stable" store check ce-dummy --channel ''
+cpls bhcomplete "latest/stable" store check ce-dummy+comp --channel l
+cpls bhcomplete "beta candidate edge stable" store check ce-unseen --channel ''
+cpls bhother "ce-elsewhere" store channels ce
+cpls bhempty "" store channels ''
+[ "$(stat -c %a "${cache}/bhcomplete/snaps" 2>/dev/null)" = 600 ] &&
+	ok "complete: the snap cache is private (600)" ||
+	fail "complete: the snap cache's mode: $(stat -c %a "${cache}/bhcomplete/snaps" 2>&1)"
+rm -rf "${cache:?}/bhcomplete" "${cache:?}/bhother"
 
 # quick enough for a Tab, through the snap
 start="$(date +%s%N)"

@@ -23,8 +23,8 @@
 
 ## 4. Tests and docs
 
-- [ ] 4.1 `tests/bare-host.d/complete`: seed `~/snap/idiot/common/cache/complete/…` and check `store check ce-`, `store check ce-dummy --channel ''`, another store's names hidden, an empty cache giving no `:files`; remove what it made
+- [x] 4.1 `tests/bare-host.d/complete`: seed `~/snap/idiot/common/cache/complete/…` and check `store check ce-`, `store check ce-dummy --channel ''`, another store's names hidden, an empty cache giving no `:files`; remove what it made
 - [ ] 4.2 Live check, with the user's consent: `idiot store snaps` then Tab after `idiot store check ` in the user's shell
-- [ ] 4.3 Update the using-idiot skill's `idiot init` row (completion knows the snaps idiot's store commands have seen)
+- [x] 4.3 Update the using-idiot skill's `idiot init` row (completion knows the snaps idiot's store commands have seen)
 - [ ] 4.4 `make check`; commit `test(bare-host): completion from the snap cache` and `docs(skill): snap-name completion`
 - [ ] 4.5 bare-host run (`snapcraft pack`, then `tests/bare-host --image local:… idiot_*.snap`) passes
