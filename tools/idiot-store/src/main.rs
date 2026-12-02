@@ -76,7 +76,9 @@ enum Commands {
     /// Several snaps' channel maps, in argument order: `snap <name> <snap-id>
     /// <publisher> <private|public> <title>`, `channel <name> <channel>
     /// <arch> <revision> <version> <released-at> <created-at> <type>
-    /// <base|-> <confinement> <epoch> <size> <sha3-384>`, or `hidden <name>`
+    /// <base|-> <confinement> <epoch> <size> <sha3-384>`, `component <name>
+    /// <channel> <arch> <snap revision> <component> <kind> <revision>
+    /// <version> <created-at> <size> <sha3-384>`, or `hidden <name>`
     ChannelMaps(ChannelMapsArgs),
     /// A snap's revisions and release history (publishers and
     /// collaborators, package_access): `revision ...` and `release ...`
@@ -177,6 +179,10 @@ pub struct InfoArgs {
     /// The store's ID (default: the global store)
     #[arg(long)]
     store: Option<String>,
+    /// Also each revision's components: `component <channel> <arch>
+    /// <snap revision> <name> <kind> <revision> <version> <created-at>`
+    #[arg(long)]
+    components: bool,
     snap: String,
 }
 

@@ -20,7 +20,7 @@ use std::sync::Mutex;
 
 /// What `channel-maps` asks v2 info for: the channel map's revisions with
 /// what the explorer shows and filters on, and the snap's own details.
-const MAP_FIELDS: &str = "architectures,base,confinement,created-at,download,epoch,revision,type,version,publisher,private,title";
+const MAP_FIELDS: &str = "architectures,base,confinement,created-at,download,epoch,revision,type,version,publisher,private,title,resources";
 
 /// Requests in flight at once for `channel-maps`.
 const CONCURRENCY: usize = 4;

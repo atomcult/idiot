@@ -11,7 +11,7 @@ use idiot_store::store::credential::permissions;
 use idiot_store::store::explore::{
     self, Endpoints, HistoryRefusal, Release, Revision, SharedAuth, SnapMeta,
 };
-use idiot_store::store::query::{self, Auth, Channel, Refusal, StoreMember, StoreSnap};
+use idiot_store::store::query::{self, Auth, Channel, Component, Refusal, StoreMember, StoreSnap};
 
 /// The credential from --file, else UBUNTU_STORE_AUTH; None when neither.
 pub(super) fn credential(args: &CredArgs) -> Result<Option<String>, Failure> {
@@ -138,11 +138,21 @@ pub fn run_store_members(args: StoreSnapsArgs) -> Result<(), Failure> {
 
 pub fn run_info(args: InfoArgs) -> Result<(), Failure> {
     let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
-    match query::info(auth.as_mut(), &args.snap, args.store.as_deref())? {
+    match query::info_with(
+        auth.as_mut(),
+        &args.snap,
+        args.store.as_deref(),
+        args.components,
+    )? {
         Some(info) => {
             println!("snap\t{}\t{}", info.name, info.id);
             for c in &info.channels {
                 println!("{}", info_line(c));
+            }
+            for c in &info.channels {
+                for k in &c.components {
+                    println!("{}", component_line(c, k));
+                }
             }
             Ok(())
         }
@@ -158,6 +168,40 @@ fn info_line(c: &Channel) -> String {
     format!(
         "channel\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
         c.name, c.arch, c.revision, c.version, c.released_at, c.kind, c.confinement
+    )
+}
+
+/// A `component` line of `info --components`: channel, arch, snap
+/// revision, then the component's name, kind, revision, version, created.
+fn component_line(c: &Channel, k: &Component) -> String {
+    format!(
+        "component\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        c.name,
+        c.arch,
+        c.revision,
+        dash(&k.name),
+        dash(&k.kind),
+        k.revision,
+        dash(&k.version),
+        dash(&k.created_at)
+    )
+}
+
+/// A `component` line of `channel-maps`: the snap's name, the `info`
+/// fields, then the component's size and sha3-384.
+fn map_component_line(name: &str, c: &Channel, k: &Component) -> String {
+    format!(
+        "component\t{name}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        c.name,
+        c.arch,
+        c.revision,
+        dash(&k.name),
+        dash(&k.kind),
+        k.revision,
+        dash(&k.version),
+        dash(&k.created_at),
+        k.size,
+        dash(&k.sha3_384)
     )
 }
 
@@ -239,6 +283,11 @@ pub fn run_channel_maps(args: ChannelMapsArgs) -> Result<(), Failure> {
                 for c in &map {
                     println!("{}", map_line(name, c));
                 }
+                for c in &map {
+                    for k in &c.components {
+                        println!("{}", map_component_line(name, c, k));
+                    }
+                }
             }
             None => println!("hidden\t{name}"),
         }
@@ -301,6 +350,43 @@ mod tests {
     fn fixture(name: &str) -> String {
         let path = format!("{}/src/testdata/store/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn component_lines() {
+        let map = query::parse_info(&json("info-components.json"));
+        let edge = map.iter().find(|c| c.name == "26.10/edge").unwrap();
+        assert_eq!(
+            component_line(edge, &edge.components[0]),
+            format!(
+                "component\t26.10/edge\tamd64\t{}\t{}\tkernel-modules\t{}\t-\t{}",
+                edge.revision,
+                edge.components[0].name,
+                edge.components[0].revision,
+                edge.components[0].created_at
+            )
+        );
+        let l = map_component_line("pc-kernel", edge, &edge.components[0]);
+        assert!(
+            l.starts_with("component\tpc-kernel\t26.10/edge\tamd64\t"),
+            "{l}"
+        );
+        assert!(l.ends_with(&format!(
+            "\t{}\t{}",
+            edge.components[0].size, edge.components[0].sha3_384
+        )));
+        let stable = map.iter().find(|c| c.name == "latest/stable").unwrap();
+        assert!(stable.components.is_empty());
+    }
+
+    #[test]
+    fn info_lines_unchanged() {
+        // the channel lines `store channels` and `store check` read, as before
+        let map = query::parse_info(&json("info.json"));
+        assert!(map.iter().all(|c| c.components.is_empty()));
+        for c in &map {
+            assert_eq!(info_line(c).split('\t').count(), 8);
+        }
     }
 
     #[test]

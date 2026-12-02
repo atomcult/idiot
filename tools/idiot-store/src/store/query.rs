@@ -397,6 +397,47 @@ pub struct Channel {
     pub epoch: String,
     pub size: u64,
     pub sha3_384: String,
+    /// The revision's components (`fields=resources`; empty otherwise).
+    pub components: Vec<Component>,
+}
+
+/// A component released with a channel's snap revision (an info reply's
+/// `resources`).
+#[derive(Debug, PartialEq, Clone)]
+pub struct Component {
+    pub name: String,
+    /// The type without `component/`, e.g. kernel-modules.
+    pub kind: String,
+    pub revision: u64,
+    pub version: String,
+    pub created_at: String,
+    pub size: u64,
+    pub sha3_384: String,
+    pub url: String,
+}
+
+/// The components in a channel-map entry's `resources`.
+pub fn parse_components(entry: &Value) -> Vec<Component> {
+    entry["resources"]
+        .as_array()
+        .map(|rs| {
+            rs.iter()
+                .map(|r| {
+                    let kind = text(r, "type");
+                    Component {
+                        name: text(r, "name"),
+                        kind: kind.strip_prefix("component/").unwrap_or(&kind).to_string(),
+                        revision: r["revision"].as_u64().unwrap_or(0),
+                        version: text(r, "version"),
+                        created_at: text(r, "created-at"),
+                        size: r["download"]["size"].as_u64().unwrap_or(0),
+                        sha3_384: text(&r["download"], "sha3-384"),
+                        url: text(&r["download"], "url"),
+                    }
+                })
+                .collect()
+        })
+        .unwrap_or_default()
 }
 
 /// An epoch object (`{"read": [..], "write": [..]}`) as snapd prints it:
@@ -431,9 +472,25 @@ pub struct SnapInfo {
 }
 
 pub(crate) fn info_request(c: &Client, snap: &str, store: Option<&str>) -> RequestBuilder {
+    info_request_with(c, snap, store, false)
+}
+
+/// The info request, asking for each revision's components too when
+/// `components` is set.
+pub(crate) fn info_request_with(
+    c: &Client,
+    snap: &str,
+    store: Option<&str>,
+    components: bool,
+) -> RequestBuilder {
+    let fields = if components {
+        format!("{INFO_FIELDS},resources")
+    } else {
+        INFO_FIELDS.to_string()
+    };
     let mut rq = c
         .get(format!("{API}/v2/snaps/info/{snap}"))
-        .query(&[("fields", INFO_FIELDS)])
+        .query(&[("fields", fields)])
         .header("Snap-Device-Series", "16")
         .header("Accept", "application/json");
     if let Some(id) = store {
@@ -449,8 +506,18 @@ pub fn info(
     snap: &str,
     store: Option<&str>,
 ) -> Result<Option<SnapInfo>, StoreError> {
+    info_with(auth, snap, store, false)
+}
+
+/// `info`, with each revision's components when `components` is set.
+pub fn info_with(
+    auth: Option<&mut Auth>,
+    snap: &str,
+    store: Option<&str>,
+    components: bool,
+) -> Result<Option<SnapInfo>, StoreError> {
     let c = client()?;
-    let reply = send(&c, auth, || info_request(&c, snap, store))?;
+    let reply = send(&c, auth, || info_request_with(&c, snap, store, components))?;
     match reply.status {
         StatusCode::NOT_FOUND => Ok(None),
         s if s.is_success() => Ok(Some(snap_info(&reply.json()))),
@@ -495,6 +562,7 @@ pub fn parse_info(json: &Value) -> Vec<Channel> {
                         epoch: epoch_string(&e["epoch"]),
                         size: e["download"]["size"].as_u64().unwrap_or(0),
                         sha3_384: text(&e["download"], "sha3-384"),
+                        components: parse_components(e),
                     }
                 })
                 .collect()
@@ -611,6 +679,22 @@ mod tests {
             body: fixture(name).to_string(),
             wants_refresh: false,
         }
+    }
+
+    #[test]
+    fn components_per_channel() {
+        let map = parse_info(&fixture("info-components.json"));
+        let at = |n: &str, a: &str| map.iter().find(|c| c.name == n && c.arch == a).unwrap();
+        let s64 = at("26.04/stable", "amd64");
+        assert_eq!(s64.components.len(), 3);
+        let k = &s64.components[0];
+        assert_eq!(k.name, "nouveau-ko");
+        assert_eq!(k.kind, "kernel-modules");
+        assert!(k.revision > 0 && k.size > 0 && k.sha3_384.len() == 96);
+        assert!(k.url.starts_with("https://api.snapcraft.io/"));
+        assert_eq!(k.version, "");
+        assert_eq!(at("26.04/stable", "arm64").components.len(), 3);
+        assert!(at("latest/stable", "amd64").components.is_empty());
     }
 
     #[test]

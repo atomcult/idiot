@@ -84,6 +84,10 @@ a fallback.**
   `resources`, idiot-store gets them with one `/v2/snaps/refresh` POST
   per architecture. That POST has an `install` action per channel and
   `fields: ["resources", "revision"]`, snapd's own install path.
+- *Recorded 2026-12-02:* the anonymous info answer for `pc-kernel`
+  (204 channel-map entries) carried `resources` on all 48 entries whose
+  revisions have components, not only the first, so the fallback isn't
+  needed. The fixture is `info-components.json`.
 - *Either way:* the lines idiot-store prints, and so everything in sh,
   stay the same.
 

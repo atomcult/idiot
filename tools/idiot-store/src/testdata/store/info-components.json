@@ -1,0 +1,227 @@
+{
+  "channel-map": [
+    {
+      "channel": {
+        "architecture": "amd64",
+        "name": "stable",
+        "released-at": "2026-11-19T01:26:34.561402+00:00",
+        "risk": "stable",
+        "track": "latest"
+      },
+      "download": {
+        "deltas": [],
+        "sha3-384": "3e8cb612e01713340067e2078b2b2ba485810062e31dc79a3e690193d2929620b141246ddea4180863170d8c5549c32a",
+        "size": 191647744,
+        "url": "https://api.snapcraft.io/api/v1/snaps/download/pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza_3933.snap"
+      },
+      "resources": [],
+      "revision": 3933,
+      "version": "4.4.0-293.327"
+    },
+    {
+      "channel": {
+        "architecture": "amd64",
+        "name": "26.10/edge",
+        "released-at": "2026-11-13T11:45:42.931870+00:00",
+        "risk": "edge",
+        "track": "26.10"
+      },
+      "download": {
+        "deltas": [],
+        "sha3-384": "7f1122d9097dae2e651e031f6a34094843e0c056db7c2ba69bf483fd98828e74bb2431ca341f4f173396d38d6d74ca27",
+        "size": 400347136,
+        "url": "https://api.snapcraft.io/api/v1/snaps/download/pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza_3929.snap"
+      },
+      "resources": [
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-13T11:44:37.504630",
+          "description": "The Nouveau kernel module for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "f46e7938ab4032520e6b2ba9410a67bd070a8bb58a1ebc6ba64d04a47a888a18afb3df41bfce7aaec0141293dd90aec6",
+            "size": 109707264,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nouveau-ko_514"
+          },
+          "name": "nouveau-ko",
+          "revision": 514,
+          "type": "component/kernel-modules",
+          "version": null
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-13T11:44:37.504630",
+          "description": "Nvidia 580-erd driver kernel objects for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "5c4d89ce5e3f7b72867e47c0b2c2bdbf95e5eb7ae78851b7355f130391c97f1458b771afab62a7b5afcfc475426da04c",
+            "size": 125911040,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-ko_305"
+          },
+          "name": "nvidia-580-erd-ko",
+          "revision": 305,
+          "type": "component/kernel-modules",
+          "version": "7.3.0-11.12"
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-13T11:44:37.504630",
+          "description": "Userspace libraries required by the Nvidia 580-erd driver for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "a35f2300fbbd9ac1d18a20d3eba954aa1e9581cec4ae6cb552bbace0428ce5384b78e3b8f77c580e6cfeb6ea6792ee34",
+            "size": 280686592,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-user_305"
+          },
+          "name": "nvidia-580-erd-user",
+          "revision": 305,
+          "type": "component/standard",
+          "version": "580.178.04-0ubuntu1"
+        }
+      ],
+      "revision": 3929,
+      "version": "7.3.0-11.12"
+    },
+    {
+      "channel": {
+        "architecture": "amd64",
+        "name": "26.04/stable",
+        "released-at": "2026-11-19T12:18:25.738067+00:00",
+        "risk": "stable",
+        "track": "26.04"
+      },
+      "download": {
+        "deltas": [],
+        "sha3-384": "a337e6e8b8970f6a858b0590b469b5fc76a853c7a503d538f6fa53da3d3cf4d16eae3d342c49506774efe1a1a5e7513a",
+        "size": 387682304,
+        "url": "https://api.snapcraft.io/api/v1/snaps/download/pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza_3935.snap"
+      },
+      "resources": [
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-14T02:38:31.220211",
+          "description": "The Nouveau kernel module for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "8f6312a715d2c0a11266cabfa1ce129d587dd4a76123ee1643390821342fcd88a2d9818f5aee49cc0c37db2cad330a8c",
+            "size": 109707264,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nouveau-ko_518"
+          },
+          "name": "nouveau-ko",
+          "revision": 518,
+          "type": "component/kernel-modules",
+          "version": null
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-14T02:38:31.220211",
+          "description": "Nvidia 580-erd driver kernel objects for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "581b113a479a7b53ec95a7e1b430f58a048ecbb5ef8bf5d3b4ae35c482930fa0fe05ab5ba948ef3a92a3883d16ef4879",
+            "size": 127975424,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-ko_309"
+          },
+          "name": "nvidia-580-erd-ko",
+          "revision": 309,
+          "type": "component/kernel-modules",
+          "version": "7.0.0-44.44"
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-14T02:38:31.220211",
+          "description": "Userspace libraries required by the Nvidia 580-erd driver for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "eac96a945113b958e5b01decd9a9d7195411efe7be0ba336368c92dff075c90ae9b908ad15a76a522ce7fa6ed6b7592e",
+            "size": 280690688,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-user_309"
+          },
+          "name": "nvidia-580-erd-user",
+          "revision": 309,
+          "type": "component/standard",
+          "version": "580.178.04-0ubuntu0.26.04.1"
+        }
+      ],
+      "revision": 3935,
+      "version": "7.0.0-44.44"
+    },
+    {
+      "channel": {
+        "architecture": "arm64",
+        "name": "26.04/stable",
+        "released-at": "2026-11-19T12:18:28.765356+00:00",
+        "risk": "stable",
+        "track": "26.04"
+      },
+      "download": {
+        "deltas": [],
+        "sha3-384": "4647e6c9778428fbb68884785597c6ccca157e450b1c8f430c28cec4a0956ce72e7632f9d77329b97d826953a4864d9b",
+        "size": 375238656,
+        "url": "https://api.snapcraft.io/api/v1/snaps/download/pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza_3964.snap"
+      },
+      "resources": [
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-17T07:31:03.432129",
+          "description": "The Nouveau kernel module for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "b29ee8f303bd3a937982c20384ff8a99014a22df03b51b2fec45497ef3d21cd1f444d0389092f368adea97ba9b467076",
+            "size": 109785088,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nouveau-ko_525"
+          },
+          "name": "nouveau-ko",
+          "revision": 525,
+          "type": "component/kernel-modules",
+          "version": null
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-17T07:31:03.432129",
+          "description": "Nvidia 580-erd driver kernel objects for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "b8559747ded5e2c6fa76776c2c9f9be8d0496ed4aa34098d581e0935f6fd7935bc16f75a017416ba6d0395d417523d8a",
+            "size": 126119936,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-ko_312"
+          },
+          "name": "nvidia-580-erd-ko",
+          "revision": 312,
+          "type": "component/kernel-modules",
+          "version": "7.0.0-44.44"
+        },
+        {
+          "architectures": [
+            "all"
+          ],
+          "created-at": "2026-11-17T07:31:03.432129",
+          "description": "Userspace libraries required by the Nvidia 580-erd driver for the Ubuntu generic kernel snap",
+          "download": {
+            "sha3-384": "c8fc2d3cc89eb4ccbe5172a721cb129e924fd2fa03f0f38bf53716e618cfc0ede779f217f041ba01d77d23924b567d06",
+            "size": 225583104,
+            "url": "https://api.snapcraft.io/api/v1/snaps/resources/download/snap_pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza.nvidia-580-erd-user_312"
+          },
+          "name": "nvidia-580-erd-user",
+          "revision": 312,
+          "type": "component/standard",
+          "version": "580.178.04-0ubuntu0.26.04.1"
+        }
+      ],
+      "revision": 3964,
+      "version": "7.0.0-44.44"
+    }
+  ],
+  "default-track": null,
+  "name": "pc-kernel",
+  "snap": {},
+  "snap-id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"
+}

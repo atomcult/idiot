@@ -39,3 +39,10 @@ nullable values and currently_released), with a made-up snap ID.
 (`{"assertions": [{"headers", "body"}]}`) as snapcraft's store client reads
 them, with made-up accounts and IDs; sequences and revisions appear both as
 strings and as numbers on purpose.
+
+`info-components.json` is a real, anonymous response for the public
+`pc-kernel` snap (`/v2/snaps/info/pc-kernel?fields=revision,version,download,resources`,
+recorded 2026-12-02), trimmed to four entries (latest/stable amd64, with no
+components, and 26.04/stable amd64 and arm64 and 26.10/edge amd64) and to
+three components each. Every entry of the full answer that has components
+carried its own `resources`, not only the first. It holds no account data.
