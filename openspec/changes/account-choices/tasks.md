@@ -32,6 +32,6 @@
 
 ## 3. Plain mode
 
-- [ ] 3.1 In `as_account_headers` (and the validation set's `account-id`), on a terminal with fzf and more than one saved credential, offer `pick --print-query` over `auth list --tsv --fetch`, with the active account first and expired credentials left out. Apply the same switch as in 2.4 when another credential's account is picked. Verify: run by hand on a terminal with two test credentials (stub helper); the non-terminal path is unchanged, as the existing bare-host checks show.
-- [ ] 3.2 Update the skill's and the README's description of the account defaults. Verify: grep.
-- [ ] 3.3 Run `make check` until it passes, then commit: `feat(assertion): offer saved logins at the brand prompt`.
+- [x] 3.1 In `as_account_headers` (and the validation set's `account-id`), on a terminal with fzf and more than one saved credential, offer `pick --print-query` over `auth list --tsv --fetch`, with the active account first and expired credentials left out. Apply the same switch as in 2.4 when another credential's account is picked. Verify: run by hand on a terminal with two test credentials (stub helper); the non-terminal path is unchanged, as the existing bare-host checks show.
+- [x] 3.2 Update the skill's and the README's description of the account defaults. Verify: grep.
+- [x] 3.3 Run `make check` until it passes, then commit: `feat(assertion): offer saved logins at the brand prompt`.

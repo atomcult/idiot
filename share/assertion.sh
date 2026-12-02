@@ -1059,12 +1059,64 @@ as_refresh_snap() {
     as_set_snap_field "${1}" revision "${_ars_rev}"
 }
 
+# Plain mode on a terminal, with fzf and more than one saved login whose
+# account is known (auth list --tsv --fetch) and that hasn't expired: pick
+# one's account, the one in use ($1) first, or type an ID (prompt $2).
+# Sets as_picked; a login other than the one in use becomes the
+# credential the store lookups use (as_switch_cred). Fails, asking
+# nothing, when there is nothing to pick from.
+as_pick_account() {
+    as_picked=''
+    [ "${as_asking}" -eq 1 ] && command -v fzf >/dev/null 2>&1 || return 1
+    _apa_rows="$("${IDIOT_ROOT}/cmd/auth/list" --tsv --fetch 2>/dev/null |
+        awk -F '\t' -v now="$(date -u +%s)" -v cur="${1}" '
+            $2 != "" && ($4 == "" || $4 > now) {
+                st = ($3 == "" ? "global" : ($3 == "*" ? "any store" : "store " $3))
+                line = $2 "\t" $1 "\t" st
+                if ($2 == cur && first == "") first = line; else rest[++n] = line
+            }
+            END { if (first != "") print first; for (i = 1; i <= n; i++) print rest[i] }')"
+    [ "$(printf '%s\n' "${_apa_rows}" | grep -c .)" -ge 2 ] || return 1
+    _apa="$(printf '%s\n' "${_apa_rows}" | pick account --print-query --delimiter="${AS_TAB}" \
+        --prompt="${2}> " --header='a saved login, or type an account ID')" || :
+    _apa_q="$(printf '%s\n' "${_apa}" | sed -n 1p)"
+    _apa_p="$(printf '%s\n' "${_apa}" | sed -n 2p)"
+    if [ -n "${_apa_p}" ]; then
+        as_picked="$(printf '%s' "${_apa_p}" | cut -f 1)"
+        _apa_c="$(printf '%s' "${_apa_p}" | cut -f 2)"
+        [ "${_apa_c}" = "${cred:-${IDIOT_ACTIVE_CRED:-}}" ] || as_switch_cred "${_apa_c}"
+    elif [ -n "${_apa_q}" ]; then
+        as_picked="${_apa_q}"
+    else
+        as_cancel
+    fi
+}
+
+# Use saved credential $1 for the store lookups from now on (another
+# login's account was picked): said on stderr, warning when it belongs to
+# another store; what was looked up with the other one is looked up again.
+as_switch_cred() {
+    require_cred "${1}"
+    cred="${1}"
+    say "${DIM}The store lookups use credential '${cred}' now${RESET}"
+    include stores.sh
+    warn_store_mismatch "${cred}" "${UBUNTU_STORE_ID:-}"
+    as_prefetch_stop
+    rm -f "${work}"/info.* "${work}/prefetch.done"
+    as_prefetch
+}
+
 # brand-id/account-id ($1, prompt $2) and authority-id, defaulting to the
 # account behind the credential.
 as_account_headers() {
     _ah_acct=''
     as_is_given "${1}" || as_has "${1}" || _ah_acct="$(as_account_id)"
-    as_header "${1}" "${2}" "${_ah_acct}" 1
+    # on a terminal with several saved logins: pick one's account
+    if ! as_is_given "${1}" && ! as_has "${1}" && as_pick_account "${_ah_acct}" "${2}"; then
+        as_set "${1}" "${as_picked}"
+    else
+        as_header "${1}" "${2}" "${_ah_acct}" 1
+    fi
     as_require "${1}" "no credential to take it from"
     as_header authority-id "Signed by (authority-id)" "$(as_get "${1}")" 1
 }
@@ -1405,7 +1457,8 @@ as_sheet_switch() {
     say "${DIM}The store lookups use credential '${cred}' now${RESET}"
     include stores.sh
     warn_store_mismatch "${cred}" "${UBUNTU_STORE_ID:-}"
-    # the answers so far were the other credential's
+    # the answers so far were the other credential's; the snaps are
+    # looked up one by one when writing
     as_prefetch_stop
     : >"${work}/prefetch.list"
     rm -f "${work}"/info.*

@@ -466,7 +466,10 @@ sequence); `a` adds a snap from the ones your credential sees in the
 store (or a name you type) and Enter on one picks among the channels
 with a revision for the architecture; `d` removes it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no
-errors; Escape cancels. `p` on a snap changes its presence. The sheet
+errors; Escape cancels. `p` on a snap changes its presence. Enter on `brand-id` (or a validation
+set's `account-id`) offers your saved logins' accounts: picking another
+login's uses that credential for the store lookups too, and `authority-id`
+follows unless you set it (plain mode offers the same, in fzf). The sheet
 opens straight away, without waiting for the store: the snaps it
 proposes are looked up in the background, one after another on one
 connection, while you edit, and filled in when you write (the sheet opens
