@@ -148,6 +148,7 @@ main() {
 	[ $# -eq 2 ] || die "${USAGE}"
 	for f in "$@"; do
 		[ -f "${f}" ] || die "image not found: ${f}"
+		image_refuse_compressed "${f}"
 	done
 
 	require sfdisk

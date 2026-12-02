@@ -65,7 +65,7 @@ together; the warning says how to fix it and never blocks.
 
 | Command | Does |
 |---|---|
-| `idiot vm boot [--name n] [--arch a] [--tpm] [--no-sb] [--in-place] [--ssh-port p] [--port h:g] [--state-dir d] <image> [-- qemu-args]` | Create and boot a VM (foreground, serial console; Ctrl-a x quits) |
+| `idiot vm boot [--name n] [--arch a] [--tpm] [--no-sb] [--in-place] [--ssh-port p] [--port h:g] [--state-dir d] <image> [-- qemu-args]` | Create and boot a VM (foreground, serial console; Ctrl-a x quits). The image must be raw: an xz/gzip/zstd/bzip2 one (cdimage's `.img.xz`) is refused naming `xz -dk <file>` (or the format's tool); `inspect image`/`diff`/`state` refuse it the same way |
 | `idiot vm boot --name n` | Boot an existing VM again (`idiot vm …` without `boot` is the same) |
 | `idiot vm list` | Name, arch, state, ssh port, image |
 | `idiot vm ssh --name n [ssh-args]` / `scp --name n src dst` | As the lp user, on the VM's forwarded port (`:path` is the guest side for scp) |

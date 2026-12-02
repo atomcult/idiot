@@ -1,15 +1,15 @@
 ## 1. Compressed images
 
-- [ ] 1.1 Add `image_kind <file>` to `share/image.sh` (moved from `cmd/inspect/state`'s `_kind`). It prints `qcow2`, `json`, `xz`, `gzip`, `zstd`, `bzip2` or `image`, from the first bytes. Add `image_compressed_hint <file> <format>`, which prints the decompress command: `-dk` when the name has the format's suffix, `-dc … > <file>.raw` otherwise. Make `cmd/inspect/state` use `image_kind`. Verify: `make check`; on gzip and xz copies of a test image, `sh -c '. share/common.sh; include image.sh; image_kind f'` prints the format.
-- [ ] 1.2 In `cmd/vm` `do_run`, include `image.sh` and refuse a compressed image, given or recorded, before the state directory or `vm.conf` is written. Use the message and hint from the vm spec's "Compressed images". Verify: `idiot vm boot x.img.gz` fails naming `gzip -dk x.img.gz`, and `idiot vm list` doesn't show `x.img`.
-- [ ] 1.3 In `cmd/inspect/image`, `cmd/inspect/diff` and `cmd/inspect/state`, refuse a compressed disk the same way, naming the file, before `image_load`. Verify: `idiot inspect diff a.img b.img.gz` fails naming `b.img.gz`, with empty stdout.
-- [ ] 1.4 Add checks:
+- [x] 1.1 Add `image_kind <file>` to `share/image.sh` (moved from `cmd/inspect/state`'s `_kind`). It prints `qcow2`, `json`, `xz`, `gzip`, `zstd`, `bzip2` or `image`, from the first bytes. Add `image_compressed_hint <file> <format>`, which prints the decompress command: `-dk` when the name has the format's suffix, `-dc … > <file>.raw` otherwise. Make `cmd/inspect/state` use `image_kind`. Verify: `make check`; on gzip and xz copies of a test image, `sh -c '. share/common.sh; include image.sh; image_kind f'` prints the format.
+- [x] 1.2 In `cmd/vm` `do_run`, include `image.sh` and refuse a compressed image, given or recorded, before the state directory or `vm.conf` is written. Use the message and hint from the vm spec's "Compressed images". Verify: `idiot vm boot x.img.gz` fails naming `gzip -dk x.img.gz`, and `idiot vm list` doesn't show `x.img`.
+- [x] 1.3 In `cmd/inspect/image`, `cmd/inspect/diff` and `cmd/inspect/state`, refuse a compressed disk the same way, naming the file, before `image_load`. Verify: `idiot inspect diff a.img b.img.gz` fails naming `b.img.gz`, with empty stdout.
+- [x] 1.4 Add checks:
   - `tests/bare-host.d/inspect`: gzip `b.img`, then check `inspect image` and `inspect diff` refuse it with the hint.
   - `tests/bare-host.d/vm-second`: `vm boot` of a gzipped blank image fails and creates no VM.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.5 Document it in the README's VM and inspect sections, and in `skills/using-idiot/references/commands.md`: decompress cdimage's `.img.xz` first, with `xz -dk`. Verify: grep for `xz -dk` in both.
-- [ ] 1.6 Run `make check` until it passes, then commit: `fix(vm,inspect): refuse compressed images with the command that decompresses them`.
+- [x] 1.5 Document it in the README's VM and inspect sections, and in `skills/using-idiot/references/commands.md`: decompress cdimage's `.img.xz` first, with `xz -dk`. Verify: grep for `xz -dk` in both.
+- [x] 1.6 Run `make check` until it passes, then commit: `fix(vm,inspect): refuse compressed images with the command that decompresses them`.
 
 ## 2. KVM and architectures in `vm boot`
 

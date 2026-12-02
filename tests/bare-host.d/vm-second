@@ -65,6 +65,15 @@ expect "--in-place on an image another VM runs from is refused" "VM 'a' is runni
 [ ! -e "${IDIOT_VM_DIR}/c" ] && ok "vm-second: a refused new VM leaves nothing" ||
 	fail "vm-second: a refused new VM left ${IDIOT_VM_DIR}/c"
 
+# a compressed image is refused before anything is written
+gzip -c "${work}/two.img" >"${work}/gz.img"
+expect "a gzipped image is refused with the command that decompresses it" \
+	"is gzip-compressed — decompress it first: gzip -dc ${work}/gz.img > ${work}/gz.img.raw" \
+	idiot vm boot --detach --no-gfx "${work}/gz.img"
+[ ! -e "${IDIOT_VM_DIR}/gz" ] && ok "vm-second: a compressed image creates no VM" ||
+	fail "vm-second: a compressed image left ${IDIOT_VM_DIR}/gz"
+rm -f "${work}/gz.img"
+
 # b recorded 18080:80 before: it moves up while a has 18080
 out="$(idiot vm boot --detach --no-gfx --name b "${work}/one.img" </dev/null 2>&1)" ||
 	fail "vm-second: a second VM on overlays of one image: ${out}"

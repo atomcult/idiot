@@ -9,6 +9,7 @@ include creds.sh
 include lp.sh
 include stores.sh
 include vm-firmware.sh
+include image.sh
 include vm.sh
 include fzf.sh
 
@@ -689,6 +690,7 @@ do_run() {
 [--ssh-port <port>] [--port <host:guest>] [--memory <size>] [--cpus <n>] [--state-dir <dir>] [--detach] [<image>] [-- <qemu-args>]"
 	if [ -n "${image}" ]; then
 		[ -f "${image}" ] || die "image not found: ${image}"
+		image_refuse_compressed "${image}"
 		image="$(cd "$(dirname "${image}")" && pwd)/${image##*/}"
 	fi
 	[ -n "${name}" ] || name="$(vm_name_from_image "${image}")"
@@ -716,6 +718,7 @@ do_run() {
 			_ip_was='boots from an overlay'
 		_check_fixed in_place "${in_place:-0}" "${_ip_was}"
 		image="$(vm_conf_get "${name}" image)"
+		[ ! -f "${image}" ] || image_refuse_compressed "${image}" "the image of VM '${name}', ${image},"
 		arch="$(vm_conf_get "${name}" arch)"
 		sb="$(vm_conf_get "${name}" sb)"
 		in_place="$(vm_conf_get "${name}" in_place)"

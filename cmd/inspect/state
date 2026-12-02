@@ -55,17 +55,6 @@ done
 [ -r /var/lib/snapd/modeenv ] && awk -F= "\$1 == \"mode\" || \$1 == \"recovery_system\" || \$1 == \"current_recovery_systems\" || \$1 == \"good_recovery_systems\" { print \"modeenv\t\" \$1 \"\t\" substr(\$0, length(\$1) + 2) }" /var/lib/snapd/modeenv
 exit 0'
 
-# Prints file $1's kind from its first bytes: json, qcow2 or image.
-_kind() {
-	if [ "$(head -c 4 "${1}" | od -An -tx1 | tr -d ' \n')" = 514649fb ]; then
-		printf 'qcow2'
-	elif [ "$(head -c 4096 "${1}" | tr -d ' \t\r\n' | head -c 1)" = '{' ]; then
-		printf 'json'
-	else
-		printf 'image'
-	fi
-}
-
 # Reads the snapd state of Ubuntu Core image $1 into ${dest}; the raw copy
 # lives in the work directory only until it is redacted.
 _from_image() {
@@ -162,7 +151,8 @@ _read_source() {
 		_redact - "${dest}"
 	else
 		source_label="${file}"
-		case "$(_kind "${file}")" in
+		image_refuse_compressed "${file}"
+		case "$(image_kind "${file}")" in
 		json) _redact "${file}" "${dest}" ;;
 		qcow2) _from_qcow2 "${file}" "${file}" ;;
 		*) _from_image "${file}" ;;

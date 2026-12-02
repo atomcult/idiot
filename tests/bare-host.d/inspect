@@ -79,6 +79,17 @@ out="$(idiot inspect diff "${work}/a.img" "${work}/a.img" 2>"${work}/err")"
 	ok "inspect diff: identical images, empty stdout" ||
 	fail "inspect diff: identical: stdout '${out}', stderr: $(cat "${work}/err")"
 
+# a compressed image: refused with the command that decompresses it
+gzip -c "${work}/b.img" >"${work}/b.img.gz"
+out="$(idiot inspect image "${work}/b.img.gz" 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -qF "is gzip-compressed — decompress it first: gzip -dk ${work}/b.img.gz" &&
+	ok "inspect image: a gzipped image is refused with gzip -dk" || fail "inspect image: gzipped: rc ${rc}, ${out}"
+out="$(idiot inspect diff "${work}/a.img" "${work}/b.img.gz" 2>"${work}/err")" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && [ -z "${out}" ] && grep -qF "${work}/b.img.gz is gzip-compressed" "${work}/err" &&
+	ok "inspect diff: a gzipped image is refused, naming it, nothing on stdout" ||
+	fail "inspect diff: gzipped: rc ${rc}, stdout '${out}', $(cat "${work}/err")"
+rm -f "${work}/b.img.gz"
+
 # ---- snapd's state: redaction, extract-state and inspect state ----------
 # The fixture (tools/idiot-helper/src/testdata/state.json, pushed next to
 # this check) holds one of each secret as a marker: MKR-… or MDAxMKR….

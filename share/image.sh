@@ -29,6 +29,70 @@
 #   preseeded           yes or no
 #   state.json          snapd's state, when ubuntu-data is readable
 
+# File $1's kind from its first bytes: qcow2, json (a state.json), xz,
+# gzip, zstd, bzip2 (compressed), or image (anything else: read as a raw
+# disk).
+image_kind() {
+    _ik="$(head -c 6 "${1}" 2>/dev/null | od -An -tx1 | tr -d ' \n')"
+    case "${_ik}" in
+    514649fb*) printf 'qcow2' ;;
+    fd377a585a00) printf 'xz' ;;
+    1f8b*) printf 'gzip' ;;
+    28b52ffd*) printf 'zstd' ;;
+    425a68*) printf 'bzip2' ;;
+    *)
+        if [ "$(head -c 4096 "${1}" | tr -d ' \t\r\n' | head -c 1)" = '{' ]; then
+            printf 'json'
+        else
+            printf 'image'
+        fi
+        ;;
+    esac
+}
+
+# The command that decompresses file $1, compressed as $2, into a new file
+# and keeps it: the tool strips the format's own suffix, else the output
+# goes to <file>.raw.
+image_compressed_hint() {
+    case "${2}" in
+    xz) _ich_sfx=.xz ;;
+    gzip) _ich_sfx=.gz ;;
+    zstd) _ich_sfx=.zst ;;
+    bzip2) _ich_sfx=.bz2 ;;
+    esac
+    case "${1}" in
+    '' | *[!A-Za-z0-9._/+=:@,-]*) _ich_w="$(shell_quote "${1}")" ;;
+    *) _ich_w="${1}" ;;
+    esac
+    case "${1}" in
+    *"${_ich_sfx}")
+        if [ "${2}" = zstd ]; then
+            printf 'zstd -d %s' "${_ich_w}"
+        else
+            printf '%s -dk %s' "${2}" "${_ich_w}"
+        fi
+        ;;
+    *)
+        case "${_ich_w}" in
+        \'*) _ich_raw="$(shell_quote "${1}.raw")" ;;
+        *) _ich_raw="${_ich_w}.raw" ;;
+        esac
+        printf '%s -dc %s > %s' "${2}" "${_ich_w}" "${_ich_raw}"
+        ;;
+    esac
+}
+
+# Dies when file $1 is compressed, naming it as $2 (default: $1) and the
+# command that decompresses it.
+image_refuse_compressed() {
+    _irc="$(image_kind "${1}")"
+    case "${_irc}" in
+    xz | gzip | zstd | bzip2)
+        die "${2:-${1}} is ${_irc}-compressed — decompress it first: $(image_compressed_hint "${1}" "${_irc}")"
+        ;;
+    esac
+}
+
 # The model assertion on stdin as one line: label $1, then its brand-id,
 # model, revision (0 when absent), grade and timestamp, tab-separated
 # (headers end at the first blank line).

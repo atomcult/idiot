@@ -120,6 +120,7 @@ main() {
 	[ $# -eq 1 ] || die "usage: idiot inspect image [options] <disk.img>"
 	image="${1}"
 	[ -f "${image}" ] || die "image not found: ${image}"
+	image_refuse_compressed "${image}"
 
 	require sfdisk
 	helper idiot-helper >/dev/null || exit 1

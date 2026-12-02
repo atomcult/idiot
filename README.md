@@ -264,7 +264,10 @@ $ idiot vm boot --detach --name web --port 8080:80 core.img  # in the background
 $ idiot vm boot --name big --memory 8G --cpus 4 core.img      # a bigger guest
 ```
 
-`idiot vm <image>` (without `boot`) does the same.
+`idiot vm <image>` (without `boot`) does the same. Images are read raw:
+decompress cdimage's `.img.xz` first (`xz -dk ubuntu-core-24-amd64.img.xz`
+keeps the download); `vm boot` and `inspect` refuse an xz, gzip, zstd or
+bzip2 file, naming the command.
 
 Every VM has a name (`--name`, else the image's file name) and keeps its
 disk, UEFI variables, TPM state and serial log between runs, in
