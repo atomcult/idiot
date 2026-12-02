@@ -33,13 +33,20 @@ expect "a path that isn't a .snap" "not a .snap file or a snap name" ./foo
 
 helper="${IDIOT_STORE_HELPER:-/snap/idiot/current/lib/idiot/libexec/idiot-store}"
 cache="${work}/cache"
-out="$(env -u UBUNTU_STORE_AUTH "${helper}" download --arch "$(dpkg --print-architecture)" \
-	--dir "${cache}" hello-world 2>&1)"
+# dl <snap>: an anonymous download into the cache; its result line in out
+# (stdout only: the store's 429 retry notes on stderr, in err, don't
+# change the answer)
+dl() {
+	out="$(env -u UBUNTU_STORE_AUTH "${helper}" download --arch "$(dpkg --print-architecture)" \
+		--dir "${cache}" "${1}" 2>"${work}/dl.err")"
+	err="$(tr '\n' ' ' <"${work}/dl.err")"
+}
+dl hello-world
 snap="$(printf '%s' "${out}" | awk -F '\t' '$1 == "snap" && $6 == "downloaded" { print $2 }')"
 if [ -f "${snap}" ]; then
 	ok "vm-install: hello-world downloaded anonymously"
 else
-	fail "vm-install: download: ${out}"
+	fail "vm-install: download: ${out} ${err}"
 	rm -rf "${work:?}"
 	exit 1
 fi
@@ -60,26 +67,26 @@ v="$(idiot assertion show "${snap%.snap}.assert" 2>&1)"
 
 # the same assertions as snap download writes
 keys() { grep -E '^(type|account-id|public-key-sha3-384|snap-id|snap-sha3-384):' "${1}" | sort; }
-(cd "${work}" && snap download hello-world >/dev/null 2>&1)
-[ -f "${work}/hello-world_${rev}.assert" ] &&
-	[ "$(keys "${work}/hello-world_${rev}.assert")" = "$(keys "${snap%.snap}.assert")" ] &&
-	ok "vm-install: the assertions snap download writes" ||
+if ! sd="$(cd "${work}" && snap download hello-world 2>&1 >/dev/null)" ||
+	[ ! -f "${work}/hello-world_${rev}.assert" ]; then
+	fail "vm-install: snap download itself failed, nothing to compare: $(printf '%s' "${sd}" | tail -n 1)"
+elif [ "$(keys "${work}/hello-world_${rev}.assert")" = "$(keys "${snap%.snap}.assert")" ]; then
+	ok "vm-install: the assertions snap download writes"
+else
 	fail "vm-install: assertions differ from snap download's: $(keys "${snap%.snap}.assert" | tr '\n' ' ')"
+fi
 
-out="$(env -u UBUNTU_STORE_AUTH "${helper}" download --arch "$(dpkg --print-architecture)" \
-	--dir "${cache}" hello-world 2>&1)"
+dl hello-world
 [ "$(printf '%s' "${out}" | cut -f 6)" = cached ] &&
-	ok "vm-install: a second download is cached" || fail "vm-install: second run: ${out}"
+	ok "vm-install: a second download is cached" || fail "vm-install: second run: ${out} ${err}"
 truncate -s 100 "${snap}"
-out="$(env -u UBUNTU_STORE_AUTH "${helper}" download --arch "$(dpkg --print-architecture)" \
-	--dir "${cache}" hello-world 2>&1)"
+dl hello-world
 [ "$(printf '%s' "${out}" | cut -f 6)" = downloaded ] &&
 	[ "$(openssl dgst -sha3-384 -binary "${snap}" | basenc --base64url | tr -d '=')" = "${got}" ] &&
 	ok "vm-install: a truncated cache file is downloaded again" ||
-	fail "vm-install: after truncating: ${out}"
-out="$(env -u UBUNTU_STORE_AUTH "${helper}" download --arch "$(dpkg --print-architecture)" \
-	--dir "${cache}" nope-no-such-snap-idiot 2>&1)"
+	fail "vm-install: after truncating: ${out} ${err}"
+dl nope-no-such-snap-idiot
 [ "${out}" = unknown ] && ok "vm-install: an unknown snap is reported" ||
-	fail "vm-install: unknown snap: ${out}"
+	fail "vm-install: unknown snap: ${out} ${err}"
 
 rm -rf "${work:?}"
