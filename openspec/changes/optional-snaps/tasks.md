@@ -40,12 +40,12 @@
 
 ## 3. `p` in the draft sheet
 
-- [ ] 3.1 In `tools/idiot-helper/src/ui/draft.rs`, add `p` on a snap row:
+- [x] 3.1 In `tools/idiot-helper/src/ui/draft.rs`, add `p` on a snap row:
   - A model cycles `required` and `optional`.
   - A validation set cycles `required`, `optional` and `invalid`; `invalid` removes `revision`.
   - On an essential snap (snapd, the base, type gadget or kernel), `p` changes nothing and shows a message.
 
   The checks run again after `p`, as after any change. Verify: `cargo test -p idiot-helper`, with unit tests for each cycle and the essential-snap message.
-- [ ] 3.2 Add `p` to the sheet's help overlay and the snap row's hint ("Enter picks its channel · p presence · d removes it"). Verify: a unit test on the rendered help text, or an existing render test extended.
-- [ ] 3.3 Add a bare-host check that sends `p` to console-conf in a model's sheet and checks the written presence, if the existing sheet checks drive keys. Otherwise, note in the test file that 3.1's unit tests cover it. Verify: bare-host, or the note.
-- [ ] 3.4 Run `make check` until it passes, then commit: `feat(ui): change a snap's presence with p in the draft sheet`.
+- [x] 3.2 Add `p` to the sheet's help overlay and the snap row's hint ("Enter picks its channel · p presence · d removes it"). Verify: a unit test on the rendered help text, or an existing render test extended.
+- [x] 3.3 Add a bare-host check that sends `p` to console-conf in a model's sheet and checks the written presence, if the existing sheet checks drive keys. Otherwise, note in the test file that 3.1's unit tests cover it. Verify: bare-host, or the note.
+- [x] 3.4 Run `make check` until it passes, then commit: `feat(ui): change a snap's presence with p in the draft sheet`.

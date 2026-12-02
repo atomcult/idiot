@@ -206,6 +206,12 @@ drive "${work}/sheet.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o sh
 	idiot assertion check sheet.json 2>/dev/null &&
 	ok "assertion new (sheet): a model written with keys, the store's IDs, passes check" ||
 	fail "assertion new (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/sheet.tty" | tail -c 300)"
+# p on the proposed console-conf (the last row, G) makes it required
+drive "${work}/presence.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o presence.json" \
+	'\r' 'kiosk-p' '\t' 'G' 'p' 'w'
+[ "${sheet_rc}" = 0 ] && [ "$(snapf presence.json console-conf presence)" = required ] &&
+	ok "assertion new (sheet): p on console-conf writes it required" ||
+	fail "assertion new (sheet) p: rc ${sheet_rc:-none}, presence '$(snapf presence.json console-conf presence 2>/dev/null)'"
 drive "${work}/refused.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o refused.json" \
 	'w' '\033'
 [ "${sheet_rc}" = 0 ] && [ ! -e refused.json ] &&

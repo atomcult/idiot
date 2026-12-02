@@ -81,6 +81,10 @@ impl Snap {
             None => self.fields.push((f.into(), v.into())),
         }
     }
+
+    fn unset(&mut self, f: &str) {
+        self.fields.retain(|(k, _)| k != f);
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -557,7 +561,7 @@ const KEYS: [(&str, &str); 7] = [
     ("?", "keys"),
 ];
 
-const HELP: [(&str, &str); 12] = [
+const HELP: [(&str, &str); 13] = [
     ("↑↓ k j", "move"),
     ("PgUp PgDn", "move by ten"),
     ("Enter", "edit the value, or pick from its choices"),
@@ -566,6 +570,7 @@ const HELP: [(&str, &str); 12] = [
     ("a", "add a snap (the store's, or a typed name)"),
     ("Enter on a snap", "pick its channel"),
     ("d", "remove a snap, or clear a header"),
+    ("p", "a snap's presence: required, optional (invalid)"),
     ("e", "open the draft in $VISUAL or $EDITOR"),
     ("w", "write the draft (not while it has errors)"),
     ("Esc", "cancel: nothing is written"),
@@ -1056,7 +1061,7 @@ impl Sheet {
                     ));
                 }
                 lines.push(Line::styled(
-                    "Enter picks its channel · d removes it.",
+                    "Enter picks its channel · p its presence · d removes it.",
                     t.dim(),
                 ));
             }
@@ -1535,6 +1540,47 @@ impl Sheet {
         self.refresh();
     }
 
+    /// `p` on a snap: the next presence. A model's snap goes between
+    /// required and optional (an essential one is always required); a
+    /// validation set's from required to optional to invalid (no revision)
+    /// and back. The writer keeps it through the store lookup.
+    fn presence(&mut self) {
+        let Some(Row::Snap(n)) = self.selected_row() else {
+            return;
+        };
+        let vs = self.ty() == "validation-set";
+        let base = self.draft.scalar("base").unwrap_or("").to_string();
+        let Some(s) = self.draft.snap_mut(&n) else {
+            return;
+        };
+        let ty = s.get("type").unwrap_or("");
+        if !vs && (matches!(ty, "snapd" | "kernel" | "gadget" | "base") || n == base) {
+            self.say(
+                format!("{n} is an essential snap: it is always required"),
+                true,
+            );
+            return;
+        }
+        let next = match (vs, s.get("presence").unwrap_or("required")) {
+            (true, "required") => "optional",
+            (true, "optional") => "invalid",
+            (true, _) => "required",
+            (false, "optional") => "required",
+            (false, _) => "optional",
+        };
+        s.set("presence", next);
+        if next == "invalid" {
+            s.unset("revision");
+        }
+        // a pending "invalid" from the channel menu would undo it
+        if next != "invalid" && self.pending.get(&n).map(String::as_str) == Some("invalid") {
+            self.pending.insert(n.clone(), String::new());
+        }
+        self.clear_store(&format!("snaps[{n}]"));
+        self.refresh();
+        self.say(format!("{n}: {next}"), false);
+    }
+
     fn remove(&mut self) {
         match self.selected_row() {
             Some(Row::Snap(n)) => {
@@ -1926,6 +1972,7 @@ impl Screen for Sheet {
             KeyCode::Enter => self.open_row(),
             KeyCode::Char('a') if self.ty() != "system-user" => self.add_snap(),
             KeyCode::Char('d') | KeyCode::Delete => self.remove(),
+            KeyCode::Char('p') if self.ty() != "system-user" => self.presence(),
             KeyCode::Char('e') => return Flow::Suspend,
             KeyCode::Char('w') => return self.write(),
             KeyCode::Char('?') => self.help = true,
@@ -2399,6 +2446,69 @@ mod tests {
         select(&mut s, Row::Header("revision".into()));
         send(&mut s, &keys("\n2\n"));
         assert_eq!(s.draft.scalar("revision"), Some("2"), "can be set back");
+    }
+
+    #[test]
+    fn p_changes_a_model_snap_presence() {
+        let with_cc = MODEL.replace(
+            r#"  ]"#,
+            r#"  ,{"name": "console-conf", "type": "app", "default-channel": "26/stable", "id": "ASctKBEHzVt3f1pbZLoekCvcigRjtuqw", "presence": "optional"}]"#,
+        );
+        let mut s = sheet(&with_cc);
+        select(&mut s, Row::Snap("console-conf".into()));
+        send(&mut s, &keys("p"));
+        let cc = |s: &Sheet| {
+            s.draft
+                .snap("console-conf")
+                .and_then(|c| c.get("presence"))
+                .map(str::to_string)
+        };
+        assert_eq!(cc(&s).as_deref(), Some("required"));
+        send(&mut s, &keys("p"));
+        assert_eq!(cc(&s).as_deref(), Some("optional"));
+        // an essential snap: nothing changes, and the sheet says why
+        select(&mut s, Row::Snap("pc".into()));
+        send(&mut s, &keys("p"));
+        assert_eq!(s.draft.snap("pc").unwrap().get("presence"), None);
+        let msg = s.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(msg.contains("pc is an essential snap"), "{msg}");
+        select(&mut s, Row::Snap("core26".into()));
+        send(&mut s, &keys("p"));
+        assert_eq!(s.draft.snap("core26").unwrap().get("presence"), None);
+    }
+
+    #[test]
+    fn p_cycles_a_validation_set_snap() {
+        let vs = r#"{"type": "validation-set", "authority-id": "abc", "account-id": "abc", "series": "16",
+            "name": "set", "sequence": "1", "timestamp": "2026-12-01T10:00:00Z",
+            "snaps": [{"name": "hello", "id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ", "presence": "required", "revision": "29"}]}"#;
+        let mut s = sheet(vs);
+        select(&mut s, Row::Snap("hello".into()));
+        let now = |s: &Sheet| {
+            let h = s.draft.snap("hello").unwrap();
+            (
+                h.get("presence").map(str::to_string),
+                h.get("revision").map(str::to_string),
+            )
+        };
+        send(&mut s, &keys("p"));
+        assert_eq!(now(&s), (Some("optional".into()), Some("29".into())));
+        send(&mut s, &keys("p"));
+        assert_eq!(
+            now(&s),
+            (Some("invalid".into()), None),
+            "invalid drops the revision"
+        );
+        assert_eq!(
+            s.blocking(),
+            0,
+            "an invalid snap with no revision checks: {:?}",
+            s.problems
+        );
+        send(&mut s, &keys("p"));
+        assert_eq!(now(&s), (Some("required".into()), None), "any revision");
+        let out = screen(&mut s, 100, 30);
+        assert!(out.contains("· p its"), "{out}");
     }
 
     #[test]
