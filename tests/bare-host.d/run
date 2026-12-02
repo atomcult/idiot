@@ -32,6 +32,29 @@ for comp in $(printf '%s\n' "${list}" | cut -f1); do
 		fail "run --list: ${comp} is '${state}', expected ${want}"
 done
 
+# fish reads the eval file in its own quoting: handed-off words and
+# exported values with backslashes arrive exactly (tests/unit/quote.sh
+# checks fish_quote and eval_quote themselves)
+if command -v fish >/dev/null 2>&1; then
+	fscript="$(mktemp)"
+	cat >"${fscript}" <<'FISH'
+/snap/bin/idiot init fish | source
+idiot run printf '%s|\n' 'a\\\\b' 'ends\\'
+idiot lp set 'u\\\\x\\' 2>/dev/null
+printf '%s|\n' $IDIOT_LP_USER
+idiot lp unset 2>/dev/null
+FISH
+	out="$(fish --no-config "${fscript}" 2>&1)"
+	rm -f "${fscript}"
+	# shellcheck disable=SC1003 # backslashes, not escaped quotes
+	want="$(printf '%s|\n' 'a\\b' 'ends\' 'u\\x\')"
+	[ "${out}" = "${want}" ] &&
+		ok "run: fish hands off and exports backslashes exactly" ||
+		fail "run: fish backslashes: got '${out}', want '${want}'"
+else
+	ok "run: fish skipped (not in this container)"
+fi
+
 # exit statuses pass through
 idiot run sh -c 'exit 7'
 rc=$?

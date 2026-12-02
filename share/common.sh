@@ -174,6 +174,24 @@ shell_quote() {
     printf "'"
 }
 
+# fish's single quotes: inside them \\ is one backslash and \' a quote, so
+# both are escaped (the backslash first); nothing else is special
+fish_quote() {
+    printf "'"
+    printf '%s' "${1}" | sed -e 's/\\/\\\\/g' -e "s/'/\\\\'/g"
+    printf "'"
+}
+
+# $1 quoted for the shell that reads the eval file (IDIOT_SHELL): fish's
+# quoting under fish, POSIX otherwise
+eval_quote() {
+    if [ "${IDIOT_SHELL:-}" = fish ]; then
+        fish_quote "${1}"
+    else
+        shell_quote "${1}"
+    fi
+}
+
 # Help formatting helpers — produce consistent output across all help scripts.
 #
 # help_heading "Subcommands:"
@@ -319,10 +337,10 @@ run_cmd() {
 # host side's environment comes from `idiot init`.
 emit_handoff() {
     require_wrapper
-    _eh_line="$(shell_quote "$(snap_current)/lib/idiot/idiot")"
+    _eh_line="$(eval_quote "$(snap_current)/lib/idiot/idiot")"
     [ -z "${FORCE_COLOR:-}" ] || _eh_line="${_eh_line} --color"
     for _eh_word in "$@"; do
-        _eh_line="${_eh_line} $(shell_quote "${_eh_word}")"
+        _eh_line="${_eh_line} $(eval_quote "${_eh_word}")"
     done
     printf '%s\n' "${_eh_line}" >>"${IDIOT_EVAL_FILE}"
 }
@@ -519,10 +537,35 @@ snap_app_path() {
         _sap_bin="$(command -v "${1}" 2>/dev/null)" || _sap_bin=''
         case "${_sap_bin}" in
         /*) ;;
-        *) missing_tool "${1}" ;;
+        *)
+            # a shell builtin (printf, true, test): the program of that name
+            _sap_bin="$(path_program "${1}")" || missing_tool "${1}"
+            ;;
         esac
     fi
     printf '%s' "${_sap_bin}"
+}
+
+# The first executable file named $1 in PATH, or fail (command -v gives a
+# builtin's bare name instead).
+path_program() {
+    case "${1}" in
+    */* | '') return 1 ;;
+    esac
+    _pp_rest="${PATH}:"
+    while [ -n "${_pp_rest}" ]; do
+        _pp_dir="${_pp_rest%%:*}"
+        _pp_rest="${_pp_rest#*:}"
+        case "${_pp_dir}" in
+        /*) ;;
+        *) continue ;;
+        esac
+        if [ -f "${_pp_dir}/${1}" ] && [ -x "${_pp_dir}/${1}" ]; then
+            printf '%s' "${_pp_dir}/${1}"
+            return 0
+        fi
+    done
+    return 1
 }
 
 # Run a tool as snap_app_path finds it. Anything a bundled tool needs is set
@@ -547,7 +590,7 @@ require_wrapper() {
 # Queue an export of $1=$2 for the shell wrapper to evaluate.
 emit_export() {
     require_wrapper
-    printf 'export %s=%s\n' "${1}" "$(shell_quote "${2}")" >>"${IDIOT_EVAL_FILE}"
+    printf 'export %s=%s\n' "${1}" "$(eval_quote "${2}")" >>"${IDIOT_EVAL_FILE}"
 }
 
 # Queue a shell-appropriate unset of $1 for the shell wrapper to evaluate.

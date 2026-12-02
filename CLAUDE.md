@@ -93,7 +93,7 @@ cmd/             # one file per leaf command; dirs for subcommand groups
 share/           # sourced helper modules (never executed directly)
   common.sh      # universal: IDIOT_BASE (core26), colors, say/die/require/include, help formatters,
                  #   dispatch_subcmd, tool/tool_path/snap_app, helper_path/helper,
-                 #   git(), shell_quote,
+                 #   git(), shell_quote, fish_quote, eval_quote,
                  #   require_wrapper, require_shell/asks_help (help never
                  #   needs init), emit_export, emit_unset, stdout_colors,
                  #   snap_component_dirs, snap_component_table
@@ -253,12 +253,15 @@ helper_path name                # path of idiot's own Rust binary (idiot-store,
 helper name                     # helper_path, or die saying: make install
 missing_tool cmd ["hint"]       # die naming the component that has cmd
 include module.sh               # source share/<module.sh> via IDIOT_ROOT
-shell_quote "${val}"            # POSIX single-quote escape for eval-safe output
+shell_quote "${val}"            # POSIX single-quote escape (sh code: require, launchers)
+eval_quote "${val}"             # quoted for the eval file's shell (fish_quote under
+                                #   fish, else shell_quote): emit_export, emit_handoff
 require_wrapper                 # die unless IDIOT_EVAL_FILE is usable
 emit_export VARNAME "${val}"    # queue a quoted export in the eval file
 emit_unset VARNAME              # queue unset (bash/zsh) or set --erase (fish)
 stdout_colors                   # set OUT_* colors for stdout (-t 1, NO_COLOR)
 snap_app cmd [args]             # run a bundled tool, else the host's (idiot run)
+path_program cmd                # the program file named cmd in PATH (a builtin's too)
 snap_app_path cmd               # print the path snap_app would run, or die
 emit_handoff word...            # queue a host-side run of idiot <word...>
 dispatch_subcmd name dir [args] # exec cmd/<group>/<subcommand>

@@ -347,8 +347,11 @@ still evals stdout and sets no `IDIOT_EVAL_FILE` — changes nothing:
 emit_export UBUNTU_STORE_ID "${store_id}"
 ```
 
-`emit_export` single-quotes the value with `shell_quote`, so credentials,
-paths and names with spaces, quotes or `$` round-trip literally.
+`emit_export` single-quotes the value with `eval_quote`, in the syntax of
+the shell that reads the eval file (`fish_quote` under fish, whose single
+quotes treat `\\` and `\'` as escapes; `shell_quote` otherwise), so
+credentials, paths and names with spaces, quotes, backslashes or `$`
+round-trip literally. `emit_handoff` quotes its words the same way.
 
 **Unsetting a variable:**
 
@@ -506,7 +509,8 @@ limited form, that the integration is what's missing.
 | `say` | `say "text"` | Print to stderr |
 | `die` | `die "message"` | Print error to stderr and exit 1 |
 | `require` | `require cmd ["hint"]` | Die if `cmd` not in PATH; host side of the snap falls back to the bundled copy |
-| `shell_quote` | `shell_quote "${val}"` | POSIX single-quote escaping for eval |
+| `shell_quote` | `shell_quote "${val}"` | POSIX single-quote escaping, for sh code |
+| `eval_quote` | `eval_quote "${val}"` | Quoted for the eval file's shell (`fish_quote` under fish, else `shell_quote`) |
 | `require_wrapper` | `require_wrapper` | Die unless `IDIOT_EVAL_FILE` is usable (call before side effects) |
 | `emit_export` | `emit_export VARNAME "${val}"` | Queue a quoted export in the eval file |
 | `emit_unset` | `emit_unset VARNAME` | Queue a shell-appropriate unset in the eval file |
