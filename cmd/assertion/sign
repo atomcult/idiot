@@ -95,6 +95,8 @@ main() {
 	"${h}" draft read "${file}" >"${work}/read" 2>"${work}/read.err" ||
 		die "${file}: $(sed 's/^idiot-helper draft: //' "${work}/read.err")"
 	type="$(sed -n '1s/^t\t//p' "${work}/read")"
+	[ "${type}" != confdb-control ] ||
+		die "a confdb-control is signed by the device itself, not here — apply it to a VM with: idiot vm control <vm> ${file}"
 	sed 1d "${work}/read" >>"${as_rec}"
 	[ "${type}" != system-user ] || umask 077
 	as_check "${file}" || die "${file} has errors — fix them (idiot assertion edit ${file}); nothing signed"

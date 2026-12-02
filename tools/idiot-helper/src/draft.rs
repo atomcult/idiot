@@ -3,7 +3,8 @@
 //! `idiot assertion`. A confdb schema's `views` and `storage` keep their
 //! JSON form (storage may hold numbers); `storage` is what the signed
 //! assertion's body `{"storage": …}` holds, lifted out when reading one
-//! and put back by `idiot assertion sign`.
+//! and put back by `idiot assertion sign`. A confdb-control has no
+//! `authority-id` (the device signs it) and its `groups` stay JSON.
 //!
 //! `draft write <type>` reads tab-separated records on stdin and prints the
 //! JSON draft:
@@ -43,12 +44,18 @@ use serde_json::{Map, Value};
 use std::io::{Read, Write};
 
 const USAGE: &str =
-    "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema>
+    "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema|confdb-control>
        idiot-helper draft read <file|->
        idiot-helper draft check <file|->";
 
-const TYPES: &[&str] = &["model", "system-user", "validation-set", "confdb-schema"];
-const TYPES_TEXT: &str = "model, system-user, validation-set or confdb-schema";
+const TYPES: &[&str] = &[
+    "model",
+    "system-user",
+    "validation-set",
+    "confdb-schema",
+    "confdb-control",
+];
+const TYPES_TEXT: &str = "model, system-user, validation-set, confdb-schema or confdb-control";
 
 pub fn run(args: &[String]) -> u8 {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
@@ -105,6 +112,7 @@ fn primary_keys(ty: &str) -> &'static [&'static str] {
         "model" => &["series", "brand-id", "model"],
         "system-user" => &["brand-id", "email"],
         "confdb-schema" => &["account-id", "name"],
+        "confdb-control" => &["brand-id", "model", "serial"],
         _ => &["series", "account-id", "name", "sequence"],
     }
 }
@@ -327,7 +335,7 @@ fn render(ty: &str, mut headers: Vec<(String, Node)>) -> String {
             (100, String::new())
         } else if k == "views" {
             (98, String::new())
-        } else if k == "storage" {
+        } else if k == "storage" || k == "groups" {
             (99, String::new())
         } else {
             (50, k.to_string())
@@ -843,7 +851,10 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
         }
         non_strings(v, k, &mut r);
     }
-    need(o, "authority-id", &mut r);
+    // a confdb-control is signed by the device, with no authority-id
+    if ty != "confdb-control" {
+        need(o, "authority-id", &mut r);
+    }
     if o.contains_key("format") {
         int_header(o, "format", &mut r);
     }
@@ -854,6 +865,7 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
         "model" => check_model(o, &mut r),
         "system-user" => check_system_user(o, &mut r),
         "confdb-schema" => check_confdb_schema(o, &mut r),
+        "confdb-control" => check_confdb_control(o, &mut r),
         _ => check_validation_set(o, &mut r),
     }
     Ok(r.0)
@@ -1298,6 +1310,106 @@ fn check_confdb_schema(o: &Map<String, Value>, r: &mut Report) {
         Some(Value::Object(st)) if st.contains_key("schema") => {}
         Some(Value::Object(_)) => r.error("storage", "needs a \"schema\" entry"),
         Some(_) => r.error("storage", "must be an object with a \"schema\" entry"),
+    }
+}
+
+/// snapd's account IDs for confdb (confdb/confdb_control.go
+/// validAccountID): 32 letters and digits, or 2-28 of a-z, 0-9 and `-`.
+fn confdb_account(s: &str) -> bool {
+    (s.len() == 32 && s.bytes().all(|b| b.is_ascii_alphanumeric()))
+        || ((2..=28).contains(&s.len())
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-'))
+}
+
+/// A confdb-control (asserts/confdb.go assembleConfdbControl,
+/// confdb/confdb_control.go): the device, and groups of operators, views
+/// and authentications.
+fn check_confdb_control(o: &Map<String, Value>, r: &mut Report) {
+    if o.contains_key("authority-id") {
+        r.error(
+            "authority-id",
+            "a confdb-control has none: the device signs it with its own key",
+        );
+    }
+    if let Some(b) = need(o, "brand-id", r) {
+        if !confdb_account(&b) {
+            r.error("brand-id", format!("'{b}' isn't an account ID"));
+        }
+    }
+    need(o, "model", r);
+    if let Some(sn) = need(o, "serial", r) {
+        let ok = sn.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
+            && sn.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
+            && sn
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b":+-".contains(&b))
+            && !sn
+                .as_bytes()
+                .windows(2)
+                .any(|w| b":+-".contains(&w[0]) && b":+-".contains(&w[1]));
+        if !ok {
+            r.error("serial", format!("'{sn}' isn't a serial: letters and digits, single ':', '+' or '-' between them"));
+        }
+    }
+    let groups = match o.get("groups") {
+        None => return,
+        Some(Value::Array(g)) => g,
+        Some(_) => {
+            r.error("groups", "must be a list of groups");
+            return;
+        }
+    };
+    for (i, g) in groups.iter().enumerate() {
+        let at = format!("groups[{i}]");
+        let Some(m) = g.as_object() else {
+            r.error(
+                &at,
+                "must be an object with operators, views and authentications",
+            );
+            continue;
+        };
+        let list = |k: &str, r: &mut Report| -> Vec<String> {
+            match m.get(k) {
+                Some(Value::Array(a)) if !a.is_empty() => a
+                    .iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect(),
+                _ => {
+                    r.error(&format!("{at}.{k}"), "must be a non-empty list");
+                    Vec::new()
+                }
+            }
+        };
+        for op in list("operators", r) {
+            if !confdb_account(&op) {
+                r.error(
+                    &format!("{at}.operators"),
+                    format!("'{op}' isn't an account ID"),
+                );
+            }
+        }
+        for v in list("views", r) {
+            let parts: Vec<&str> = v.split('/').collect();
+            let ok = parts.len() == 3
+                && confdb_account(parts[0])
+                && confdb_name(parts[1])
+                && confdb_name(parts[2]);
+            if !ok {
+                r.error(
+                    &format!("{at}.views"),
+                    format!("'{v}' isn't a view: <account>/<confdb-schema>/<view>"),
+                );
+            }
+        }
+        for a in list("authentications", r) {
+            if a != "operator-key" && a != "store" {
+                r.error(
+                    &format!("{at}.authentications"),
+                    format!("'{a}' isn't operator-key or store"),
+                );
+            }
+        }
     }
 }
 
@@ -1761,18 +1873,81 @@ mod tests {
         assert!(has(&e, "summary", "must be a string"), "{e:?}");
     }
 
+    fn control() -> Value {
+        json!({"type": "confdb-control", "brand-id": "my-brand", "model": "kiosk",
+            "serial": "abc123", "groups": [
+                {"operators": ["op-account"], "views": ["my-brand/network/wifi-setup"],
+                 "authentications": ["operator-key"]},
+                {"operators": ["aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY"], "views": ["my-brand/network/wifi-state"],
+                 "authentications": ["operator-key", "store"]}]})
+    }
+
+    #[test]
+    fn confdb_control_round_trip_and_rules() {
+        assert!(errors(control()).is_empty(), "{:?}", errors(control()));
+        let recs = read(control().to_string().as_bytes()).unwrap();
+        assert!(
+            recs.starts_with(
+                "t\tconfdb-control\no\tdraft\tconfdb-control\tmy-brand/kiosk/abc123\t0\n"
+            ),
+            "{recs}"
+        );
+        let back: Value = serde_json::from_str(&write("confdb-control", &recs).unwrap()).unwrap();
+        assert_eq!(back["groups"], control()["groups"]);
+        let with = |path: &[&str], v: Value| {
+            let mut c = control();
+            let mut at = &mut c;
+            for p in path {
+                at = if let Ok(i) = p.parse::<usize>() {
+                    &mut at[i]
+                } else {
+                    &mut at[*p]
+                };
+            }
+            *at = v;
+            errors(c)
+        };
+        // snapd's confdb_control_test.go cases the structure covers
+        let e = with(&["groups", "0", "views"], json!(["network/wifi-setup"]));
+        assert!(
+            has(&e, "groups[0].views", "<account>/<confdb-schema>/<view>"),
+            "{e:?}"
+        );
+        let e = with(&["groups", "0", "views"], json!(["my-brand/Network/wifi"]));
+        assert!(has(&e, "groups[0].views", "isn't a view"), "{e:?}");
+        let e = with(&["groups", "0", "operators", "0"], json!("_op"));
+        assert!(
+            has(&e, "groups[0].operators", "isn't an account ID"),
+            "{e:?}"
+        );
+        let e = with(&["groups", "0", "authentications"], json!(["password"]));
+        assert!(
+            has(&e, "groups[0].authentications", "operator-key or store"),
+            "{e:?}"
+        );
+        let e = with(&["groups", "1", "operators"], json!([]));
+        assert!(has(&e, "groups[1].operators", "non-empty"), "{e:?}");
+        let e = with(&["serial"], json!("abc--1"));
+        assert!(has(&e, "serial", "isn't a serial"), "{e:?}");
+        let e = with(&["authority-id"], json!("my-brand"));
+        assert!(has(&e, "authority-id", "the device signs it"), "{e:?}");
+        let mut c = control();
+        c.as_object_mut().unwrap().remove("serial");
+        assert!(has(&errors(c), "serial", "is required"));
+    }
+
     #[test]
     fn foreign_input() {
         let e = read(fake_signed("type: serial\nauthority-id: x").as_bytes()).unwrap_err();
         assert!(
-            e.1.contains("no model, system-user, validation-set or confdb-schema"),
+            e.1.contains("no model, system-user, validation-set, confdb-schema or confdb-control"),
             "{}",
             e.1
         );
         let e = read(br#"{"type": "serial"}"#).unwrap_err();
         assert!(e
             .1
-            .contains("only model, system-user, validation-set or confdb-schema"));
+            .contains("only model, system-user, validation-set, confdb-schema or confdb-control"));
         assert!(read(b"[1]").is_err());
     }
 

@@ -1334,8 +1334,64 @@ as_default_name() {
             if (t == "model") print h["model"] ".json"
             else if (t == "system-user") print h["username"] ".json"
             else if (t == "confdb-schema") print h["name"] ".json"
+            else if (t == "confdb-control") print h["serial"] "-control.json"
             else print h["name"] "-" h["sequence"] ".json"
         }'
+}
+
+# ---- confdb controls ---------------------------------------------------------
+
+# The groups JSON of --delegate <operator>=<view>[,<view>…][:<auth>[,…]]
+# $1 (authentication operator-key by default), or die naming the form.
+as_delegate_group() {
+    _adg_op="${1%%=*}"
+    _adg_rest="${1#*=}"
+    case "${1}" in
+    *=*) ;;
+    *) die "--delegate takes <operator>=<view>[,<view>…][:<auth>[,…]], not '${1}'" ;;
+    esac
+    _adg_views="${_adg_rest%%:*}"
+    _adg_auth=operator-key
+    case "${_adg_rest}" in
+    *:*) _adg_auth="${_adg_rest#*:}" ;;
+    esac
+    [ -n "${_adg_op}" ] && [ -n "${_adg_views}" ] && [ -n "${_adg_auth}" ] ||
+        die "--delegate takes <operator>=<view>[,<view>…][:<auth>[,…]], not '${1}'"
+    # account IDs, names and methods: nothing JSON would need to escape
+    case "${_adg_op}${_adg_views}${_adg_auth}" in
+    *[!A-Za-z0-9/,._-]*) die "--delegate: '${1}' holds characters no operator, view or authentication has" ;;
+    esac
+    _adg_q() { printf '%s' "${1}" | awk -F , '{ for (i = 1; i <= NF; i++) printf "%s\"%s\"", (i > 1 ? "," : ""), $i }'; }
+    printf '{"operators":[%s],"views":[%s],"authentications":[%s]}' \
+        "$(_adg_q "${_adg_op}")" "$(_adg_q "${_adg_views}")" "$(_adg_q "${_adg_auth}")"
+}
+
+# Add the groups of the --delegate options $1 (one per line) to the
+# records' groups.
+as_control_delegates() {
+    [ -n "${1}" ] || return 0
+    _acd="$(awk -F '\t' '$1 == "x" && $2 == "groups" { print $3; exit }' "${as_rec}")"
+    [ -n "${_acd}" ] || _acd='[]'
+    _acd_new=''
+    while IFS= read -r _acd_d; do
+        [ -n "${_acd_d}" ] || continue
+        _acd_new="${_acd_new:+${_acd_new},}$(as_delegate_group "${_acd_d}")" || exit 1
+    done <<EOF
+${1}
+EOF
+    case "${_acd}" in
+    '[]') _acd="[${_acd_new}]" ;;
+    *) _acd="${_acd%]},${_acd_new}]" ;;
+    esac
+    as_unset groups
+    as_put x groups "${_acd}"
+}
+
+# A confdb-control's headers: the device it is for.
+as_control_headers() {
+    as_header brand-id "Brand (account ID)" '' 1
+    as_header model "Model" '' 1
+    as_header serial "Serial" '' 1
 }
 
 # ---- confdb schemas ----------------------------------------------------------
@@ -1527,6 +1583,7 @@ as_template_strip() {
     validation-set) _ats='authority-id account-id name sequence revision timestamp' ;;
     system-user) _ats='authority-id brand-id username email name password since until revision timestamp' ;;
     confdb-schema) _ats='authority-id account-id name revision timestamp' ;;
+    confdb-control) _ats='brand-id model serial revision' ;;
     esac
     for _ats_h in ${_ats}; do as_unset "${_ats_h}"; done
 }

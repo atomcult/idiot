@@ -1,5 +1,6 @@
 #!/usr/bin/env sh
-# cmd/assertion/new - write an unsigned model, system-user, validation-set or confdb-schema
+# cmd/assertion/new - write an unsigned model, system-user, validation-set,
+# confdb-schema or confdb-control
 # idiot: host
 # shellcheck disable=SC2034,SC2154 # as_* and no_edit are shared with share/assertion.sh
 
@@ -10,10 +11,10 @@ include models.sh
 include assertion.sh
 include fzf.sh
 
-USAGE="usage: idiot assertion new <model|system-user|validation-set|confdb-schema> [options]"
+USAGE="usage: idiot assertion new <model|system-user|validation-set|confdb-schema|confdb-control> [options]"
 
 usage() {
-	help_heading "Usage:" "idiot assertion new <model|system-user|validation-set|confdb-schema> [options]"
+	help_heading "Usage:" "idiot assertion new <model|system-user|validation-set|confdb-schema|confdb-control> [options]"
 	echo >&2
 	help_heading "Options:"
 	help_option "--set <header>=<value>" "Give a header (never asked)"
@@ -27,6 +28,8 @@ usage() {
 	help_option "--from-store <key>" "...fetched from the store: <brand>/<model>, <account>/<name>[=<seq>]"
 	help_option "--views <file>" "Confdb schema: its views, a JSON object"
 	help_option "--storage <file>" "Confdb schema: its storage schema, a JSON object with \"schema\""
+	help_option "--delegate <op>=<views>[:<auths>]" "Confdb control: delegate views (a,b) to an operator (auth: operator-key, store)"
+	help_option "--name <vm>" "Confdb control: the device and its delegations from this VM"
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
 	echo >&2
@@ -54,6 +57,9 @@ usage() {
 	say "else edited in \$EDITOR (from an example view) or in the sheet with e."
 	say "idiot checks their structure; snap sign checks the rest. Devices need"
 	say "${BOLD}snap set system experimental.confdb=true${RESET} to use them."
+	echo >&2
+	say "A confdb control is signed by the device itself: write the draft here,"
+	say "then apply it to a VM with ${CYAN}idiot vm control <vm> <file>${RESET}."
 }
 
 _cleanup() {
@@ -72,6 +78,12 @@ _require_offline() {
 		as_require username
 		;;
 	validation-set | confdb-schema) as_require name ;;
+	confdb-control)
+		as_require brand-id
+		as_require model
+		as_require serial
+		return 0
+		;;
 	esac
 	case "${type}" in
 	validation-set | confdb-schema) _acct=account-id ;;
@@ -89,7 +101,7 @@ main() {
 		[ -n "${1:-}" ] || exit 2
 		exit 0
 		;;
-	model | system-user | validation-set | confdb-schema) type="${1}" ;;
+	model | system-user | validation-set | confdb-schema | confdb-control) type="${1}" ;;
 	*) die "${USAGE}" ;;
 	esac
 	shift
@@ -101,6 +113,7 @@ main() {
 	trap 'exit 129' HUP
 	as_init
 	arch='' cred='' no_edit=0 out='' from='' from_store='' views='' storage=''
+	delegates='' vm_name=''
 	as_snaps_given=''
 	as_no_snaps=''
 	# --set/--add are applied after a template, so they win
@@ -114,6 +127,19 @@ main() {
 		--set | --add)
 			[ -n "${2:-}" ] || die "${1} needs <header>=<value>"
 			printf '%s\t%s\n' "${1}" "${2}" >>"${work}/opts"
+			shift
+			;;
+		--delegate)
+			[ -n "${2:-}" ] || die "--delegate needs <operator>=<view>[,<view>…][:<auth>[,…]]"
+			[ "${type}" = confdb-control ] || die "--delegate is for a confdb control"
+			delegates="${delegates}${2}
+"
+			shift
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name needs a VM name"
+			[ "${type}" = confdb-control ] || die "--name is for a confdb control (the VM it is for)"
+			vm_name="${2}"
 			shift
 			;;
 		--views | --storage)
@@ -213,6 +239,10 @@ main() {
 	confdb-schema)
 		as_confdb_headers
 		as_confdb_parts "${views}" "${storage}"
+		;;
+	confdb-control)
+		as_control_headers
+		as_control_delegates "${delegates}"
 		;;
 	esac
 

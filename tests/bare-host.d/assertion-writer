@@ -423,6 +423,22 @@ out="$(UBUNTU_STORE_AUTH=not-a-credential idiot assertion push network.assert 2>
 	ok "assertion push: a signed confdb schema passes the checks, nothing published without --yes" ||
 	fail "assertion push confdb-schema: rc ${_rc}, $(tail -n 3 "${work}/err" | tr '\n' ' ')"
 
+# a confdb control: a draft from --set and --delegate, the check's
+# refusals, and sign's refusal (the device signs it)
+out="$(idiot assertion new confdb-control --set brand-id=abcdef --set model=kiosk --set serial=abc123 \
+	--delegate op-account=abcdef/network/wifi-setup --delegate op2=abcdef/network/wifi-state:operator-key,store \
+	--no-edit -o - 2>"${work}/err" </dev/null)"
+printf '%s' "${out}" | grep -q '"type": "confdb-control"' && printf '%s' "${out}" | grep -q '"serial": "abc123"' &&
+	printf '%s' "${out}" | grep -q '"abcdef/network/wifi-state"' && ! printf '%s' "${out}" | grep -q authority-id &&
+	ok "assertion new confdb-control: a draft from --set and --delegate, no authority-id" ||
+	fail "assertion new confdb-control: $(printf '%s' "${out}" | head -n 3 | tr '\n' ' ') $(cat "${work}/err")"
+printf '%s\n' "${out}" >abc123-control.json
+fails "new confdb-control: a view without its account" "isn't a view" new confdb-control --set brand-id=abcdef \
+	--set model=kiosk --set serial=abc123 --delegate op=network/wifi-setup --no-edit -o -
+sed 's/"store"/"password"/' abc123-control.json >bad-auth.json
+fails "check: a confdb-control authentication" 'operator-key or store' check bad-auth.json
+fails "sign: a confdb-control" 'idiot vm control <vm> abc123-control.json' sign abc123-control.json
+
 # auth keys: the local keys without a credential, and register's refusals
 idiot auth keys --help 2>&1 | grep -q 'modify_account_key' &&
 	ok "auth keys --help" || fail "auth keys --help: $(idiot auth keys --help 2>&1 | head -n 2 | tr '\n' ' ')"

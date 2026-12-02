@@ -279,6 +279,7 @@ fn template(ty: &str) -> &'static [&'static str] {
             "format",
             "revision",
         ],
+        "confdb-control" => &["brand-id", "model", "serial", "groups"],
         "confdb-schema" => &[
             "account-id",
             "authority-id",
@@ -311,6 +312,7 @@ fn required(ty: &str, h: &str) -> bool {
             "email" | "username" | "brand-id" | "authority-id" | "since" | "until" | "series"
         ),
         "confdb-schema" => matches!(h, "account-id" | "authority-id" | "name"),
+        "confdb-control" => matches!(h, "brand-id" | "model" | "serial"),
         _ => matches!(
             h,
             "account-id" | "authority-id" | "name" | "sequence" | "series"
@@ -768,7 +770,7 @@ impl Sheet {
                     .map(|(n, _, _)| Row::View(n)),
             );
             rows.push(Row::Storage);
-        } else if ty != "system-user" {
+        } else if self.has_snaps() {
             rows.push(Row::SnapsHead);
             rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
         }
@@ -2158,7 +2160,7 @@ impl Screen for Sheet {
             active: 0,
             crumbs: &[],
             keys: match self.ty() {
-                "system-user" => &USER_KEYS,
+                "system-user" | "confdb-control" => &USER_KEYS,
                 "confdb-schema" => &CONFDB_KEYS,
                 _ => &KEYS,
             },

@@ -1,20 +1,20 @@
 ## 1. The draft and its check
 
-- [ ] 1.1 In `tools/idiot-helper/src/draft.rs`, add the confdb-control type:
+- [x] 1.1 In `tools/idiot-helper/src/draft.rs`, add the confdb-control type:
   - primary keys `brand-id`, `model` and `serial`, and no `authority-id`;
   - `groups` as a list of maps of string lists;
   - `check_confdb_control` with snapd's rules: operator account-ID regex, the `account/confdb/view` form with each part validated, `operator-key` or `store`, and non-empty lists.
 
   Verify: `cargo test -p idiot-helper`, with cases taken from snapd's `confdb_control_test.go`.
-- [ ] 1.2 In `share/assertion.sh`, `cmd/assertion/new` and `cmd/assertion/sign`:
+- [x] 1.2 In `share/assertion.sh`, `cmd/assertion/new` and `cmd/assertion/sign`:
   - the type's headers via `--set`;
   - `--delegate <operator>=<view>[,<view>…][:<auth>[,…]]`;
   - the default name `<serial>-control.json`;
   - sign's refusal, pointing at `idiot vm control`.
 
   Verify: `idiot assertion new confdb-control --set brand-id=b --set model=m --set serial=s1 --delegate op=b/net/wifi --no-edit -o -` prints the draft; `assertion sign` on it fails with the pointer.
-- [ ] 1.3 Add offline bare-host checks to `tests/bare-host.d/assertion-writer` for 1.2 and two check refusals. Document the type in the README and `skills/using-idiot/references/commands.md`. Verify: bare-host in a `local:` container, or ask the user; grep the docs.
-- [ ] 1.4 Run `make check` until it passes, then commit: `feat(assertion): write and check confdb-control drafts`.
+- [x] 1.3 Add offline bare-host checks to `tests/bare-host.d/assertion-writer` for 1.2 and two check refusals. Document the type in the README and `skills/using-idiot/references/commands.md`. Verify: bare-host in a `local:` container, or ask the user; grep the docs.
+- [x] 1.4 Run `make check` until it passes, then commit: `feat(assertion): write and check confdb-control drafts`.
 
 ## 2. `vm control`
 

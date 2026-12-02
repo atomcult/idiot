@@ -639,6 +639,24 @@ a `schema` in the storage); `sign` shows snapd's message for anything
 deeper, such as a rule whose path the storage schema hasn't got. confdb
 is experimental: devices need `snap set system experimental.confdb=true`.
 
+A confdb control, which delegates a device's confdb views to operators,
+is signed by the device itself, so idiot writes it as a draft and has a
+VM apply it:
+
+```
+$ idiot assertion new confdb-control --name kiosk --delegate op-account=my-brand/network/wifi-setup
+$ idiot vm control kiosk                       # the VM's delegations: operator, view, authentication
+$ idiot vm control kiosk abc123-control.json   # delegate and undelegate to match; the VM signs it
+```
+
+`--delegate <operator>=<view>[,<view>…][:<auth>[,…]]` adds a group
+(`operator-key` unless `store` is named too); `check` checks account IDs,
+the `<account>/<confdb-schema>/<view>` form and the authentications, and
+`sign` refuses it. `vm control` needs a VM with a serial and both
+`experimental.confdb` and `experimental.remote-device-management` on
+(`snap set system …=true` in the VM; idiot never sets them), and asks
+before changing anything.
+
 ---
 
 ## Profiles
