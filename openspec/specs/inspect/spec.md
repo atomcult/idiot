@@ -407,7 +407,9 @@ file. These checks SHALL NOT change the exit status.
   as `idiot inspect image` reads one; `-` SHALL read a `state.json` from
   stdin;
 - `--name <vm>`: the `idiot vm` VM of that name; while it runs, the state
-  is read in the guest over its recorded ssh port as the Launchpad user
+  is read in the guest over its recorded ssh port as the VM's login user
+  (its system user, else the Launchpad user: see "Reading a VM's state as
+  its login user")
   with `sudo` that never prompts, and while it is stopped, from its disk
   without booting it: its overlay, or for an `--in-place` VM its image;
 - `--local`: this machine's `/var/lib/snapd/state.json`, read directly
@@ -451,7 +453,7 @@ SHALL show what was read.
 - **THEN** the command fails saying the image has no snapd state yet
 
 #### Scenario: A running VM
-- **WHEN** the VM `a` is running and its Launchpad user has passwordless sudo, and the user runs `idiot inspect state --name a`
+- **WHEN** the VM `a` is running and its login user has passwordless sudo, and the user runs `idiot inspect state --name a`
 - **THEN** the explorer opens on the guest's current snapd state, the Systems view lists the guest's seed systems, and nothing is left in the guest
 
 #### Scenario: A stopped VM
@@ -817,3 +819,14 @@ images"), instead of saying the ubuntu-seed partition was not found.
 #### Scenario: One of two compressed
 - **WHEN** the user runs `idiot inspect diff a.img b.img.xz`
 - **THEN** the command fails naming `b.img.xz` and `xz -dk b.img.xz`, and prints nothing on stdout
+
+### Requirement: Reading a VM's state as its login user
+When `idiot inspect state --name <vm>` reads a running VM's state over
+ssh, it SHALL log in as the VM's recorded login user (see the `vm`
+capability, "The VM's login user"). Without one, it SHALL log in as the
+Launchpad user. Its errors about ssh and sudo SHALL name the user it
+tried.
+
+#### Scenario: A VM with a system user
+- **WHEN** VM `a` runs, was booted with `--user` for the system-user `ada`, and no Launchpad user is set
+- **THEN** `idiot inspect state --name a --json` reads the state over ssh as `ada`, and stdout carries only the JSON
