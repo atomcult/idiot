@@ -3,7 +3,7 @@
 #
 # Run as an unprivileged user with passwordless sudo (the runner sets one
 # up). Checks --list, fish's quoting of handed-off words, counting once,
-# exit statuses, --sudo, --shell, that PATH and
+# a tool's --color, exit statuses, --sudo, --shell, that PATH and
 # LD_LIBRARY_PATH stay untouched, and that a tool from a component that
 # isn't installed fails naming it.
 
@@ -63,6 +63,12 @@ idiot run true
 after="$(cat "${count}" 2>/dev/null || echo 0)"
 [ "$((after - before))" -eq 1 ] && ok "run: counted once (not again host-side)" ||
 	fail "run: invoke-count went from ${before} to ${after}"
+
+# a --color after the command is the tool's: no FORCE_COLOR for it
+# shellcheck disable=SC2016 # expanded by the inner sh
+o="$(env -u FORCE_COLOR bash -c 'eval "$(idiot init bash)"; idiot run sh -c '"'"'echo "${FORCE_COLOR:-unset} $1"'"'"' sh --color' 2>&1)"
+[ "${o}" = 'unset --color' ] && ok "run: a tool's --color is left to it" ||
+	fail "run: a tool's --color: '${o}'"
 
 # exit statuses pass through
 idiot run sh -c 'exit 7'

@@ -21,9 +21,9 @@
 
 ## 4. Leading `--color` only
 
-- [ ] 4.1 In `idiot`, make the pre-scan loop stop at the first word that isn't `--color` (the same loop `main` strips with), and update its comment. Verify: `idiot doctor --color 2>&1 | cat -v` shows the unknown-option error with no escapes; `idiot --color version 2>&1 | cat -v` shows escapes.
-- [ ] 4.2 Add to `tests/bare-host.d/run`: `idiot run sh -c 'echo "${FORCE_COLOR:-unset}"' sh --color` prints `unset`. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 4.3 Run `make check` until it passes, then commit: `fix(dispatch): take --color only before the command`.
+- [x] 4.1 In `idiot`, make the pre-scan loop stop at the first word that isn't `--color` (the same loop `main` strips with), and update its comment. Verify: `idiot doctor --color 2>&1 | cat -v` shows the unknown-option error with no escapes; `idiot --color version 2>&1 | cat -v` shows escapes.
+- [x] 4.2 Add to `tests/bare-host.d/run`: `idiot run sh -c 'echo "${FORCE_COLOR:-unset}"' sh --color` prints `unset`. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 4.3 Run `make check` until it passes, then commit: `fix(dispatch): take --color only before the command`.
 
 ## 5. lp hints
 

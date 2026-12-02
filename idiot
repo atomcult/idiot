@@ -10,11 +10,12 @@ export IDIOT_ROOT
 IDIOT_CMD_DIR="${IDIOT_ROOT}/cmd"
 IDIOT_LIB_DIR="${IDIOT_ROOT}/share"
 
-# pre-scan for --color before sourcing common.sh so color vars are set correctly
+# leading --color words, before sourcing common.sh so color vars are set
+# correctly (main strips the same words); a later --color is the command's
 for _arg in "$@"; do
 	case "${_arg}" in
 	--color) export FORCE_COLOR=1 ;;
-	--) break ;;
+	*) break ;;
 	esac
 done
 unset _arg
