@@ -4,7 +4,8 @@
 #
 # The store commands record the snap names and channel maps the store
 # answered with, per store, under IDIOT_CACHE_DIR/complete/<key>/:
-#   snaps             one snap name per line
+#   snaps             one snap name per line, most recently seen first
+#                     (readers must not rely on the order)
 #   channels/<snap>   that snap's channels, one per line
 #   components/<snap> that snap's component names, one per line (the
 #                     whole channel map's; no file when it has none)
@@ -50,7 +51,9 @@ _snapcache_put() {
     return 1
 }
 
-# Add the snap names on stdin to the active store's list.
+# Add the snap names on stdin to the front of the active store's list (a
+# name seen again moves there), keeping the SNAPCACHE_MAX most recent; the
+# channels and components of a name that drops off go with it.
 snapcache_add_snaps() (
     umask 077
     _sca_d="$(snapcache_dir)" || {
@@ -59,11 +62,21 @@ snapcache_add_snaps() (
     }
     _sca_new="$(_snapcache_names)"
     [ -n "${_sca_new}" ] || exit 0
-    {
-        cat "${_sca_d}/snaps" 2>/dev/null
-        printf '%s\n' "${_sca_new}"
-    } | _snapcache_names | sort -u | head -n "${SNAPCACHE_MAX}" |
-        _snapcache_put "${_sca_d}" "${_sca_d}/snaps"
+    _sca_old="$(cat "${_sca_d}/snaps" 2>/dev/null)"
+    _sca_kept="$(
+        {
+            printf '%s\n' "${_sca_new}"
+            [ -z "${_sca_old}" ] || printf '%s\n' "${_sca_old}"
+        } | _snapcache_names | awk '!s[$0]++' | head -n "${SNAPCACHE_MAX}"
+    )"
+    printf '%s\n' "${_sca_kept}" | _snapcache_put "${_sca_d}" "${_sca_d}/snaps" || exit 0
+    [ -n "${_sca_old}" ] || exit 0
+    # the old names not kept: their channels and components go too
+    printf '%s\n' "${_sca_old}" | _snapcache_names |
+        awk 'NR == FNR { k[$0] = 1; next } !($0 in k)' "${_sca_d}/snaps" - |
+        while IFS= read -r _sca_n; do
+            rm -f "${_sca_d:?}/channels/${_sca_n:?}" "${_sca_d:?}/components/${_sca_n:?}" 2>/dev/null
+        done
     exit 0
 )
 

@@ -74,17 +74,17 @@
 
 ## 3. Snap cache eviction
 
-- [ ] 3.1 In `snapcache_add_snaps`:
+- [x] 3.1 In `snapcache_add_snaps`:
   - write the new names first, in the order given, then the old file;
   - keep the first copy of each (`awk '!s[$0]++'`), then `head -n "${SNAPCACHE_MAX}"`, with no `sort`;
   - remove `channels/<name>` and `components/<name>` for each old name not kept.
 
   Update the header comment (most recent first; readers must not rely on the order). Verify: `make check`, and 3.2.
-- [ ] 3.2 In `tests/bare-host.d/complete`'s snap-cache section, with a test store and `sc`:
+- [x] 3.2 In `tests/bare-host.d/complete`'s snap-cache section, with a test store and `sc`:
   - record names `bh-0001` … `bh-5000` in one call, and give `bh-5000` channels;
   - record `zz-new`, and check that it is in the list, that `bh-5000` and its `channels/bh-5000` are gone, and that the list holds 5000 lines;
   - record `bh-4999` again, then `zz-newer`, and check that `bh-4999` is kept and `bh-4998` is dropped;
   - check that `__complete store check zz` gives `zz-new zz-newer`, sorted.
 
   Remove the test store afterwards. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.3 Run `make check` until it passes, then commit: `fix(complete): keep the most recently seen snaps in the snap cache`.
+- [x] 3.3 Run `make check` until it passes, then commit: `fix(complete): keep the most recently seen snaps in the snap cache`.

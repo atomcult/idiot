@@ -8,7 +8,7 @@
 # roles, confinements, kernel flavours; each copied list against its
 # command), comma-separated lists, a saved credential and VM, :files, an
 # empty answer instead of files, snaps and channels from the snap cache
-# (per store, private), a snap's components (<snap>+<component>), what a
+# (per store, private, the most recent 5000 names), a snap's components (<snap>+<component>), what a
 # host-side store channels records read by the confined __complete (when
 # the store is reachable), never anything on stderr, and quick enough for
 # a Tab. Then the completion idiot init sets up: bash's
@@ -132,6 +132,24 @@ sc bhcomplete 'snapcache_set_components ce-kernel' </dev/null
 	ok "complete: no components recorded removes the file" ||
 	fail "complete: components/ce-kernel is still there after an empty answer"
 rm -rf "${cache:?}/bhcomplete" "${cache:?}/bhother"
+
+# a full cache keeps the most recently recorded names: bh-0001 … bh-5000 in
+# one call leaves bh-5000 the least recent (its channels written directly,
+# since recording channels would move it to the front)
+seq -f 'bh-%04g' 1 5000 | sc bhevict snapcache_add_snaps
+mkdir -p "${cache}/bhevict/channels" && printf 'latest/stable\n' >"${cache}/bhevict/channels/bh-5000"
+printf 'zz-new\n' | sc bhevict snapcache_add_snaps
+grep -qx zz-new "${cache}/bhevict/snaps" && ! grep -qx bh-5000 "${cache}/bhevict/snaps" &&
+	[ ! -e "${cache}/bhevict/channels/bh-5000" ] && [ "$(wc -l <"${cache}/bhevict/snaps")" -eq 5000 ] &&
+	ok "complete: a new name in a full snap cache drops the least recent, with its channels" ||
+	fail "complete: eviction: $(wc -l <"${cache}/bhevict/snaps") names, bh-5000 $(grep -cx bh-5000 "${cache}/bhevict/snaps")"
+printf 'bh-4999\n' | sc bhevict snapcache_add_snaps
+printf 'zz-newer\n' | sc bhevict snapcache_add_snaps
+grep -qx bh-4999 "${cache}/bhevict/snaps" && ! grep -qx bh-4998 "${cache}/bhevict/snaps" &&
+	ok "complete: a name recorded again moves to the front of the snap cache" ||
+	fail "complete: bh-4999 $(grep -cx bh-4999 "${cache}/bhevict/snaps"), bh-4998 $(grep -cx bh-4998 "${cache}/bhevict/snaps")"
+cpls bhevict "zz-new zz-newer" store check zz
+rm -rf "${cache:?}/bhevict"
 
 # what the host side records, the confined __complete reads: an anonymous
 # store channels in the global store (its other entries are left alone)
