@@ -46,3 +46,9 @@ recorded 2026-12-02), trimmed to four entries (latest/stable amd64, with no
 components, and 26.04/stable amd64 and arm64 and 26.10/edge amd64) and to
 three components each. Every entry of the full answer that has components
 carried its own `resources`, not only the first. It holds no account data.
+
+`account-keys.json` is synthetic: the `/dev/api/account` reply's
+`account_id` and `account-keys` (name, public-key-sha3-384, optional
+since), as snapcraft's keys tests shape them, with made-up IDs and
+fingerprints. snapcraft reads the list as both `account-keys` and
+`account_keys`; the live `account.json` has `account-keys`.

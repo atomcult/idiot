@@ -237,6 +237,89 @@ pub fn parse_account(json: &Value) -> Result<(Vec<StoreRole>, Vec<AccountSnap>),
     Ok((stores, snaps))
 }
 
+/// A signing key registered to the account.
+#[derive(Debug, PartialEq)]
+pub struct AccountKey {
+    pub sha3_384: String,
+    pub name: String,
+    /// When it was registered, when the reply says.
+    pub since: String,
+}
+
+/// The account's ID and registered keys from a `/dev/api/account` reply
+/// (`account-keys`, or `account_keys` as snapcraft also reads it).
+pub fn parse_account_keys(json: &Value) -> Result<(String, Vec<AccountKey>), StoreError> {
+    let id = text(json, "account_id");
+    if id.is_empty() {
+        return Err(StoreError::Store(
+            "unexpected account response: no account_id".into(),
+        ));
+    }
+    let keys = ["account-keys", "account_keys"]
+        .iter()
+        .find_map(|k| json.get(k).and_then(Value::as_array))
+        .map(|a| {
+            a.iter()
+                .filter(|k| !text(k, "public-key-sha3-384").is_empty())
+                .map(|k| AccountKey {
+                    sha3_384: text(k, "public-key-sha3-384"),
+                    name: text(k, "name"),
+                    since: text(k, "since"),
+                })
+                .collect()
+        })
+        .unwrap_or_default();
+    Ok((id, keys))
+}
+
+/// The account's ID and registered keys.
+pub fn account_keys(auth: &mut Auth) -> Result<(String, Vec<AccountKey>), StoreError> {
+    let c = client()?;
+    let reply = send(&c, Some(auth), || {
+        c.get(format!("{DASHBOARD}/dev/api/account"))
+            .header("Accept", "application/json")
+    })?;
+    if !reply.status.is_success() {
+        return Err(rejected_or(&reply));
+    }
+    parse_account_keys(&reply.json())
+}
+
+/// Whether `text` is one account-key-request assertion.
+pub fn is_key_request(text: &str) -> bool {
+    text.starts_with("type: account-key-request\n") && !text.contains("\n\ntype: ")
+}
+
+/// The body of a key registration, as snapcraft sends it.
+pub fn register_body(request: &str) -> Value {
+    json!({ "account_key_request": request })
+}
+
+/// Register the key in the account-key-request `request` (from `snap
+/// export-key --account=<id> <name>`): Ok(Err(reason)) when the store
+/// refuses it.
+pub fn register_key(auth: &mut Auth, request: &str) -> Result<Result<(), String>, StoreError> {
+    let c = client()?;
+    let body = register_body(request);
+    let reply = send(&c, Some(auth), || {
+        c.post(format!("{DASHBOARD}/dev/api/account/account-key"))
+            .header("Accept", "application/json")
+            .json(&body)
+    })?;
+    parse_register(&reply)
+}
+
+pub fn parse_register(reply: &Reply) -> Result<Result<(), String>, StoreError> {
+    match reply.status {
+        s if s.is_success() => Ok(Ok(())),
+        StatusCode::UNAUTHORIZED => Err(StoreError::Rejected),
+        s if s.is_client_error() => Ok(Err(
+            error_message(&reply.json()).replace(['\t', '\n', '\r'], " ")
+        )),
+        _ => Err(rejected_or(reply)),
+    }
+}
+
 /// A snap in a brand store's list (store admins).
 #[derive(Debug, PartialEq)]
 pub struct StoreSnap {
@@ -851,6 +934,50 @@ mod tests {
         assert_eq!(k.version, "");
         assert_eq!(at("26.04/stable", "arm64").components.len(), 3);
         assert!(at("latest/stable", "amd64").components.is_empty());
+    }
+
+    #[test]
+    fn account_keys_with_and_without_since() {
+        let (id, keys) = parse_account_keys(&fixture("account-keys.json")).unwrap();
+        assert_eq!(id, "AccountIdPlaceholderXXXXXXXXXXXX");
+        assert_eq!(keys.len(), 2);
+        assert_eq!(keys[0].name, "brand-key");
+        assert_eq!(keys[0].since, "2025-06-01T10:00:00Z");
+        assert_eq!(keys[1].since, "");
+        // the other spelling snapcraft reads, and the live reply's empty list
+        let other =
+            json!({"account_id": "x", "account_keys": [{"name": "k", "public-key-sha3-384": "s"}]});
+        assert_eq!(parse_account_keys(&other).unwrap().1.len(), 1);
+        assert!(parse_account_keys(&fixture("account.json"))
+            .unwrap()
+            .1
+            .is_empty());
+        assert!(parse_account_keys(&json!({})).is_err());
+    }
+
+    #[test]
+    fn key_registration() {
+        let req = "type: account-key-request\naccount-id: x\nname: k\n\nSIG\n";
+        assert!(is_key_request(req));
+        assert!(!is_key_request("type: account-key\n"));
+        assert!(!is_key_request(""));
+        assert_eq!(register_body(req), json!({"account_key_request": req}));
+        let r = |status: u16, body: &str| Reply {
+            status: StatusCode::from_u16(status).unwrap(),
+            body: body.into(),
+            wants_refresh: false,
+        };
+        assert_eq!(parse_register(&r(200, "{}")).unwrap(), Ok(()));
+        assert_eq!(
+            parse_register(&r(
+                409,
+                r#"{"error-list": [{"code": "x", "message": "key already registered"}]}"#
+            ))
+            .unwrap(),
+            Err("key already registered".into())
+        );
+        assert_eq!(parse_register(&r(401, "{}")).unwrap_err().exit_code(), 2);
+        assert_eq!(parse_register(&r(500, "{}")).unwrap_err().exit_code(), 3);
     }
 
     #[test]

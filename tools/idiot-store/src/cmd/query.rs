@@ -62,6 +62,40 @@ pub fn run_account(args: CredArgs) -> Result<(), Failure> {
     Ok(())
 }
 
+pub fn run_keys(args: CredArgs) -> Result<(), Failure> {
+    let mut auth = Auth::new(&required(&args)?);
+    let (id, keys) = query::account_keys(&mut auth)?;
+    println!("account\t{}", field(&id));
+    for k in &keys {
+        println!(
+            "key\t{}\t{}\t{}",
+            field(&k.sha3_384),
+            dash(&k.name),
+            dash(&k.since)
+        );
+    }
+    Ok(())
+}
+
+pub fn run_register_key(args: CredArgs) -> Result<(), Failure> {
+    use std::io::Read;
+    let mut request = String::new();
+    std::io::stdin()
+        .read_to_string(&mut request)
+        .map_err(|e| Failure::local(format!("cannot read stdin: {e}")))?;
+    if !query::is_key_request(&request) {
+        return Err(Failure::local(
+            "stdin isn't one account-key-request (snap export-key --account=<id> <name> writes one)",
+        ));
+    }
+    let mut auth = Auth::new(&required(&args)?);
+    match query::register_key(&mut auth, &request)? {
+        Ok(()) => println!("registered"),
+        Err(why) => println!("refused\t{why}"),
+    }
+    Ok(())
+}
+
 pub fn run_store_snaps(args: StoreSnapsArgs) -> Result<(), Failure> {
     let mut auth = Auth::new(&required(&args.cred)?);
     match query::store_snaps(&mut auth, &args.store)? {

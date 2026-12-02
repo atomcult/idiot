@@ -9,6 +9,8 @@
 //! `expiry` reads a credential's expiry caveats offline and prints only
 //! those timestamps; `repair` strips base64 padding snapd can't read from a
 //! credential file, in place, and prints only `ok`, `repaired` or `padded`.
+//! `keys` lists the account's registered signing keys and `register-key`
+//! registers one from an account-key-request on stdin.
 //! `permissions`, `account`, `store-snaps`, `store-members`, `info`,
 //! `channel-maps`, `releases`, `probe` and `metrics` are the
 //! read-only queries behind `idiot store`, printing tab-separated lines.
@@ -63,6 +65,13 @@ enum Commands {
     /// The account's stores (`store <id> <name> <roles>`) and snaps
     /// (`snap <name> <store name> <private|public> <publisher>`)
     Account(CredArgs),
+    /// The account's ID and registered signing keys: `account <id>`, then
+    /// `key <sha3-384> <name> <since|->` lines
+    Keys(CredArgs),
+    /// Register the account-key-request read on stdin (from `snap
+    /// export-key --account=<id> <name>`): prints `registered` or `refused
+    /// <reason>`; never echoes the request
+    RegisterKey(CredArgs),
     /// A brand store's snaps (store admins with store_admin): `snap <name>
     /// <owner> <private|public> <snap-id> <latest channel|-> <latest
     /// revision|-> <latest version|->`, or `refused ...`
@@ -355,6 +364,8 @@ fn main() -> ExitCode {
         Commands::Repair(args) => cmd::repair::run(args),
         Commands::Permissions(args) => cmd::query::run_permissions(args),
         Commands::Account(args) => cmd::query::run_account(args),
+        Commands::Keys(args) => cmd::query::run_keys(args),
+        Commands::RegisterKey(args) => cmd::query::run_register_key(args),
         Commands::StoreSnaps(args) => cmd::query::run_store_snaps(args),
         Commands::StoreMembers(args) => cmd::query::run_store_members(args),
         Commands::Info(args) => cmd::query::run_info(args),

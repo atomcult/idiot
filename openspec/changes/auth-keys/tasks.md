@@ -1,10 +1,10 @@
 ## 1. idiot-store: account keys and registration
 
-- [ ] 1.1 Parse `account_id` and `account_keys` (`name`, `public-key-sha3-384`, optional `since`) from the `/dev/api/account` reply in `store/query.rs`, with a fixture reply shaped like snapcraft's test data
-- [ ] 1.2 Add `idiot-store keys`: print `account <id>`, then `key <sha3-384> <name> <since|->` lines; exit 2 on a rejected credential, 3 on a store error
-- [ ] 1.3 Add `idiot-store register-key`: read an `account-key-request` on stdin (refusing anything else), POST `{"account_key_request": …}` to `{DASHBOARD}/dev/api/account/account-key`, print `registered` or `refused <reason>`; never echo the request
-- [ ] 1.4 Fixture tests: the keys parse (with and without `since`), the register request body, a refused reply, and non-request stdin
-- [ ] 1.5 Commit: `feat(store): account keys and key registration in idiot-store`
+- [x] 1.1 Parse `account_id` and `account_keys` (`name`, `public-key-sha3-384`, optional `since`) from the `/dev/api/account` reply in `store/query.rs`, with a fixture reply shaped like snapcraft's test data
+- [x] 1.2 Add `idiot-store keys`: print `account <id>`, then `key <sha3-384> <name> <since|->` lines; exit 2 on a rejected credential, 3 on a store error
+- [x] 1.3 Add `idiot-store register-key`: read an `account-key-request` on stdin (refusing anything else), POST `{"account_key_request": …}` to `{DASHBOARD}/dev/api/account/account-key`, print `registered` or `refused <reason>`; never echo the request
+- [x] 1.4 Fixture tests: the keys parse (with and without `since`), the register request body, a refused reply, and non-request stdin
+- [x] 1.5 Commit: `feat(store): account keys and key registration in idiot-store`
 
 ## 2. The shared key lookup
 

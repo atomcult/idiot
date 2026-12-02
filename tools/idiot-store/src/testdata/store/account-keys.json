@@ -1,0 +1,10 @@
+{
+  "account_id": "AccountIdPlaceholderXXXXXXXXXXXX",
+  "username": "test-user",
+  "account-keys": [
+    {"name": "brand-key", "public-key-sha3-384": "BrandKeySha3XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX", "since": "2025-06-01T10:00:00Z"},
+    {"name": "old-laptop", "public-key-sha3-384": "OldLaptopSha3XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX"}
+  ],
+  "stores": [],
+  "snaps": {"16": {}}
+}
