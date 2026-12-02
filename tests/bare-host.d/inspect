@@ -92,11 +92,19 @@ mkbooted() {
 	printf 'label: gpt\nstart=2048, size=69632, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ubuntu-seed\nstart=71680, size=53248, type=0FC63DAF-8483-4772-8E79-3D69D8477DE4, name=ubuntu-data\n' |
 		idiot run sfdisk -q "${1}" >/dev/null || return 1
 	m="${1}@@1048576"
+	# two recovery systems: 20240603 (seeded from) and 20241110, a later
+	# model revision never seeded from
+	sed 's/^grade: dangerous$/grade: dangerous\nrevision: 3/' "${work}/model" >"${work}/model2"
 	idiot run mformat -i "${m}" -T 69632 -h 64 -s 32 :: &&
-		idiot run mmd -i "${m}" ::/systems ::/systems/20240603 ::/snaps &&
-		idiot run mcopy -i "${m}" "${work}/model" ::/systems/20240603/model || return 1
+		idiot run mmd -i "${m}" ::/systems ::/systems/20240603 ::/systems/20241110 ::/snaps &&
+		idiot run mcopy -i "${m}" "${work}/model" ::/systems/20240603/model &&
+		idiot run mcopy -i "${m}" "${work}/model2" ::/systems/20241110/model || return 1
 	d="${work}/data/system-data/var/lib/snapd"
-	mkdir -p "${d}" && printf 'mode=run\n' >"${d}/modeenv" && cp "${fixture}" "${d}/state.json" &&
+	# the fixture with snapd's records of the system it was seeded from
+	mkdir -p "${d}" &&
+		printf 'mode=run\nrecovery_system=20240603\ncurrent_recovery_systems=20240603,20241110\n' >"${d}/modeenv" &&
+		sed '2a\    "seeded-systems": [{"system": "20240603", "model": "bare-host", "brand-id": "canonical", "revision": 0, "timestamp": "2026-01-01T00:00:00Z", "seed-time": "2026-11-20T09:00:00Z"}],\n    "default-recovery-system": {"system": "20240603", "model": "bare-host", "brand-id": "canonical", "revision": 0, "timestamp": "2026-01-01T00:00:00Z", "time-made-default": "2026-11-20T09:00:00Z"},' \
+			"${fixture}" >"${d}/state.json" &&
 		truncate -s 26M "${work}/data.ext4" &&
 		idiot run mke2fs -q -t ext4 -d "${work}/data" "${work}/data.ext4" >/dev/null &&
 		dd if="${work}/data.ext4" of="${1}" bs=512 seek=71680 conv=notrunc status=none
@@ -123,6 +131,35 @@ idiot inspect image --extract-state "${work}/st.json" "${work}/c.img" >/dev/null
 	idiot inspect state --json "${work}/st.json" >/dev/null 2>&1 &&
 	ok "inspect image --extract-state: redacted, valid JSON, mode 0600, names inspect state -o" ||
 	fail "inspect image --extract-state: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+
+# recovery systems: inspect image's list, inspect state --view systems --json
+out="$(idiot inspect image "${work}/b.img" 2>&1)"
+printf '%s' "${out}" | grep -A1 'Recovery systems:' | grep -qE '^  20240603 +canonical/bare-host +revision 0$' &&
+	ok "inspect image: a fresh image's one recovery system, no marks" ||
+	fail "inspect image: recovery systems: $(printf '%s' "${out}" | grep -A2 'Recovery systems:' | tr '\n' ' ')"
+out="$(idiot inspect image "${work}/c.img" 2>&1)"
+printf '%s' "${out}" | grep -qE '20240603 +canonical/bare-host +revision 0 +installed from, recovery' &&
+	printf '%s' "${out}" | grep -qE '20241110 +canonical/bare-host +revision 3 +recovery$' &&
+	ok "inspect image: two recovery systems, marked from modeenv" ||
+	fail "inspect image: booted recovery systems: $(printf '%s' "${out}" | grep -A3 'Recovery systems:' | tr '\n' ' ')"
+# one object per line (the keys come in any order)
+out="$(idiot inspect state --view systems --json "${work}/c.img" 2>/dev/null | tr -d ' \n' | sed 's/},{/}\n{/g')"
+first="$(printf '%s\n' "${out}" | sed -n 1p)"
+second="$(printf '%s\n' "${out}" | sed -n 2p)"
+[ "$(printf '%s\n' "${out}" | wc -l)" -eq 2 ] &&
+	printf '%s' "${first}" | grep -q '"label":"20240603"' &&
+	printf '%s' "${first}" | grep -q '"current":true' && printf '%s' "${first}" | grep -q '"default":true' &&
+	printf '%s' "${second}" | grep -q '"label":"20241110"' &&
+	printf '%s' "${second}" | grep -q '"seeded":false' && printf '%s' "${second}" | grep -q '"in-seed":true' &&
+	ok "inspect state --view systems --json: the image's two systems, merged" ||
+	fail "inspect state --view systems --json: $(printf '%s' "${out}" | head -c 300)"
+out="$(idiot inspect state --view systems --json "${work}/st.json" 2>/dev/null | tr -d ' \n')"
+printf '%s' "${out}" | grep -q '"in-seed":null' && ! printf '%s' "${out}" | grep -q '20241110' &&
+	ok "inspect state --view systems --json: a state file, the seed not read" ||
+	fail "inspect state --view systems --json (state file): $(printf '%s' "${out}" | head -c 300)"
+out="$(idiot inspect state --view changes --json "${work}/st.json" 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'usage: idiot inspect state' &&
+	ok "inspect state: --view changes --json is refused" || fail "inspect state --view changes --json: rc ${rc} ${out}"
 
 # state <label> <args...>: --json from a source has the state, no marker
 state() {
@@ -260,9 +297,9 @@ if getent hosts archive.ubuntu.com >/dev/null 2>&1; then
 	[ "${rc}" -eq 1 ] && [ "${rc2}" -eq 0 ] &&
 		ok "inspect snap --packages --check: 1 with a -security fix, 0 without" ||
 		fail "inspect snap --packages --check: rc ${rc} and ${rc2}"
-	series="$(idiot inspect snap --packages --json "${snapf}" 2>/dev/null | jq -r .series 2>/dev/null)"
-	[ "${series}" = jammy ] && ok "inspect snap --packages --json: series jammy" ||
-		fail "inspect snap --packages --json: series '${series}'"
+	out="$(idiot inspect snap --packages --json "${snapf}" 2>/dev/null)"
+	printf '%s' "${out}" | grep -q '"series":"jammy"' && ok "inspect snap --packages --json: series jammy" ||
+		fail "inspect snap --packages --json: $(printf '%s' "${out}" | head -c 200)"
 	sums="$(cat "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}"/pkg/series/jammy-*-amd64/*.sha256 2>/dev/null)"
 	idiot inspect snap --packages "${snapf}" >/dev/null 2>"${work}/pkg2.err"
 	[ -n "${sums}" ] && [ "${sums}" = "$(cat "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}"/pkg/series/jammy-*-amd64/*.sha256 2>/dev/null)" ] &&

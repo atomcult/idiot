@@ -50,7 +50,7 @@
 
 ## 3. Tests
 
-- [ ] 3.1 In `tests/bare-host.d/inspect`:
+- [x] 3.1 In `tests/bare-host.d/inspect`:
   - the synthetic image gets a second label under `systems/` with its own model;
   - the synthetic `state.json` gets `seeded-systems` (the first label only) and `default-recovery-system`;
   - the booted image's modeenv gets `recovery_system` and `current_recovery_systems`.
