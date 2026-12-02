@@ -9,32 +9,56 @@ snapd's state), a snap file's metadata, and this machine's snap changes.
 ## Requirements
 
 ### Requirement: Image summary
-`idiot inspect image <disk.img>` SHALL locate the image's `ubuntu-seed`
-partition from its GPT and print, on stderr:
-- the model as `<brand-id>/<model>`, from the model assertion of the first
-  recovery system in the seed, or `unknown` if there is none;
+`idiot inspect image <disk>` SHALL read an Ubuntu Core disk: a raw image,
+or a qcow2 disk (an `idiot vm` overlay with its backing image) read
+through qemu-img without changing it. `idiot inspect image --name <vm>`
+SHALL read the disk of the stopped `idiot vm` VM of that name: its
+overlay, or its image for an `--in-place` VM. A running VM SHALL fail
+naming `idiot vm stop <vm>` and `idiot inspect state --name <vm>`; a VM
+that has never booted from an overlay SHALL be read from its image.
+Giving both a disk and `--name`, or neither, SHALL fail with the usage
+message.
+
+It SHALL locate the disk's `ubuntu-seed` partition from its GPT and take
+the current recovery system as:
+- when ubuntu-data is readable and holds snapd's state, the system
+  `idiot inspect state` flags `current`;
+- otherwise the seed's only system;
+- otherwise the last label in label order, saying on stderr that the
+  image's state can't tell which system is current and naming the label
+  taken.
+
+It SHALL print, on stderr:
+- the model as `<brand-id>/<model>`, from the current recovery system's
+  model assertion, or `unknown` if the seed has no system;
 - every recovery system in the seed under `Recovery systems:`, one line
   each with its label, its model as `<brand-id>/<model>` and the model's
   revision; when ubuntu-data's modeenv is readable, the system it records
   in `recovery_system` marked `installed from`, and the ones in
-  `current_recovery_systems` marked `recovery`;
+  `current_recovery_systems` marked `recovery`; when there are several,
+  the current one marked `current`;
 - whether the image is pre-seeded (`yes` when snapd's state says so);
 - the first-boot state: `complete` when ubuntu-data's modeenv says `run`,
   `not yet complete` (with the mode, when one is recorded) otherwise, and
   `encrypted` when ubuntu-data is a LUKS volume;
-- every snap in the seed with its revision and the model's default channel
-  for it, and every optional snap the model lists but the seed lacks,
-  marked `not seeded`.
+- every snap in the seed with its revision and the current model's
+  default channel for it: the snaps in the seed's `snaps/`, and the
+  unasserted snaps in the current system's `systems/<label>/snaps/`,
+  marked `unasserted`, with the revision or version their file name
+  gives; and every optional snap the model lists but the seed lacks in
+  both, marked `not seeded`.
 
 When ubuntu-data is readable and holds snapd's `state.json`, it SHALL end
 with one line saying the image has snapd state and naming the command
-that explores it: `idiot inspect state <disk.img>`. It SHALL NOT print the
-installed snaps, connections or changes.
+that explores it: `idiot inspect state <disk>` (or `--name <vm>`). It
+SHALL NOT print the installed snaps, connections or changes.
 
-It SHALL need sfdisk, debugfs and mtools, from the host or the `core`
-component, and SHALL NOT need python3. An image without an `ubuntu-seed` partition SHALL fail
+It SHALL need sfdisk, debugfs and mtools, and qemu-img for a qcow2 disk
+or a VM's overlay, from the host or the `core` component, and SHALL NOT
+need python3. An image without an `ubuntu-seed` partition SHALL fail
 saying it may not be an Ubuntu Core image; a missing file SHALL fail with
-`image not found`.
+`image not found`, and an unknown VM with `no VM named` (naming `idiot vm
+list`).
 
 #### Scenario: Fresh image
 - **WHEN** the user runs `idiot inspect image ubuntu-core-24-amd64.img` on an image that has never booted
@@ -43,6 +67,30 @@ saying it may not be an Ubuntu Core image; a missing file SHALL fail with
 #### Scenario: Several recovery systems
 - **WHEN** a booted image's seed holds `20240603` and `20241110`, and its modeenv has `recovery_system=20240603` and `current_recovery_systems=20240603,20241110`
 - **THEN** `Recovery systems:` lists both, `20240603` marked `installed from` and `recovery`, and `20241110` marked `recovery`
+
+#### Scenario: After a remodel
+- **WHEN** a booted image was remodelled from `acme/kiosk` revision 1 (system `20240603`) to revision 2 (system `20241110`), snapd's state lists `20241110` first in `seeded-systems`, and the seed's directory lists `20240603` first
+- **THEN** `Model:` is the revision 2 model, `20241110` is marked `current`, and the seeded snaps' channels come from the revision 2 model
+
+#### Scenario: Several systems, no state
+- **WHEN** the image's ubuntu-data is encrypted and its seed holds `20240603` and `20241110`
+- **THEN** `Model:` is `20241110`'s model, and stderr says the state can't tell which system is current and `20241110` was taken
+
+#### Scenario: Local snaps in a dangerous image
+- **WHEN** a dangerous image was built with an unasserted `my-app` snap, which the seed holds in `systems/20240603/snaps/`, and the model lists `my-app` as optional
+- **THEN** `my-app` is listed among the seeded snaps, marked `unasserted`, and not as `not seeded`
+
+#### Scenario: A stopped VM
+- **WHEN** the VM `a` has booted from an overlay and is stopped, and the user runs `idiot inspect image --name a`
+- **THEN** it prints the summary of the VM's disk as the guest left it, ending with a line naming `idiot inspect state --name a`, and the overlay is unchanged
+
+#### Scenario: A qcow2 overlay
+- **WHEN** the user runs `idiot inspect image ~/.local/share/idiot/vm/a/disk.qcow2`
+- **THEN** it prints the same summary as `idiot inspect image --name a`, instead of asking whether this is an Ubuntu Core image
+
+#### Scenario: A running VM
+- **WHEN** the VM `a` is running and the user runs `idiot inspect image --name a`
+- **THEN** the command fails naming `idiot vm stop a` and `idiot inspect state --name a`
 
 #### Scenario: Not a Core image
 - **WHEN** the user runs `idiot inspect image` on a file with no `ubuntu-seed` partition
@@ -62,7 +110,7 @@ saying it may not be an Ubuntu Core image; a missing file SHALL fail with
 
 #### Scenario: Encrypted data
 - **WHEN** the image's ubuntu-data partition is a LUKS volume
-- **THEN** `First boot: encrypted` is printed, the recovery systems are listed without marks, and no line points to `idiot inspect state`
+- **THEN** `First boot: encrypted` is printed, the recovery systems are listed without modeenv's marks, and no line points to `idiot inspect state`
 
 ### Requirement: Extracting snapd's state
 `--extract-state` SHALL be the older form of `idiot inspect state -o
@@ -130,20 +178,22 @@ list `--packages`, `--check`, `--tsv` and `--json`.
 - **THEN** the command fails saying neither snap/snapcraft.yaml nor meta/snap.yaml was found
 
 ### Requirement: Comparing two images
-`idiot inspect diff [--state] [--tsv] <a.img> <b.img>` SHALL read two
-Ubuntu Core disk images the way `idiot inspect image` does and print, on
-stdout, only what differs between them:
-- the model assertion's `authority-id`, `brand-id`, `model`,
+`idiot inspect diff [--state] [--tsv] <a> <b>` SHALL read two Ubuntu Core
+disks (raw images or qcow2 disks) the way `idiot inspect image` does and
+print, on stdout, only what differs between them:
+- the current model assertion's `authority-id`, `brand-id`, `model`,
   `display-name`, `architecture`, `base`, `grade`, `store`, `revision`,
   `timestamp`, `classic` and `sign-key-sha3-384` headers, and the gadget
   and kernel snaps the model names (from its `snaps` list, or its
   `gadget`/`kernel` headers for a pre-UC20 model); a header one model has
   and the other lacks SHALL count as a difference;
-- the first recovery system's label, whether the image is pre-seeded, and
-  its first-boot state (`complete`, `not yet complete` with the mode, or
-  `encrypted`);
+- the current recovery system's label (chosen as `idiot inspect image`
+  chooses it), whether the image is pre-seeded, and its first-boot state
+  (`complete`, `not yet complete` with the mode, or `encrypted`);
 - every seeded snap present in only one image, and for a snap in both,
-  its revision and the model's default channel for it;
+  its revision and the model's default channel for it, counting the
+  unasserted snaps in the current system's `systems/<label>/snaps/` as
+  seeded;
 - every GPT partition, matched by name, present in only one image, and for
   a partition in both, its start, size and type;
 - with `--state`, when both images hold readable snapd state: every
@@ -172,6 +222,14 @@ SHALL fail with its usage message unless given exactly two images.
 #### Scenario: Images differ
 - **WHEN** the images differ in anything compared
 - **THEN** the command exits zero after printing the differences
+
+#### Scenario: A local snap rebuilt
+- **WHEN** `a.img` and `b.img` are dangerous images whose seeds hold different unasserted builds of `my-app` in `systems/<label>/snaps/`
+- **THEN** stdout shows `my-app`'s revision or version in each image
+
+#### Scenario: Image and its VM
+- **WHEN** the user runs `idiot inspect diff --state core.img ~/.local/share/idiot/vm/core/disk.qcow2` after the VM `core` completed its first boot
+- **THEN** stdout shows the first-boot state and the installed snaps that differ, and the overlay is unchanged
 
 #### Scenario: State compared
 - **WHEN** both images have completed first boot without encryption and the user runs `idiot inspect diff --state a.img b.img`
@@ -351,7 +409,7 @@ file. These checks SHALL NOT change the exit status.
 - `--name <vm>`: the `idiot vm` VM of that name; while it runs, the state
   is read in the guest over its recorded ssh port as the Launchpad user
   with `sudo` that never prompts, and while it is stopped, from its disk
-  overlay without booting it;
+  without booting it: its overlay, or for an `--in-place` VM its image;
 - `--local`: this machine's `/var/lib/snapd/state.json`, read directly
   when the user is root and through `sudo` otherwise.
 Giving no source or more than one SHALL fail with the usage message.
@@ -363,8 +421,8 @@ hasn't completed its first boot, and saying ubuntu-data is encrypted for
 one whose ubuntu-data is a LUKS volume. A running VM whose `sudo` asks for
 a password SHALL fail saying so instead of prompting. It SHALL need
 idiot-helper, and only the tools its source needs: sfdisk, debugfs and
-mtools for an image, ssh for a running VM, qemu-img for a stopped VM or a
-qcow2 file (each
+mtools for an image, ssh for a running VM, qemu-img for a stopped VM with
+an overlay or a qcow2 file (each
 from the host or a component), and sudo for `--local` as a non-root user.
 It SHALL NOT need python3 or jq.
 
@@ -399,6 +457,10 @@ SHALL show what was read.
 #### Scenario: A stopped VM
 - **WHEN** the VM `a` has completed its first boot and is stopped, and the user runs `idiot inspect state --name a`
 - **THEN** the explorer opens on the state the guest last wrote, and the VM's disk is unchanged
+
+#### Scenario: A stopped in-place VM
+- **WHEN** the VM `raw` was booted with `--in-place core.img`, completed its first boot and is stopped, and the user runs `idiot inspect state --name raw`
+- **THEN** the explorer opens on the state the guest wrote to `core.img`, instead of failing saying the VM has no disk yet
 
 #### Scenario: This machine
 - **WHEN** the user runs `idiot inspect state --local` on a classic host
@@ -739,3 +801,19 @@ and SHALL be shown only through the same redaction as the state.
 #### Scenario: Systems for a script
 - **WHEN** the user runs `idiot inspect state --view systems --json --name a | jq -r '.[] | select(.current) | .label'`
 - **THEN** jq prints the label of the system VM `a` was seeded from, and stdout carried only the JSON array
+
+### Requirement: Compressed images
+`idiot inspect image`, `idiot inspect diff` and `idiot inspect state`
+SHALL recognise a disk compressed with xz, gzip, zstd or bzip2 from its
+first bytes, whatever its name, and fail before reading it, naming the
+file, saying it is compressed and giving the command that decompresses
+it as `idiot vm boot` does (see the `vm` capability's "Compressed
+images"), instead of saying the ubuntu-seed partition was not found.
+
+#### Scenario: cdimage's download
+- **WHEN** the user runs `idiot inspect image ubuntu-core-24-amd64.img.xz`
+- **THEN** the command fails saying the image is xz-compressed and naming `xz -dk ubuntu-core-24-amd64.img.xz`
+
+#### Scenario: One of two compressed
+- **WHEN** the user runs `idiot inspect diff a.img b.img.xz`
+- **THEN** the command fails naming `b.img.xz` and `xz -dk b.img.xz`, and prints nothing on stdout
