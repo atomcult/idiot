@@ -101,6 +101,7 @@ command reference.
 | Save and roll back a VM | `idiot vm snapshot create --name a seeded`, `idiot vm snapshot restore --name a seeded` (VM stopped) |
 | What's in an image | `idiot inspect image core.img`, `idiot inspect diff a.img b.img` |
 | What's in a store | `idiot store browse --tsv`, `idiot store channels <snap>`, `idiot store check <snap>` |
+| How many devices run a snap | `idiot store metrics <snap> --tsv` (by channel; `--metric version\|os\|country\|arch\|device-change`, `--weekly`, `--from`/`--to`) |
 | Fetch an assertion | `idiot assertion fetch snap-declaration <snap>` (`--chain --raw` for `snap ack`, `-o file`) |
 | Fetch what a channel has | `idiot assertion fetch snap-revision <snap> [<channel>]` (default stable, the target arch) |
 | Is an assertion valid | `idiot assertion show pc.model` (exit 1 on a bad signature) |

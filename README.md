@@ -579,6 +579,18 @@ $ idiot store members --role admin       # who is in the store, and with which r
 $ idiot store import                     # save your stores (pick and name them; --all for all)
 ```
 
+`idiot store metrics` shows how many devices run a snap you publish or
+collaborate on, from the store's metrics (a credential with
+`package_metrics`, which `idiot auth add` asks for by default): one row
+per channel, version, OS, country or architecture, with a sparkline of the
+range and the latest count.
+
+```
+$ idiot store metrics ce-dummy                        # by channel, the last 30 days
+$ idiot store metrics ce-dummy --metric version --weekly --from 2026-06-01
+$ idiot store metrics ce-dummy --metric country --tsv | sort -k3 -n | tail
+```
+
 `idiot store browse` explores the store in fzf: the snaps `store snaps`
 lists (or the ones you name), each one's channel map in the preview, and,
 when you open a snap, its channel map and every revision (released or
