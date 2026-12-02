@@ -17,7 +17,7 @@
 
 ## 2. idiot assertion list
 
-- [ ] 2.1 Write `cmd/assertion/list` (`# idiot: host`), in the CLAUDE.md layout.
+- [x] 2.1 Write `cmd/assertion/list` (`# idiot: host`), in the CLAUDE.md layout.
   - Arguments: `<validation-set|confdb-schema> [<name>] [--sequence all|latest|<N>] [--tsv|--json] [--cred <name>]`.
   - It uses `query_cred`, failing with the no-credential message before any request.
   - `<N>` is filtered from `all`; `--sequence` is refused for confdb schemas.

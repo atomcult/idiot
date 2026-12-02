@@ -72,6 +72,15 @@ fn count(v: &Value) -> String {
     }
 }
 
+/// A revision header: snapd reads a missing one as 0, and the store leaves
+/// it out then.
+fn revision(v: &Value) -> String {
+    match text(v).as_str() {
+        "-" => "0".into(),
+        r => r.into(),
+    }
+}
+
 impl Published {
     /// The `list` line: `validation-set <account> <name> <sequence>
     /// <revision> <timestamp> <snaps>` or `confdb-schema <account> <name>
@@ -84,7 +93,7 @@ impl Published {
                 text(&h["account-id"]),
                 text(&h["name"]),
                 text(&h["sequence"]),
-                text(&h["revision"]),
+                revision(&h["revision"]),
                 text(&h["timestamp"]),
                 count(&h["snaps"])
             ),
@@ -92,7 +101,7 @@ impl Published {
                 "confdb-schema\t{}\t{}\t{}\t{}\t{}",
                 text(&h["account-id"]),
                 text(&h["name"]),
-                text(&h["revision"]),
+                revision(&h["revision"]),
                 text(&h["timestamp"]),
                 count(&h["views"])
             ),
@@ -117,7 +126,7 @@ impl Published {
             kind.name(),
             text(&h["account-id"]),
             text(&h["name"]),
-            text(&h["revision"])
+            revision(&h["revision"])
         )
     }
 }
@@ -277,6 +286,18 @@ mod tests {
                 "validation-set\tAcctIdExampleXXXXXXXXXXXXXXXXXXX\textras\t1\t0\t2026-10-02T08:30:00Z\t1",
             ]
         );
+    }
+
+    #[test]
+    fn missing_revision_is_zero() {
+        let p = Published {
+            headers: serde_json::json!({"account-id": "a", "name": "n", "sequence": "5", "timestamp": "t", "snaps": []}),
+        };
+        assert_eq!(
+            p.line(Kind::ValidationSet),
+            "validation-set\ta\tn\t5\t0\tt\t0"
+        );
+        assert!(p.published_line(Kind::ValidationSet).ends_with("\t5\t0"));
     }
 
     #[test]

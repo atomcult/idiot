@@ -141,6 +141,12 @@ quoting, so the line can be copied.
 
 ## Open Questions
 
+Checked live on 2026-12-02 with the user's credential (idiot auth add's
+default package_* permissions): listing validation sets (every sequence,
+one sequence, an unknown name) and confdb schemas works with it. The store
+leaves `revision` out when it is 0, as snapd reads it, so idiot shows 0.
+Publishing is still to be checked (task 4.3).
+
 - Whether the dashboard requires a specific macaroon permission (for
   example `package_manage`) for listing or publishing. This affects only
   the hint text, not the design. It will be confirmed against the store
