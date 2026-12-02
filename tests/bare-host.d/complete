@@ -8,7 +8,8 @@
 # saved credential, :files, an empty answer, snaps and channels from the
 # snap cache (per store, private), never anything on stderr, and quick
 # enough for a Tab. Then the completion idiot init sets up: bash's
-# function fills COMPREPLY for idiot and iot; zsh and fish when the
+# function fills COMPREPLY for idiot and iot; zsh (loading, compdef, and
+# _idiot itself with compadd stubbed) and fish when the
 # container has them.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -110,6 +111,24 @@ if command -v zsh >/dev/null 2>&1; then
 	out="$(zsh -fc 'autoload -U compinit && compinit -u; eval "$(/snap/bin/idiot init zsh)"; print -r -- "${_comps[idiot]} ${_comps[iot]}"' 2>&1)"
 	[ "${out}" = "_idiot _idiot" ] && ok "complete: zsh registers _idiot for idiot and iot" ||
 		fail "complete: zsh with compinit: ${out}"
+	# _idiot itself, with compadd and _files stubbed (they only work inside
+	# a completion widget)
+	zt() {
+		# shellcheck disable=SC2016 # expanded by zsh
+		zsh -fc 'eval "$(/snap/bin/idiot init zsh)"
+			compadd() { [[ $1 == -- ]] && shift; print -r -- "$@"; }
+			_files() { print -r -- FILES; }
+			words=("$@"); CURRENT=$#; _idiot' zt "$@" 2>&1
+	}
+	out="$(zt idiot store u)"
+	[ "${out}" = "unset use" ] && ok "complete: zsh's _idiot completes idiot store u" ||
+		fail "complete: zsh's _idiot for idiot store u: ${out}"
+	out="$(zt iot inspect image '')"
+	[ "${out}" = FILES ] && ok "complete: zsh's _idiot hands :files to _files" ||
+		fail "complete: zsh's _idiot for inspect image: ${out}"
+	out="$(zt idiot nonsense '')"
+	[ -z "${out}" ] && ok "complete: zsh's _idiot offers nothing for an unknown command" ||
+		fail "complete: zsh's _idiot for nonsense: ${out}"
 else
 	ok "complete: zsh skipped (not in this container)"
 fi

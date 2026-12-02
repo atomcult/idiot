@@ -17,7 +17,8 @@
 #   expiry   credential expiry recorded, shown and warned about
 #   help     help for every command works without the shell integration
 #   complete Tab completion: idiot __complete through the snap, and the
-#            bash (zsh, fish when present) completion idiot init sets up
+#            bash, zsh and fish completion idiot init sets up (zsh and
+#            fish are installed for it; skipped if apt can't)
 #   aliases  old command names: the note, the same help, stdout and handoff
 #   store    store check/list --account/snaps/channels: usage, --cred, and the
 #            causes decided offline (expired, permissions, padding)
@@ -145,6 +146,13 @@ say "removing preinstalled tools (${arch})"
 on sh -c 'DEBIAN_FRONTEND=noninteractive apt-get purge -y -q curl pciutils usbutils \
 	dmidecode sbsigntool parted tcpdump strace bind9-dnsutils bind9-host >/dev/null 2>&1;
 	apt-get autoremove -y -q --purge >/dev/null 2>&1' || :
+
+# the shells completion supports (user shells, not tools a component
+# bundles); without them the complete check skips zsh and fish
+say "installing zsh and fish"
+on sh -c 'apt-get update -q >/dev/null 2>&1 &&
+	DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends zsh fish >/dev/null 2>&1' ||
+	say "could not install zsh and fish: the complete check skips them"
 
 say "installing $(basename "${snap}") and $# component(s)"
 on mkdir -p /root/bare-host
