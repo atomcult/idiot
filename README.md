@@ -274,6 +274,13 @@ A gadget with several volumes gives `<model>-<volume>.img` each. It
 refuses unsigned drafts, classic models and an existing output, and warns
 when the model's store isn't the active one.
 
+`--user <file>` seeds a signed system-user into a dangerous model's image
+(`systems/<label>/auto-import.assert`), checked against the model first,
+so the image comes up with that user wherever it boots. snapd reads it
+from the seed only for dangerous models; for any other model (or an
+image you didn't build), `idiot vm boot --user` gives a VM the user on a
+drive instead.
+
 ## VMs
 
 ```

@@ -11,6 +11,7 @@ include stores.sh
 include vm-firmware.sh
 include image.sh
 include vm.sh
+include sysuser.sh
 include fzf.sh
 
 # Return the first path from the argument list that exists as a regular file
@@ -1755,7 +1756,7 @@ _assert_file() {
 	if [ "$(head -c 4096 "${1}" | tr -d ' \t\r\n' | head -c 1)" = '{' ]; then
 		die "${1} is an unsigned draft — sign it first: idiot assertion sign ${1}"
 	fi
-	_af_h="$(vm_assert_headers <"${1}")"
+	_af_h="$(assert_headers <"${1}")"
 	_af_i="$(printf '%s\n' "${_af_h}" | awk -F '\t' -v t="${2}" '$2 == "type" && (t == "any" || $3 == t) { i = $1 } END { print i }')"
 	if [ -z "${_af_i}" ]; then
 		[ "${2}" = any ] && die "${1} holds no assertion"

@@ -35,19 +35,19 @@
 
 This section needs `vm-system-user`'s system-user check.
 
-- [ ] 3.1 Move `vm_user_check` from `share/vm.sh` to `share/sysuser.sh`, included by `cmd/vm` and `cmd/image/build`. Verify: `make check`, and `vm-user`'s bare-host checks still pass.
-- [ ] 3.2 Add `--user <file>` to `cmd/image/build`:
+- [x] 3.1 Move `vm_user_check` from `share/vm.sh` to `share/sysuser.sh`, included by `cmd/vm` and `cmd/image/build`. Verify: `make check`, and `vm-user`'s bare-host checks still pass.
+- [x] 3.2 Add `--user <file>` to `cmd/image/build`:
   - refuse it for a non-dangerous model, naming `idiot vm boot --user`;
   - check the file against the model before `ubuntu-image` runs;
   - after the build, find `ubuntu-seed` and the label with `image_partitions` and `image_read_model`, and `mcopy` the file to `::/systems/<label>/auto-import.assert`;
   - `require`/`missing_tool` `sfdisk` and `mcopy` (component `core`).
 
   Verify: 3.3.
-- [ ] 3.3 In `tests/bare-host.d/image`, with the stub writing a Core-like image (built as `tests/bare-host.d/inspect` builds one) and a dangerous model, check:
+- [x] 3.3 In `tests/bare-host.d/image`, with the stub writing a Core-like image (built as `tests/bare-host.d/inspect` builds one) and a dangerous model, check:
   - `--user` puts the file at `systems/<label>/auto-import.assert` (`mcopy` it back and compare);
   - `inspect image` still reads the image;
   - a signed model refuses `--user`.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.4 Document `--user` in the README and `skills/using-idiot/`, next to `vm boot --user`, saying which to use when. Verify: grep.
-- [ ] 3.5 Run `make check` until it passes, then commit: `feat(image): seed a system user into a dangerous image`.
+- [x] 3.4 Document `--user` in the README and `skills/using-idiot/`, next to `vm boot --user`, saying which to use when. Verify: grep.
+- [x] 3.5 Run `make check` until it passes, then commit: `feat(image): seed a system user into a dangerous image`.

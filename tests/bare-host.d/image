@@ -83,6 +83,30 @@ o="$(STUB_FAIL=1 idiot image build uc24.model 2>&1 </dev/null)" && rc=0 || rc=$?
 	! compgen -G '.idiot-image.*' >/dev/null &&
 	ok "image: a failed build shows its output and leaves nothing" || fail "image: failure: rc ${rc}, ${o}"
 
+# --user: a dangerous model's image (the stub copies a Core-like one in)
+# gets the system user in its seed; a signed model refuses it
+if installed core; then
+	truncate -s 40M core.raw
+	printf 'label: gpt\nstart=2048, size=69632, type=C12A7328-F81F-11D2-BA4B-00A0C93EC93B, name=ubuntu-seed\n' |
+		idiot run sfdisk -q core.raw >/dev/null
+	printf 'type: model\nauthority-id: xyz\nseries: 16\nbrand-id: xyz\nmodel: kiosk\narchitecture: amd64\nbase: core24\ngrade: dangerous\nsign-key-sha3-384: modelkey\n\nAXNpZw==\n' >dev.model
+	sed 's/^grade: dangerous$/grade: signed/' dev.model >signed.model
+	idiot run mformat -i core.raw@@1048576 -T 69632 -h 64 -s 32 :: &&
+		idiot run mmd -i core.raw@@1048576 ::/systems ::/systems/20261202 ::/snaps &&
+		idiot run mcopy -i core.raw@@1048576 dev.model ::/systems/20261202/model
+	printf 'type: system-user\nauthority-id: xyz\nbrand-id: xyz\nemail: a@example.com\nseries:\n  - 16\nmodels:\n  - kiosk\nname: Ada\nusername: ada\nssh-keys:\n  - ssh-ed25519 AAAAbarehost test\nsince: 2026-01-01T00:00:00Z\nuntil: 2099-01-01T00:00:00Z\nsign-key-sha3-384: modelkey\n\nAXNpZw==\n' >ada.assert
+	o="$(STUB_IMAGE="${work}/core.raw" idiot image build --user ada.assert dev.model 2>&1 </dev/null)" && rc=0 || rc=$?
+	idiot run mcopy -i kiosk.img@@1048576 ::/systems/20261202/auto-import.assert back.assert 2>/dev/null
+	[ "${rc}" -eq 0 ] && cmp -s back.assert ada.assert &&
+		idiot inspect image kiosk.img 2>&1 | grep -q 'Model: *xyz/kiosk' &&
+		ok "image: --user seeds systems/<label>/auto-import.assert, and inspect image still reads it" ||
+		fail "image: --user: rc ${rc}, ${o}"
+	refused "--user with a signed model names vm boot --user" "idiot vm boot --user" --user ada.assert signed.model
+	rm -f kiosk.img
+else
+	ok "image: --user checks skipped (needs idiot+core)"
+fi
+
 # a real build, when ubuntu-image can be installed here
 PATH="${real_path}"
 if command -v ubuntu-image >/dev/null 2>&1 || snap install ubuntu-image --classic >/dev/null 2>&1; then

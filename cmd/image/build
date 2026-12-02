@@ -8,6 +8,8 @@
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include stores.sh
+include image.sh
+include sysuser.sh
 
 USAGE="usage: idiot image build [options] <file.model>"
 
@@ -20,12 +22,34 @@ usage() {
 	help_option "--channel <channel>" "Default channel for the model's snaps"
 	help_option "--validation <mode>" "The model's validation sets: enforce or ignore"
 	help_option "--cred <name>" "Download with this saved credential instead of the active one"
+	help_option "--user <file>" "Dangerous models: seed this signed system-user (auto-import)"
 	help_option "-o <file>" "Write the image here (default: <model>.img)"
 	echo >&2
 	say "Builds the image with ${BOLD}ubuntu-image snap${RESET} (${CYAN}snap install ubuntu-image --classic${RESET}),"
 	say "as you, from the active store with the active credential. A gadget with"
 	say "several volumes gives ${BOLD}<model>-<volume>.img${RESET} each. Classic models aren't"
 	say "built here. Boot the image with ${CYAN}idiot vm boot <file>${RESET}."
+	echo >&2
+	say "--user writes a system-user into the seed as systems/<label>/auto-import.assert,"
+	say "which snapd imports at first boot for a dangerous model only; for any model,"
+	say "${CYAN}idiot vm boot --user${RESET} hands one to a VM on a drive instead."
+}
+
+# Write system-user file ${user_file} into the ubuntu-seed partition of
+# image $1, as systems/<label>/auto-import.assert; fails when the image has
+# no ubuntu-seed.
+_seed_user() {
+	_su_w="${tmp}/seed"
+	rm -rf "${_su_w:?}"
+	mkdir -p "${_su_w}"
+	image_partitions "${1}" "${_su_w}"
+	_su_off="$(image_offset "${_su_w}" ubuntu-seed)" || return 1
+	_su_label="$(mdir -b -i "${1}@@${_su_off}" '::/systems' 2>/dev/null |
+		sed 's|.*/\(.*\)/$|\1|; s|\r||' | grep -v '^$' | sort | tail -n 1)"
+	[ -n "${_su_label}" ] || die "$(basename "${1}") has no recovery system in its seed — the system user wasn't written"
+	mcopy -o -i "${1}@@${_su_off}" "${user_file}" "::/systems/${_su_label}/auto-import.assert" ||
+		die "couldn't write the system user into $(basename "${1}")"
+	say "Seeded the system user ${BOLD}${user_name}${RESET} in $(basename "${1}") ${DIM}(systems/${_su_label}/auto-import.assert)${RESET}"
 }
 
 _cleanup() {
@@ -33,7 +57,7 @@ _cleanup() {
 }
 
 main() {
-	model_file='' out='' channel='' validation='' cred=''
+	model_file='' out='' channel='' validation='' cred='' user_file=''
 	set_snaps=''
 	while [ $# -gt 0 ]; do
 		case "${1}" in
@@ -41,7 +65,7 @@ main() {
 			usage
 			exit 0
 			;;
-		--snap | --channel | --validation | --cred | -o)
+		--snap | --channel | --validation | --cred | --user | -o)
 			[ -n "${2:-}" ] || die "${1} needs a value"
 			case "${1}" in
 			--snap) set_snaps="${set_snaps}${2}
@@ -54,6 +78,7 @@ main() {
 				esac
 				;;
 			--cred) cred="${2}" ;;
+			--user) user_file="${2}" ;;
 			-o) out="${2}" ;;
 			esac
 			shift
@@ -85,6 +110,14 @@ main() {
 	[ -n "${out}" ] || out="${model}.img"
 	[ ! -e "${out}" ] || die "${out} already exists — pick another with -o <file>"
 	[ -z "${cred}" ] || query_cred "${cred}"
+	if [ -n "${user_file}" ]; then
+		[ "$(header grade)" = dangerous ] ||
+			die "--user is for a dangerous model: snapd reads a system user from the seed only then (${model} is $(header grade)) — give a VM one with: idiot vm boot --user ${user_file} <image>"
+		require sfdisk
+		require mdir "install mtools"
+		require mcopy "install mtools"
+		user_name="$(sysuser_check "${user_file}" "${model_file}" "${model_file}")" || exit 1
+	fi
 	require ubuntu-image "snap install ubuntu-image --classic"
 
 	model_store="$(header store)"
@@ -99,6 +132,7 @@ main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	trap 'exit 141' PIPE
 	set -- snap -O "${tmp}/out" -w "${tmp}/work"
 	_oifs="${IFS}"
 	IFS='
@@ -131,6 +165,16 @@ main() {
 		[ -f "${_i}" ] && set -- "$@" "${_i}"
 	done
 	[ $# -gt 0 ] || die "ubuntu-image wrote no image — nothing written"
+	if [ -n "${user_file}" ]; then
+		_seeded=0
+		for _i in "$@"; do
+			if _seed_user "${_i}"; then
+				_seeded=1
+				break
+			fi
+		done
+		[ "${_seeded}" -eq 1 ] || die "no image has an ubuntu-seed partition — the system user wasn't written, and no image is kept"
+	fi
 	if [ $# -eq 1 ]; then
 		mv "${1}" "${out}" || die "couldn't write ${out}"
 		say "Wrote ${BOLD}${out}${RESET} — boot it with: idiot vm boot ${out}"
