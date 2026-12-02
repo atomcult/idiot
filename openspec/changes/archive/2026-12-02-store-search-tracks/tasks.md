@@ -118,4 +118,4 @@
 
 ## 5. Before archiving
 
-- [ ] 5.1 Whichever of `store-metrics` (Credential for store queries) and `store-components` (Exploring a store) was archived first, rebase the matching MODIFIED requirement here on the main spec so their additions survive, before `openspec archive`
+- [x] 5.1 (Rebased on the main spec after store-metrics and store-components were archived.) Whichever of `store-metrics` (Credential for store queries) and `store-components` (Exploring a store) was archived first, rebase the matching MODIFIED requirement here on the main spec so their additions survive, before `openspec archive`

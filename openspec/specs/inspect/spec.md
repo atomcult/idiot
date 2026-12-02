@@ -13,6 +13,11 @@ snapd's state), a snap file's metadata, and this machine's snap changes.
 partition from its GPT and print, on stderr:
 - the model as `<brand-id>/<model>`, from the model assertion of the first
   recovery system in the seed, or `unknown` if there is none;
+- every recovery system in the seed under `Recovery systems:`, one line
+  each with its label, its model as `<brand-id>/<model>` and the model's
+  revision; when ubuntu-data's modeenv is readable, the system it records
+  in `recovery_system` marked `installed from`, and the ones in
+  `current_recovery_systems` marked `recovery`;
 - whether the image is pre-seeded (`yes` when snapd's state says so);
 - the first-boot state: `complete` when ubuntu-data's modeenv says `run`,
   `not yet complete` (with the mode, when one is recorded) otherwise, and
@@ -33,7 +38,11 @@ saying it may not be an Ubuntu Core image; a missing file SHALL fail with
 
 #### Scenario: Fresh image
 - **WHEN** the user runs `idiot inspect image ubuntu-core-24-amd64.img` on an image that has never booted
-- **THEN** it prints the model `canonical/ubuntu-core-24-amd64`, `Pre-seeded: no`, `First boot: not yet complete`, and the seeded snaps (pc-kernel, snapd, console-conf, core24, pc) with revisions and channels
+- **THEN** it prints the model `canonical/ubuntu-core-24-amd64`, its one recovery system with that model and revision and no marks, `Pre-seeded: no`, `First boot: not yet complete`, and the seeded snaps (pc-kernel, snapd, console-conf, core24, pc) with revisions and channels
+
+#### Scenario: Several recovery systems
+- **WHEN** a booted image's seed holds `20240603` and `20241110`, and its modeenv has `recovery_system=20240603` and `current_recovery_systems=20240603,20241110`
+- **THEN** `Recovery systems:` lists both, `20240603` marked `installed from` and `recovery`, and `20241110` marked `recovery`
 
 #### Scenario: Not a Core image
 - **WHEN** the user runs `idiot inspect image` on a file with no `ubuntu-seed` partition
@@ -53,7 +62,7 @@ saying it may not be an Ubuntu Core image; a missing file SHALL fail with
 
 #### Scenario: Encrypted data
 - **WHEN** the image's ubuntu-data partition is a LUKS volume
-- **THEN** `First boot: encrypted` is printed, and no line pointing to `idiot inspect state`
+- **THEN** `First boot: encrypted` is printed, the recovery systems are listed without marks, and no line points to `idiot inspect state`
 
 ### Requirement: Extracting snapd's state
 `--extract-state` SHALL be the older form of `idiot inspect state -o
@@ -108,7 +117,9 @@ message.
 if the snap contains one and its `meta/snap.yaml` otherwise, on stderr,
 highlighted as YAML when `bat` is available. A file that contains neither
 SHALL fail naming both paths; a missing file SHALL fail with `file not
-found`. It SHALL need unsquashfs.
+found`. It SHALL need unsquashfs. With `--packages` it SHALL instead
+report the snap's stage packages (see Snap stage packages); its help SHALL
+list `--packages`, `--check`, `--tsv` and `--json`.
 
 #### Scenario: Snap without its snapcraft.yaml
 - **WHEN** the user runs `idiot inspect snap idiot_v0.1.0_amd64.snap` (which carries only meta/snap.yaml)
@@ -357,13 +368,25 @@ qcow2 file (each
 from the host or a component), and sudo for `--local` as a non-root user.
 It SHALL NOT need python3 or jq.
 
+With the state, it SHALL read what the Recovery systems view needs from
+the same source, and nothing else:
+- an image, a qcow2 file or a stopped VM: the seed's `systems/` labels and
+  each one's model headers, and ubuntu-data's modeenv;
+- a running VM: the same from `/var/lib/snapd/seed/systems` and
+  `/var/lib/snapd/modeenv` in the guest, in one more ssh call without
+  sudo;
+- `--local`: the same on this machine, when they exist;
+- a state file or stdin: nothing more.
+A seed or modeenv that can't be read SHALL NOT fail the command; the view
+SHALL show what was read.
+
 #### Scenario: A saved state file
 - **WHEN** the user runs `idiot inspect state st.json` on a file saved with `idiot inspect image --extract-state st.json booted.img`
 - **THEN** the explorer opens on that state
 
 #### Scenario: A booted image
 - **WHEN** the user runs `idiot inspect state booted.img` on an image that has completed its first boot without encryption
-- **THEN** the explorer opens on the image's snapd state
+- **THEN** the explorer opens on the image's snapd state, with the seed's recovery systems in the Systems view
 
 #### Scenario: A fresh image
 - **WHEN** the user runs `idiot inspect state fresh.img` on an image that has never booted
@@ -371,7 +394,7 @@ It SHALL NOT need python3 or jq.
 
 #### Scenario: A running VM
 - **WHEN** the VM `a` is running and its Launchpad user has passwordless sudo, and the user runs `idiot inspect state --name a`
-- **THEN** the explorer opens on the guest's current snapd state, and nothing is left in the guest
+- **THEN** the explorer opens on the guest's current snapd state, the Systems view lists the guest's seed systems, and nothing is left in the guest
 
 #### Scenario: A stopped VM
 - **WHEN** the VM `a` has completed its first boot and is stopped, and the user runs `idiot inspect state --name a`
@@ -394,7 +417,8 @@ On a terminal, `idiot inspect state` SHALL open the state in idiot's
 full-screen terminal UI: an explorer whose top line names the source and
 how many values were redacted, with one tab per view. Each view lists its
 items with a detail pane beside the list for the highlighted item, or
-below it when the terminal is narrower than 100 columns. The views are:
+below it when the terminal is narrower than 100 columns. The views, on
+keys 1 to 5 in this order, are:
 - Snaps: each snap's name, current revision, tracked channel and type.
   The detail shows whether it is active, its flags (classic, devmode,
   jailmode), every revision in its sequence with the current one marked,
@@ -408,6 +432,9 @@ below it when the terminal is narrower than 100 columns. The views are:
 - Tasks of a change: each task's id, status, kind and summary. The detail
   shows its spawn and ready times, the tasks it waits for, the names of
   its data members and its whole log, with `ERROR` lines highlighted.
+- Systems: the recovery systems, as the Recovery systems requirement
+  describes. Enter on a system that has an entry in `seeded-systems`
+  SHALL open the Tree at that entry.
 - Tree: the state as a JSON tree that folds. Objects and arrays are
   folded until opened with Enter or Right, and closed with Left. Each row
   shows its key or `[n]` index and, for a scalar, its value; the detail
@@ -417,8 +444,8 @@ The bottom line SHALL show the path taken as a breadcrumb trail (for
 example `Changes › 7 › tasks › 23`).
 
 The explorer SHALL open on the Snaps view, or the one given with `--view
-snaps|connections|changes|tree`. Enter on a snap, connection or task
-SHALL open the Tree at that item, unfolded to it.
+snaps|connections|changes|systems|tree`. Enter on a snap, connection or
+task SHALL open the Tree at that item, unfolded to it.
 
 Going back (Backspace or Escape) SHALL return to the view, row and filter
 the user came from. Going back from a top-level view, or `q` anywhere,
@@ -450,6 +477,14 @@ and detail SHALL show only the redacted state.
 #### Scenario: Tree at a snap
 - **WHEN** the user presses Enter on `pc` in the Snaps view
 - **THEN** the Tree opens unfolded to `data.snaps.pc` with that row highlighted, and the breadcrumb reads `Snaps › pc › tree`
+
+#### Scenario: Tree at a system
+- **WHEN** the user presses Enter on the `current` system in the Systems view
+- **THEN** the Tree opens unfolded to `data.seeded-systems.[0]` with that row highlighted
+
+#### Scenario: Keys for the views
+- **WHEN** the user presses `4` and then `5`
+- **THEN** the Systems view and then the Tree are shown
 
 #### Scenario: Raw tree
 - **WHEN** the user switches to the Tree and types `/snaps.pc.sequence`
@@ -517,8 +552,17 @@ indented JSON on stdout instead of opening the explorer. With `-o <file>`
 it SHALL write the redacted state to `<file>`, readable and writable by
 the user only, refusing to overwrite an existing file unless `--force` is
 given, and say where it was saved. Either SHALL work without a terminal.
-`--json` and `-o` together, or either with `--view`, SHALL fail with the
-usage message. Messages SHALL go to stderr.
+
+`--view systems --json` SHALL instead print the Recovery systems rows as
+a JSON array on stdout. Each element SHALL have `label`, `brand-id`,
+`model`, `revision`, `grade`, `timestamp`, `seed-time` (null when never
+seeded from), `current`, `default`, `recovery`, `good`, `seeded`,
+`in-seed` (null when the seed wasn't read) and `actions` (the derived
+mode names: `install`, `recover`, `factory-reset`, `run`).
+
+`--json` and `-o` together, `-o` with `--view`, or `--json` with any
+`--view` but `systems`, SHALL fail with the usage message. Messages SHALL
+go to stderr.
 
 #### Scenario: Piped to jq
 - **WHEN** the user runs `idiot inspect state --name a --json | jq '.data.snaps | keys'`
@@ -531,3 +575,167 @@ usage message. Messages SHALL go to stderr.
 #### Scenario: File exists
 - **WHEN** `redacted.json` exists and the user runs `idiot inspect state -o redacted.json st.json`
 - **THEN** the command fails naming the file and `--force`, and the file is unchanged
+
+#### Scenario: Systems as JSON
+- **WHEN** the user runs `idiot inspect state --view systems --json booted.img`
+- **THEN** stdout holds a JSON array with one element per recovery system, each with its label, model, flags and derived actions
+
+#### Scenario: Another view as JSON
+- **WHEN** the user runs `idiot inspect state --view changes --json st.json`
+- **THEN** the command fails with the usage message
+
+### Requirement: Snap stage packages
+`idiot inspect snap --packages [--check] [--tsv | --json] <snap-file>`
+SHALL read the primed stage packages (`name=version` entries) from the
+snap's `snap/manifest.yaml` and compare each with the Ubuntu archive for
+the snap's series and architecture:
+- The series SHALL come from the snap's base (`base:` in the manifest,
+  else in `meta/snap.yaml`; for a base snap, its own name): core20 focal,
+  core22 jammy, core24 noble, core26 resolute. The architecture SHALL be
+  the manifest's, else the first in `meta/snap.yaml`, else the host's.
+- The archive's version of a package SHALL be the newest in the series'
+  `-updates` and `-security` pockets for that architecture (all
+  components), with the pocket it is in; when both have the same version,
+  `security`.
+- Each package SHALL get a status: `current` (the snap's version is the
+  newest), `outdated` (the archive has a newer one), `newer` (the snap's is
+  newer than the archive's) or `release` (neither pocket has the package:
+  it hasn't been updated since the series was released).
+
+The rows SHALL go to stdout, sorted by name: package, version in the snap,
+archive version (empty for `release`), pocket (empty for `release`),
+status. On a terminal the table SHALL have a header and colour the status
+(`outdated` from -security in red, from -updates in yellow). `--tsv` SHALL
+print the same columns tab-separated, with no header and no colour.
+`--json` SHALL print an object with the snap's name, version, base,
+series and architecture, and a `packages` array of objects with the same
+fields. After the rows, stderr SHALL say how many packages are outdated
+and how many of those have a fix in -security.
+
+Without `--check` the exit status SHALL be 0 whatever the packages'
+status. With `--check` it SHALL be 1 when any package has a newer version
+in -security, and 0 otherwise (only -updates being newer does not fail).
+
+The archive's indexes SHALL be fetched over the network and verified with
+gpgv against the Ubuntu archive keyring, as `idiot pkg refresh` verifies
+its own: an index that doesn't verify, or an `InRelease` older than the
+one already verified, SHALL NOT be used. When a pocket can't be fetched,
+the last verified copy SHALL be used, saying so and when it was fetched;
+with none, the command SHALL fail naming the pocket. A list SHALL be
+downloaded only when the archive's has changed since the last verified
+copy. These indexes SHALL NOT change what `idiot pkg` installs, lists or
+searches. The keyring SHALL be the one the snap ships, else the host's
+`/usr/share/keyrings/ubuntu-archive-keyring.gpg`; with neither, the
+command SHALL fail naming it.
+
+A snap without `snap/manifest.yaml` SHALL fail saying the snap was built
+without build info and that building it with `SNAPCRAFT_BUILD_INFO=1` (as
+Launchpad does) adds it. A manifest with no stage packages SHALL say so
+and exit 0. A snap with base `bare`, no base or an unknown base SHALL fail
+saying idiot can't tell which Ubuntu series it was built from. For focal
+(past standard support) the command SHALL run and say that later fixes go
+to Ubuntu Pro (ESM), which it can't see.
+
+#### Scenario: An outdated library
+- **WHEN** a core22 amd64 snap's manifest lists `libssl3=3.0.2-0ubuntu1.10` and jammy-security has 3.0.2-0ubuntu1.19
+- **THEN** stdout has a row for libssl3 with 3.0.2-0ubuntu1.10, 3.0.2-0ubuntu1.19, security and outdated
+
+#### Scenario: Unchanged since release
+- **WHEN** the manifest lists a package that neither jammy-updates nor jammy-security has
+- **THEN** its row has an empty archive version and pocket and the status `release`
+
+#### Scenario: Check in CI
+- **WHEN** the user runs `idiot inspect snap --packages --check app.snap` and only jammy-updates has a newer version of one package
+- **THEN** the command exits 0 and stderr says 1 package is outdated, none with a fix in -security
+
+#### Scenario: Check fails on a security fix
+- **WHEN** the user runs `idiot inspect snap --packages --check app.snap` and jammy-security has a newer libssl3
+- **THEN** the command exits 1
+
+#### Scenario: Built without build info
+- **WHEN** the user runs `idiot inspect snap --packages app.snap` on a snap with no snap/manifest.yaml
+- **THEN** the command fails saying to build it with `SNAPCRAFT_BUILD_INFO=1`
+
+#### Scenario: Another architecture
+- **WHEN** the user on an amd64 host inspects a core24 arm64 snap
+- **THEN** the packages are compared with noble-updates and noble-security for arm64, from ports.ubuntu.com
+
+#### Scenario: idiot pkg untouched
+- **WHEN** the user inspects a core22 snap and then runs `idiot pkg search ripgrep` under the core26 snap
+- **THEN** the search shows resolute's ripgrep only
+
+#### Scenario: Second run
+- **WHEN** the user inspects the same snap twice in a row
+- **THEN** the second run downloads only the `InRelease` files
+
+#### Scenario: Script output
+- **WHEN** the user runs `idiot inspect snap --packages --json app.snap | jq -r '.packages[] | select(.status == "outdated") | .name'`
+- **THEN** stdout is the outdated packages' names, one per line
+
+### Requirement: Recovery systems
+`idiot inspect state` SHALL show the device's recovery systems, merged
+from three sources:
+- the state's `data.seeded-systems` (newest first) and
+  `data.default-recovery-system`;
+- the seed's `systems/<label>` directories and the one-line headers of
+  each one's `model`, when the source has a seed;
+- ubuntu-data's modeenv (`mode`, `recovery_system`,
+  `current_recovery_systems`, `good_recovery_systems`), when the source
+  has one.
+
+There SHALL be one row per label found in any of them, in label order,
+showing:
+- the label;
+- the model as `<brand-id>/<model>` and its revision (a model without a
+  `revision` header is revision 0);
+- the seed time, blank when the system was never seeded from;
+- its flags:
+  - `current`: the system running now, as snapd decides it: the first
+    entry of `seeded-systems` in run mode (or when modeenv wasn't read),
+    and modeenv's `recovery_system` in any other mode;
+  - `default`: it is `default-recovery-system`;
+  - `recovery`: it is in `current_recovery_systems`;
+  - `good`: it is in `good_recovery_systems`;
+  - `not seeded`: in the seed but not in `seeded-systems`;
+  - `missing`: in the state or modeenv but not in the seed, only when the
+    seed was read.
+
+The detail SHALL add:
+- the model's grade and timestamp;
+- the time it was made default;
+- whether a seed refresh created it;
+- the actions snapd offers for it in run mode, marked as derived:
+  Reinstall, Recover, Factory reset and Run normally for the current
+  system, and Install, Recover and Factory reset for any other.
+
+A source without a seed (a state file or stdin) SHALL show only what the
+state records, and the top line SHALL say the seed wasn't read. A source
+with no recovery systems in any of the three (a classic host) SHALL show
+`(none)` and say it isn't an Ubuntu Core 20+ system. Nothing in the view
+SHALL change the device: no command offered reboots into, creates or
+removes a system. Model headers and modeenv SHALL be read without sudo,
+and SHALL be shown only through the same redaction as the state.
+
+#### Scenario: Two systems after a remodel
+- **WHEN** the image's seed holds `20240603` and `20241110`, `seeded-systems` lists `20241110` then `20240603`, and `default-recovery-system` is `20241110`, and the user runs `idiot inspect state --view systems booted.img`
+- **THEN** both rows are listed with their models, `20241110` is flagged `current` and `default`, `20240603` is not, and both have seed times
+
+#### Scenario: A system never seeded from
+- **WHEN** the seed holds `20240603` and `20250101`, and `seeded-systems` lists only `20240603`
+- **THEN** `20250101` is listed with a blank seed time and the flag `not seeded`, and its detail offers Install, Recover and Factory reset
+
+#### Scenario: Actions on the current system
+- **WHEN** the user highlights the `current` system
+- **THEN** the detail lists Reinstall, Recover, Factory reset and Run normally, marked as what snapd offers in run mode
+
+#### Scenario: A state file
+- **WHEN** the user runs `idiot inspect state --view systems st.json` on a state with one entry in `seeded-systems`
+- **THEN** that system is listed as `current`, no row is flagged `not seeded` or `missing`, and the top line says the seed wasn't read
+
+#### Scenario: A classic host
+- **WHEN** the user runs `idiot inspect state --local --view systems` on Ubuntu classic
+- **THEN** the view shows `(none)` and says this isn't an Ubuntu Core 20+ system, and the explorer stays open
+
+#### Scenario: Systems for a script
+- **WHEN** the user runs `idiot inspect state --view systems --json --name a | jq -r '.[] | select(.current) | .label'`
+- **THEN** jq prints the label of the system VM `a` was seeded from, and stdout carried only the JSON array

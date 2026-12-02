@@ -78,16 +78,15 @@ store doesn't show SHALL fail with a message suggesting `idiot store check
 
 ### Requirement: Credential for store queries
 `idiot store check`, `idiot store channels`, `idiot store list --account`,
-`idiot store snaps`, `idiot store browse`, `idiot store search` and `idiot
-store tracks` SHALL use the active credential, or the saved credential
-named by `--cred <name>` for that call only, without changing any
-environment variable. They SHALL fail with `credentials '<name>' not
-found` for an unknown name. A query that needs a permission the credential
-lacks SHALL say which permission is missing and name the saved credentials
-that have it (read offline from each credential), or say that none does
-and how to create one (`idiot auth add <name> --permissions …`). No query
-SHALL print, log or pass on a command line any part of a credential, and
-all SHALL be host commands.
+`idiot store snaps`, `idiot store browse`, `idiot store metrics`, `idiot
+store search` and `idiot store tracks` SHALL use the active credential, or the saved credential named by `--cred <name>`
+for that call only, without changing any environment variable. They SHALL
+fail with `credentials '<name>' not found` for an unknown name. A query
+that needs a permission the credential lacks SHALL say which permission is
+missing and name the saved credentials that have it (read offline from
+each credential), or say that none does and how to create one (`idiot auth
+add <name> --permissions …`). No query SHALL print, log or pass on a
+command line any part of a credential, and all SHALL be host commands.
 
 #### Scenario: Another credential for one call
 - **WHEN** credential `work` is active and the user runs `idiot store snaps --cred ce-admin`
@@ -105,6 +104,10 @@ all SHALL be host commands.
 - **WHEN** credential `work` is active and the user runs `idiot store browse --cred ce-admin --tsv`
 - **THEN** the snap list and channel maps are read with `ce-admin`, and afterwards `work` is still the active credential
 
+#### Scenario: Metrics with another credential
+- **WHEN** credential `work` is active and the user runs `idiot store metrics ce-dummy --cred publisher`
+- **THEN** the metrics are read with `publisher`, and afterwards `work` is still the active credential
+
 #### Scenario: Tracks with another credential
 - **WHEN** credential `work` is active, `ce-pub` publishes `ce-dummy`, and the user runs `idiot store tracks ce-dummy --cred ce-pub`
 - **THEN** the dashboard's tracks are read with `ce-pub`, and afterwards `work` is still the active credential
@@ -117,26 +120,29 @@ partial-list note on stderr. With snap names, it SHALL explore those
 snaps instead, read as the credential sees them (anonymously without
 one). With `--search <term>`, it SHALL explore the snaps `idiot store
 search <term>` finds for the same store, credential and architecture
-instead, and SHALL refuse snap names alongside it. The preview of a
-highlighted snap SHALL show its publisher, visibility and type and its
-channel map, one row per channel with each architecture's revision and
-version, the target architecture (`UBUNTU_STORE_ARCH`, else the host's)
-highlighted. Enter on a snap SHALL open it: one row per channel and
-architecture of its channel map, then one row per revision when the
-revision history is available. When the credential may read the snap's
-tracks on the dashboard, the opened snap's header SHALL name its tracks,
-the default first, each with its guardrail in brackets when it has one.
-The preview of a row SHALL show the revision's version, architectures,
-base, confinement, grade, epoch, size, SHA3-384 and, with the history, its
-upload time, status and every release of it. Escape in an opened snap
-SHALL go back to the snap list, and Escape in the snap list SHALL exit 0
-printing nothing. Enter on a row SHALL print on stdout the snap name,
-channel (`-` for a revision row), architecture (comma-separated for a
-revision row) and revision, tab-separated, and exit 0. A snap the store
-doesn't show SHALL be listed as not visible, with a preview suggesting
-`idiot store check <snap>`. Each snap's data SHALL be fetched from the
-store at most once per run, and nothing fetched SHALL be kept after the
-command exits.
+instead, and SHALL refuse snap names alongside it. The preview of a highlighted snap SHALL show its publisher,
+visibility and type and its channel map, one row per channel with each
+architecture's revision and version, the target architecture
+(`UBUNTU_STORE_ARCH`, else the host's) highlighted, and, when any of its
+revisions has components, the component names with each channel's
+component revisions for the target architecture. Enter on a snap SHALL
+open it: one row per channel and architecture of its channel map, then
+one row per revision when the revision history is available. When the
+credential may read the snap's tracks on the dashboard, the opened snap's
+header SHALL name its tracks, the default first, each with its guardrail
+in brackets when it has one. The preview
+of a row SHALL show the revision's version, architectures, base,
+confinement, grade, epoch, size, SHA3-384 and, with the history, its
+upload time, status and every release of it, and for a channel row, the
+components released with that revision in that channel (name, type,
+revision, version and size). Escape in an opened snap SHALL go back to
+the snap list, and Escape in the snap list SHALL exit 0 printing
+nothing. Enter on a row SHALL print on stdout the snap name, channel (`-`
+for a revision row), architecture (comma-separated for a revision row)
+and revision, tab-separated, and exit 0. A snap the store doesn't show
+SHALL be listed as not visible, with a preview suggesting `idiot store
+check <snap>`. Each snap's data SHALL be fetched from the store at most
+once per run, and nothing fetched SHALL be kept after the command exits.
 
 #### Scenario: Picking a revision
 - **WHEN** the user runs `idiot store browse`, opens `ce-dummy`, and presses Enter on its `latest/edge` `arm64` row, revision 4
@@ -161,6 +167,14 @@ command exits.
 #### Scenario: Partial list noted
 - **WHEN** the account is a viewer of the active store and runs `idiot store browse`
 - **THEN** the list holds only the snaps it publishes or collaborates on there, and stderr says the list is partial as `idiot store snaps` does
+
+#### Scenario: Components in the previews
+- **WHEN** the user runs `idiot store browse idiot`, highlights `idiot`, then opens it and highlights its `latest/edge` `amd64` row
+- **THEN** the snap preview lists its components with each channel's amd64 component revisions, and the row preview lists the components released with that revision with their type, revision, version and size
+
+#### Scenario: Snap without components
+- **WHEN** the user highlights `ce-dummy`, which has no components
+- **THEN** its preview is the same as before, with no components section
 
 #### Scenario: Exploring search results
 - **WHEN** the user runs `idiot store browse --search hello --tsv | cut -f1 | sort -u`

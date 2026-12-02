@@ -25,4 +25,4 @@
 
 ## 4. Before archiving
 
-- [ ] 4.1 If `store-search-tracks` was archived first, rebase this delta's MODIFIED "Credential for store queries" on the main spec (keep `store search` and `store tracks`) before `openspec archive`
+- [x] 4.1 (Archived before store-search-tracks: nothing to rebase.) If `store-search-tracks` was archived first, rebase this delta's MODIFIED "Credential for store queries" on the main spec (keep `store search` and `store tracks`) before `openspec archive`

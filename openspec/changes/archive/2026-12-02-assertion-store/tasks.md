@@ -54,4 +54,4 @@
 
 ## 5. Before archiving
 
-- [ ] 5.1 If `auth-keys` was archived first, rebase this delta's MODIFIED "Signing an assertion" on the main spec (keep its `idiot auth keys register` wording) before `openspec archive`
+- [x] 5.1 (Rebased on the main spec after auth-keys was archived.) If `auth-keys` was archived first, rebase this delta's MODIFIED "Signing an assertion" on the main spec (keep its `idiot auth keys register` wording) before `openspec archive`

@@ -40,4 +40,4 @@
 
 ## 6. Before archiving
 
-- [ ] 6.1 If `store-search-tracks` was archived first, rebase this delta's MODIFIED "Exploring a store" on the main spec (keep `browse --search` and the tracks line) before `openspec archive`
+- [x] 6.1 (Archived before store-search-tracks: nothing to rebase.) If `store-search-tracks` was archived first, rebase this delta's MODIFIED "Exploring a store" on the main spec (keep `browse --search` and the tracks line) before `openspec archive`

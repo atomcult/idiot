@@ -62,5 +62,5 @@
   - `--view changes --json` fails with the usage message.
 
   Run `make check`, then commit `test(bare-host): recovery systems`.
-- [ ] 3.2 Have the user build the snap and run `tests/bare-host` (24.04, and 26.04 with `--boot download --kvm`), and fix any failures. Also have them check, by hand, a VM with a Launchpad user: `idiot inspect state --name <vm> --view systems` shows the image's label as `current`, `recovery` and `good`. The bare-host VM can't, because its ubuntu-data is encrypted and it has no ssh user.
-  - 2026-12-02: bare-host passed on 24.04 and 26.04. The manual check on a VM with a Launchpad user is still to do.
+- [x] 3.2 Have the user build the snap and run `tests/bare-host` (24.04, and 26.04 with `--boot download --kvm`), and fix any failures. Also have them check, by hand, a VM with a Launchpad user: `idiot inspect state --name <vm> --view systems` shows the image's label as `current`, `recovery` and `good`. The bare-host VM can't, because its ubuntu-data is encrypted and it has no ssh user.
+  - 2026-12-02: bare-host passed on 24.04 and 26.04, and the user checked a VM with a Launchpad user by hand.

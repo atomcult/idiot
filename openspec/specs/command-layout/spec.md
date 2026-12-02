@@ -103,16 +103,17 @@ describes it:
 - **THEN** every command under `cmd/` (and `version`) appears under exactly one heading, `model` and `pkg` among them
 
 ### Requirement: Assertion and model groups
-Every command that fetches, shows, writes, checks or signs an assertion
-SHALL be under `idiot assertion`: `fetch`, `show`, `new`, `edit`, `check`
-and `sign`. The model repositories and picking a model from them SHALL be
-their own group, `idiot model`: `list`, `add`, `remove`, `update` and
-`pick`. `idiot assertion help` SHALL point at `idiot model` for models
-kept in repositories.
+Every command that fetches, shows, writes, checks, signs, lists published
+or publishes an assertion SHALL be under `idiot assertion`: `fetch`,
+`show`, `new`, `edit`, `check`, `sign`, `list` and `push`. The model
+repositories and picking a model from them SHALL be their own group,
+`idiot model`: `list`, `add`, `remove`, `update` and `pick`. `idiot
+assertion help` SHALL point at `idiot model` for models kept in
+repositories.
 
 #### Scenario: Assertion help
 - **WHEN** the user runs `idiot assertion help`
-- **THEN** it lists `fetch`, `show`, `new`, `edit`, `check` and `sign`, and names `idiot model` for the model repositories
+- **THEN** it lists `fetch`, `show`, `new`, `edit`, `check`, `sign`, `list` and `push`, and names `idiot model` for the model repositories
 
 #### Scenario: Model help
 - **WHEN** the user runs `idiot model help`

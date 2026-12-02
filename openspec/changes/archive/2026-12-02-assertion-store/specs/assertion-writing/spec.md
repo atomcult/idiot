@@ -122,15 +122,23 @@ line any part of the credential, and SHALL be a host command.
 ### Requirement: Signing an assertion
 `idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]`
 SHALL run `check` and then sign the assertion with `snap sign`, passing the
-key's name with `-k` and `--chain` when given. Without `-k` it SHALL pick
-the key on a terminal from the keys `snap keys` lists, preselecting a key
-registered to the assertion's `authority-id`. Without a terminal it SHALL
-use snap's `default` key. With no keys, it SHALL fail saying how to create
-one (`snap create-key <name>`) and register it (`snapcraft register-key
-<name>`). Before signing, it SHALL look up the key's account-key in the
-store. It SHALL warn on stderr, and still sign, when the key isn't
-registered, is registered to another account than `authority-id`, or the
-store can't be reached. It SHALL write the signed assertion:
+key's name with `-k` and `--chain` when given.
+
+Choosing the key:
+- Without `-k`, on a terminal, it SHALL pick the key from the keys `snap
+  keys` lists, preselecting a key registered to the assertion's
+  `authority-id`.
+- Without a terminal, it SHALL use snap's `default` key.
+- With no keys, it SHALL fail saying how to create one (`snap create-key
+  <name>`) and register it (`idiot auth keys register <name>`).
+
+Before signing, it SHALL look up the key's account-key in the store, as
+`idiot auth keys` does. It SHALL warn on stderr, and still sign, when:
+- the key isn't registered (pointing at `idiot auth keys register <key>`);
+- the key is registered to another account than `authority-id`;
+- the store can't be reached.
+
+It SHALL write the signed assertion:
 - to `-o <file>`, or to stdout with `-o -`;
 - by default beside the input, as `<name>.model` for a model and
   `<name>.assert` otherwise;
@@ -153,13 +161,17 @@ be a host command.
 - **WHEN** the chosen key is registered to account `xyz789` and the model's `authority-id` is `abcDEF123`
 - **THEN** stderr warns that the key belongs to `xyz789`, not `abcDEF123`, before `snap sign` runs
 
+#### Scenario: Unregistered key
+- **WHEN** the chosen key `scratch` isn't registered to any account
+- **THEN** stderr warns that it isn't registered and suggests `idiot auth keys register scratch`, and the assertion is still signed
+
 #### Scenario: Invalid draft
 - **WHEN** the user signs a draft that `check` reports an error for
 - **THEN** the errors are printed, `snap sign` isn't run, and nothing is written
 
 #### Scenario: No keys
 - **WHEN** `snap keys` lists no keys and the user runs `idiot assertion sign kiosk.json`
-- **THEN** the command fails explaining `snap create-key` and `snapcraft register-key`
+- **THEN** the command fails explaining `snap create-key` and `idiot auth keys register`
 
 #### Scenario: To stdout
 - **WHEN** the user runs `idiot assertion sign kiosk.json -k brand-key -o - | idiot assertion show -`

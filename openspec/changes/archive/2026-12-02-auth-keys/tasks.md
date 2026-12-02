@@ -33,4 +33,4 @@
 
 ## 5. Before archiving
 
-- [ ] 5.1 If `assertion-store` was archived first, rebase this delta's MODIFIED "Signing an assertion" on the main spec (keep its `idiot assertion push` suggestion) before `openspec archive`
+- [x] 5.1 (Archived before assertion-store: nothing to rebase.) If `assertion-store` was archived first, rebase this delta's MODIFIED "Signing an assertion" on the main spec (keep its `idiot assertion push` suggestion) before `openspec archive`
