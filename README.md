@@ -111,6 +111,12 @@ idiot takes the newest whose dependencies your core26 satisfies; a package
 no version of which fits (one pinned to a libc6 build core26 hasn't got
 yet) is refused before anything is downloaded.
 
+`idiot pkg remove` takes away what nothing else needs. A package you asked
+for that another still needs is kept as its dependency (and goes with it
+later); one that only ever came as a dependency can't be removed while it
+is needed by another, and the command says which. Installing a package
+that is already there as a dependency marks it as asked for.
+
 Coming from an idiot built on core24: your packages keep working, and
 every `idiot pkg` command says they're from 24.04 (noble) until you run
 `idiot pkg upgrade` once, which reinstalls them from 26.04.

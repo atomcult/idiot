@@ -30,6 +30,9 @@ main() {
 	rm -f "${plan}"
 	case "${rc}" in
 	0) say "${GREEN}Done.${RESET}" ;;
+	# a needed package kept as a dependency (the resolver's note says why)
+	4) ;;
+	3) say "Nothing to remove." ;;
 	*) exit "${rc}" ;;
 	esac
 }

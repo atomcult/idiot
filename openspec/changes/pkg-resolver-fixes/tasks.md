@@ -11,26 +11,26 @@
 
 ## 2. Marks and remove
 
-- [ ] 2.1 In `resolve`'s `Remove` mode, for each named package still in `want`:
+- [x] 2.1 In `resolve`'s `Remove` mode, for each named package still in `want`:
   - an asked-for one: a note "<name> is needed by <parent>; kept as a dependency";
   - a dependency-only one: an error "<name> is needed by <parent>".
 
   Verify: unit tests for both, including that a remove with a needed dependency and another name returns an error and no plan.
-- [ ] 2.2 In `share/pkg.sh` `pkg_apply`, when nothing is fetched or dropped, compare the plan's name, version and asked mark with `state/installed`:
+- [x] 2.2 In `share/pkg.sh` `pkg_apply`, when nothing is fetched or dropped, compare the plan's name, version and asked mark with `state/installed`:
   - if they differ, write the new `installed` (via `installed.new` and a rename) and return 4;
   - if not, return 3.
 
   Update the function's header comment. Verify: `idiot pkg install libonig5` with bat installed makes `idiot pkg list` show it asked.
-- [ ] 2.3 Handle 4 in `cmd/pkg/install` ("<names> already installed; kept as asked for"), `cmd/pkg/remove` (success; the resolver's notes already say why) and `cmd/pkg/upgrade` (as 3). Make `cmd/pkg/remove` print "Nothing to remove." on 3 rather than exiting silently. Verify: `idiot pkg remove libonig5` after asking for it with bat installed exits 0 and says it is needed by bat; `idiot pkg remove libgit2-1.9 tmux` exits 1 naming bat and both stay.
-- [ ] 2.4 Add to `tests/bare-host.d/pkg`:
+- [x] 2.3 Handle 4 in `cmd/pkg/install` ("<names> already installed; kept as asked for"), `cmd/pkg/remove` (success; the resolver's notes already say why) and `cmd/pkg/upgrade` (as 3). Make `cmd/pkg/remove` print "Nothing to remove." on 3 rather than exiting silently. Verify: `idiot pkg remove libonig5` after asking for it with bat installed exits 0 and says it is needed by bat; `idiot pkg remove libgit2-1.9 tmux` exits 1 naming bat and both stay.
+- [x] 2.4 Add to `tests/bare-host.d/pkg`:
   - installing an installed dependency (marked asked, nothing downloaded);
   - removing an asked-for package another needs (kept as a dependency);
   - removing a dependency-only package another needs (fails, nothing removed);
   - installing an installed package at its newest ("Already installed and up to date").
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.5 Describe remove's behaviour for needed packages in the README's idiot pkg section and `skills/using-idiot/references/commands.md`. Verify: grep "needed by".
-- [ ] 2.6 Run `make check` until it passes, then commit: `fix(pkg): save asked marks and explain removing a needed package`.
+- [x] 2.5 Describe remove's behaviour for needed packages in the README's idiot pkg section and `skills/using-idiot/references/commands.md`. Verify: grep "needed by".
+- [x] 2.6 Run `make check` until it passes, then commit: `fix(pkg): save asked marks and explain removing a needed package`.
 
 ## 3. Launchers and shared files
 

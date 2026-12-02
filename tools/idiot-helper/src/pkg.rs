@@ -823,6 +823,25 @@ pub fn resolve(
         errors.dedup();
         return Err(errors);
     }
+    // a package named for removal that something kept still needs: one
+    // asked for stays as a dependency, one that only was a dependency
+    // can't go
+    if mode == Mode::Remove {
+        for n in names {
+            let Some((_, _, _, why)) = chosen.get(n) else {
+                continue;
+            };
+            let parent = why.split(" needs ").next().unwrap_or(why);
+            if inst.get(n.as_str()).is_some_and(|i| i.asked) {
+                notes.push(format!("{n} is needed by {parent}; kept as a dependency"));
+            } else {
+                errors.push(format!("{n} is needed by {parent}"));
+            }
+        }
+        if !errors.is_empty() {
+            return Err(errors);
+        }
+    }
 
     let asked: BTreeSet<String> = match mode {
         Mode::Install => installed
@@ -2192,6 +2211,50 @@ mod tests {
         let plan = resolve(&u, &inst, Mode::Install, &[], &from).unwrap();
         let t = plan.want.iter().find(|w| w.0.name == "tool").unwrap();
         assert!(!t.2, "the same file: kept");
+    }
+
+    #[test]
+    fn removing_a_needed_package() {
+        let u = uni(
+            vec![
+                p("bat", "1", "libonig5"),
+                p("libonig5", "6", ""),
+                p("tmux", "3", ""),
+            ],
+            &[],
+        );
+        // asked for, and bat needs it: kept as a dependency
+        let inst = installed(&[
+            ("bat", "1", "libonig5", true),
+            ("libonig5", "6", "", true),
+            ("tmux", "3", "", true),
+        ]);
+        let plan = resolve(&u, &inst, Mode::Remove, &["libonig5".into()], &[]).unwrap();
+        assert!(plan.drop.is_empty(), "{:?}", plan.drop);
+        let l = plan.want.iter().find(|w| w.0.name == "libonig5").unwrap();
+        assert!(!l.1, "now a dependency");
+        assert!(
+            plan.notes
+                .iter()
+                .any(|n| n == "libonig5 is needed by bat; kept as a dependency"),
+            "{:?}",
+            plan.notes
+        );
+        // only a dependency: refused, with no plan, even beside another name
+        let inst = installed(&[
+            ("bat", "1", "libonig5", true),
+            ("libonig5", "6", "", false),
+            ("tmux", "3", "", true),
+        ]);
+        let e = resolve(
+            &u,
+            &inst,
+            Mode::Remove,
+            &["libonig5".into(), "tmux".into()],
+            &[],
+        )
+        .unwrap_err();
+        assert_eq!(e, ["libonig5 is needed by bat"]);
     }
 
     #[test]

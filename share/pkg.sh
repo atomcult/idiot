@@ -630,7 +630,9 @@ pkg_resolve() {
 # Carry out plan file $1 (pkg-resolve output): download what it fetches,
 # unpack and patch it in the stage, then move it into root/, delete the
 # files nothing owns any more, and write the state and launchers last. Up
-# to the move, nothing installed changes.
+# to the move, nothing installed changes. With nothing to fetch or drop it
+# returns 3, or 4 after saving a change of marks only (a dependency now
+# asked for, or the other way round).
 pkg_apply() {
     _pa_plan="${1}"
     _pa_fetch="$(helper idiot-fetch)" || exit 1
@@ -650,6 +652,15 @@ pkg_apply() {
         # nothing to change; launchers still follow this idiot's rules
         pkg_launchers
         [ ! -s "${_pa_state}/installed" ] || pkg_suite >"${_pa_state}/series"
+        # but the asked marks may have changed
+        awk -F'\t' -v OFS='\t' '$1 == "want" {
+            line = $2; for (i = 3; i <= 14; i++) line = line OFS $i; print line }' \
+            "${_pa_plan}" | sort >"${_pa_state}/installed.new"
+        if [ "$(sort "${_pa_state}/installed" 2>/dev/null)" != "$(cat "${_pa_state}/installed.new")" ]; then
+            mv "${_pa_state}/installed.new" "${_pa_state}/installed"
+            return 4
+        fi
+        rm -f "${_pa_state}/installed.new"
         return 3
     fi
     if [ -n "${_pa_get}" ]; then

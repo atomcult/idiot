@@ -72,7 +72,7 @@ main() {
 	rm -f "${plan}"
 	case "${rc}" in
 	0) say "${GREEN}Done.${RESET}" ;;
-	3)
+	3 | 4)
 		readlink -f "${PKG_BASE}" >"${IDIOT_PKG_DIR}/state/base" 2>/dev/null || :
 		say "Everything is up to date."
 		;;

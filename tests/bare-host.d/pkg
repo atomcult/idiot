@@ -65,6 +65,29 @@ o="$(idiot pkg show tmux 2>/dev/null)"
 printf '%s' "${o}" | grep -q '^Installed: ' && printf '%s' "${o}" | grep -q '^Would fetch: nothing' &&
 	ok "pkg: show an installed package" || fail "pkg: show tmux: ${o}"
 
+# marks: an installed dependency asked for is marked, nothing downloaded;
+# removing it again keeps it as bat's dependency; a dependency-only
+# package bat needs can't be removed; an installed package is up to date
+o="$(idiot pkg install libonig5 2>&1)"
+printf '%s' "${o}" | grep -q 'already installed; kept as asked for' && ! printf '%s' "${o}" | grep -q 'to download' &&
+	idiot pkg list | grep -q '^libonig5	.*	asked	' &&
+	ok "pkg: install of an installed dependency marks it asked, downloads nothing" ||
+	fail "pkg: install libonig5: ${o}"
+o="$(idiot pkg remove libonig5 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q 'libonig5 is needed by bat; kept as a dependency' &&
+	idiot pkg list | grep -q '^libonig5	.*	dependency	' &&
+	ok "pkg: removing an asked-for package bat needs keeps it as a dependency" ||
+	fail "pkg: remove libonig5: rc ${rc}, ${o}"
+git2="$(idiot pkg list | awk -F'\t' '$1 ~ /^libgit2-/ { print $1; exit }')"
+o="$(idiot pkg remove "${git2}" tmux 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q "${git2} is needed by bat" &&
+	idiot pkg list | grep -q "^${git2}	" && idiot pkg list | grep -q '^tmux	' &&
+	ok "pkg: removing a dependency bat needs fails, and nothing is removed" ||
+	fail "pkg: remove ${git2:-libgit2} tmux: rc ${rc}, ${o}"
+o="$(idiot pkg install tmux 2>&1)"
+printf '%s' "${o}" | grep -q 'Already installed and up to date: tmux' &&
+	ok "pkg: installing an installed package: already up to date" || fail "pkg: install tmux again: ${o}"
+
 # bat and vim share nothing but core26; libgit2 is bat's alone
 idiot pkg remove bat >/dev/null 2>&1 &&
 	! idiot pkg list | grep -q '^libgit2-1.9	' &&
