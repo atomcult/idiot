@@ -17,5 +17,5 @@
 
 ## 3. Release process
 
-- [ ] 3.1 Document cutting a release in the README's Development section (or a RELEASING section under it): tag `vX.Y.Z` (the version is `git describe`, so build from a clean tree: `-dirty` otherwise), `snapcraft pack`, `snap/local/check-components`, `tests/bare-host` in a `local:` container, upload with its components, and that `grade: devel` limits the snap to edge and beta until it is changed to `stable`. Ask the user to confirm the steps and channels before committing. Verify: the user confirms; the commands match `snap/snapcraft.yaml` and the Makefile.
-- [ ] 3.2 Run `make check` until it passes, then commit: `docs: describe the release process`.
+- [x] 3.1 Document cutting a release in the README's Development section (or a RELEASING section under it): tag `vX.Y.Z` (the version is `git describe`, so build from a clean tree: `-dirty` otherwise), `snapcraft pack`, `snap/local/check-components`, `tests/bare-host` in a `local:` container, upload with its components, and that `grade: devel` limits the snap to edge and beta until it is changed to `stable`. Ask the user to confirm the steps and channels before committing. Verify: the user confirms; the commands match `snap/snapcraft.yaml` and the Makefile.
+- [x] 3.2 Run `make check` until it passes, then commit: `docs: describe the release process`.

@@ -1040,6 +1040,28 @@ It never uses the default LXD remote (`--remote`, default `local`), mounts
 nothing from the host, and deletes the container afterwards (`--keep` to
 look around).
 
+### Releasing
+
+A tag is the release: the snap's version is `version: git` and
+`idiot version`'s is `git describe --tags --always --dirty`, so build
+from a clean checkout of the tag (anything uncommitted makes it
+`-dirty`).
+
+```sh
+git tag v0.11.0 && git checkout v0.11.0
+snapcraft pack                                   # the snap and its components, per arch
+snap/local/check-components idiot_*_amd64.snap
+tests/bare-host idiot_*_amd64.snap               # in a local: container
+tests/bare-host --boot download --kvm idiot_*_amd64.snap
+snapcraft upload idiot_*_amd64.snap --release edge \
+    --component core=idiot+core.comp --component vm=idiot+vm.comp ...
+```
+
+Upload each component with its snap (`--component <name>=<file>`, all
+seven). The snap is `grade: devel`, so the store releases it only to
+edge and beta; it needs `grade: stable` in `snap/snapcraft.yaml` before
+candidate or stable.
+
 ---
 
 ## Contributing
