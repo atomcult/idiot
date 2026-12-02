@@ -39,5 +39,5 @@ runner) has landed; otherwise in `tests/bare-host.d/`, to move later.
 
 ## 5. bare-host help for every command
 
-- [ ] 5.1 In `tests/bare-host.d/help`, replace the hard-coded list: walk `/snap/idiot/current/lib/idiot/cmd`, and for each file (a leaf) or directory (a group, through its `help` file) check `idiot <words> --help` prints `Usage:` without the wrapper. Skip files that aren't commands (group `help` files themselves, anything starting with `_`). Keep the vm subcommand words and the "still needs the wrapper" checks. Verify: bare-host in a `local:` container, or ask the user; the check prints one `ok` line per command.
-- [ ] 5.2 Run `make check` until it passes, then commit: `test(bare-host): check help for every command in the cmd tree`.
+- [x] 5.1 In `tests/bare-host.d/help`, replace the hard-coded list: walk `/snap/idiot/current/lib/idiot/cmd`, and for each file (a leaf) or directory (a group, through its `help` file) check `idiot <words> --help` prints `Usage:` without the wrapper. Skip files that aren't commands (group `help` files themselves, anything starting with `_`). Keep the vm subcommand words and the "still needs the wrapper" checks. Verify: bare-host in a `local:` container, or ask the user; the check prints one `ok` line per command.
+- [x] 5.2 Run `make check` until it passes, then commit: `test(bare-host): check help for every command in the cmd tree`.
