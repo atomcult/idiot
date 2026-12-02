@@ -19,12 +19,17 @@ cmds="$(cd /snap/idiot/current/lib/idiot/cmd && find . -mindepth 1 \( -type f -o
 	sed 's|^\./||' | awk -F/ '$NF != "help" && $NF !~ /^_/' | sort)"
 [ "$(printf '%s\n' "${cmds}" | wc -l)" -gt 40 ] && ok "help: found $(printf '%s\n' "${cmds}" | wc -l) commands in cmd/" ||
 	fail "help: only $(printf '%s\n' "${cmds}" | wc -l) commands in /snap/idiot/current/lib/idiot/cmd"
-# vm's own subcommands live in one file; help with -h and before --
+# vm's and example's own subcommands live in one file; help with -h and before --
 extra='vm list
 vm ssh
 vm install
 vm control
 store help
+example list
+example add
+example remove
+example drop
+example update
 inspect state -h'
 while IFS= read -r words; do
 	[ -n "${words}" ] || continue

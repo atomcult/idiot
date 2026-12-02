@@ -64,13 +64,55 @@ list_known() {
 	_list_section "${IDIOT_EXAMPLES_DIR}"
 }
 
+# Show subcommand $1's help and exit 0 when $2 asks for it.
+_sub_help() {
+	case "${2:-}" in
+	-h | --help | help) ;;
+	*) return 0 ;;
+	esac
+	case "${1}" in
+	list)
+		help_heading "Usage:" "idiot example list"
+		echo >&2
+		say "The built-in and saved examples, ✓ before the URL once mirrored."
+		;;
+	add)
+		help_heading "Usage:" "idiot example add <name> <user>/<repo>|<uri>"
+		echo >&2
+		say "Save an example by name: a GitHub <user>/<repo> or a full git URI."
+		;;
+	remove)
+		help_heading "Usage:" "idiot example remove [<name> | --all]"
+		echo >&2
+		help_heading "Options:"
+		help_option "--all" "Remove every saved example"
+		echo >&2
+		say "Forget a saved example and drop its mirror. Without a name: pick one (fzf)."
+		;;
+	drop)
+		help_heading "Usage:" "idiot example drop [<name> | --all]"
+		echo >&2
+		help_heading "Options:"
+		help_option "--all" "Delete every cached mirror"
+		echo >&2
+		say "Delete an example's local mirror (it stays saved). Without a name: pick one (fzf)."
+		;;
+	update)
+		help_heading "Usage:" "idiot example update [<name>]"
+		echo >&2
+		say "Refresh an example's mirror from its remote, or every mirror without a name."
+		;;
+	esac
+	exit 0
+}
+
 do_add() {
 	name="${1:-}"
 	target="${2:-}"
 	{ [ -n "${name}" ] && [ -n "${target}" ]; } ||
 		die "usage: idiot example add <name> <user>/<repo>|<uri>"
 	case "${name}" in
-	*[!A-Za-z0-9_-]*) die "invalid name '${name}': use only letters, digits, hyphens, underscores" ;;
+	*[!A-Za-z0-9_-]* | -* | help) die "invalid name '${name}': use letters, digits, hyphens and underscores, not starting with a hyphen" ;;
 	esac
 	case "${target}" in
 	*://*) url="${target}" ;;
@@ -475,26 +517,31 @@ main() {
 		exit 0
 		;;
 	list)
+		_sub_help list "${2:-}"
 		list_known
 		exit 0
 		;;
 	add)
 		shift
+		_sub_help add "$@"
 		do_add "$@"
 		exit 0
 		;;
 	remove)
 		shift
+		_sub_help remove "$@"
 		do_remove "$@"
 		exit 0
 		;;
 	drop)
 		shift
+		_sub_help drop "$@"
 		do_drop "$@"
 		exit 0
 		;;
 	update)
 		shift
+		_sub_help update "$@"
 		do_update "$@"
 		exit 0
 		;;

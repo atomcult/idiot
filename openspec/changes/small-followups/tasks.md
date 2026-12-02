@@ -9,10 +9,10 @@
 
 ## 2. Example subcommand help
 
-- [ ] 2.1 In `cmd/example`, give `list`, `add`, `remove`, `drop` and `update` a help check on their first argument (`-h`, `--help`, `help`). Each prints its own usage with `help_heading`, plus `help_option "--all"` for `remove` and `drop`, and exits 0 before doing anything. Verify: `./idiot example <sub> --help`, `-h` and `help` each print `Usage:` and exit 0 for all five, and `./idiot example list` still lists.
-- [ ] 2.2 In `do_add`, refuse a name starting with `-` and the name `help`, with the existing invalid-name error. Verify: `./idiot example add -x canonical/my-snap` fails and saves nothing (temp `IDIOT_DATA_HOME`).
-- [ ] 2.3 Add `example list`, `example add`, `example remove`, `example drop` and `example update` to the `extra` list in `tests/bare-host.d/help`. Verify: `bash -n` on the file; bare-host in a `local:` container, or ask the user.
-- [ ] 2.4 Run `make check` until it passes, then commit: `fix(example): show help for each subcommand's --help`.
+- [x] 2.1 In `cmd/example`, give `list`, `add`, `remove`, `drop` and `update` a help check on their first argument (`-h`, `--help`, `help`). Each prints its own usage with `help_heading`, plus `help_option "--all"` for `remove` and `drop`, and exits 0 before doing anything. Verify: `./idiot example <sub> --help`, `-h` and `help` each print `Usage:` and exit 0 for all five, and `./idiot example list` still lists.
+- [x] 2.2 In `do_add`, refuse a name starting with `-` and the name `help`, with the existing invalid-name error. Verify: `./idiot example add -x canonical/my-snap` fails and saves nothing (temp `IDIOT_DATA_HOME`).
+- [x] 2.3 Add `example list`, `example add`, `example remove`, `example drop` and `example update` to the `extra` list in `tests/bare-host.d/help`. Verify: `bash -n` on the file; bare-host in a `local:` container, or ask the user.
+- [x] 2.4 Run `make check` until it passes, then commit: `fix(example): show help for each subcommand's --help`.
 
 ## 3. Sign's next step, and the main help spec
 
