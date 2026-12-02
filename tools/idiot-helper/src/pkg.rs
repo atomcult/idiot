@@ -908,6 +908,173 @@ pub fn merge(args: &[String]) -> u8 {
     0
 }
 
+/// One stage package of a snap against the archive's update pockets.
+#[derive(Debug, PartialEq)]
+pub struct Fresh {
+    pub name: String,
+    pub snap: String,
+    /// The newest version in the pockets, and the pocket (security wins a
+    /// tie); None when neither has the package.
+    pub archive: Option<(String, String)>,
+    /// current, outdated, newer or release.
+    pub status: &'static str,
+}
+
+/// The snap's `name=version` packages (a `:arch` suffix dropped) against
+/// `archive` (each with its pocket), sorted by name.
+pub fn fresh(snap: &[(String, String)], archive: &[Pkg]) -> Vec<Fresh> {
+    let mut best: HashMap<&str, (&str, &str)> = HashMap::new();
+    for p in archive {
+        let e = best
+            .entry(p.name.as_str())
+            .or_insert((&p.version, &p.pocket));
+        match vcmp(&p.version, e.0) {
+            std::cmp::Ordering::Greater => *e = (&p.version, &p.pocket),
+            std::cmp::Ordering::Equal if p.pocket == "security" => e.1 = &p.pocket,
+            _ => {}
+        }
+    }
+    let mut out: Vec<Fresh> = snap
+        .iter()
+        .map(|(n, v)| {
+            let name = n.split(':').next().unwrap_or(n).to_string();
+            let archive = best
+                .get(name.as_str())
+                .map(|(av, pk)| (av.to_string(), pk.to_string()));
+            let status = match &archive {
+                None => "release",
+                Some((av, _)) => match vcmp(v, av) {
+                    std::cmp::Ordering::Less => "outdated",
+                    std::cmp::Ordering::Equal => "current",
+                    std::cmp::Ordering::Greater => "newer",
+                },
+            };
+            Fresh {
+                name,
+                snap: v.clone(),
+                archive,
+                status,
+            }
+        })
+        .collect();
+    out.sort_by(|a, b| a.name.cmp(&b.name).then_with(|| vcmp(&a.snap, &b.snap)));
+    out
+}
+
+/// The `name=version` lines of a packages file (blank lines and lines
+/// without `=` skipped).
+pub fn read_name_versions(text: &str) -> Vec<(String, String)> {
+    text.lines()
+        .filter_map(|l| {
+            let l = l.trim();
+            let (n, v) = l.split_once('=')?;
+            (!n.is_empty() && !v.is_empty()).then(|| (n.to_string(), v.to_string()))
+        })
+        .collect()
+}
+
+/// The JSON report of `rows` for the snap described by `meta`
+/// (name, version, base, series, arch).
+pub fn fresh_json(meta: &[(&str, String)], rows: &[Fresh]) -> serde_json::Value {
+    let mut o = serde_json::Map::new();
+    for (k, v) in meta {
+        o.insert((*k).to_string(), serde_json::Value::String(v.clone()));
+    }
+    let pkgs: Vec<serde_json::Value> = rows
+        .iter()
+        .map(|r| {
+            serde_json::json!({
+                "package": r.name,
+                "snap-version": r.snap,
+                "archive-version": r.archive.as_ref().map(|a| a.0.clone()),
+                "pocket": r.archive.as_ref().map(|a| a.1.clone()),
+                "status": r.status,
+            })
+        })
+        .collect();
+    o.insert("packages".into(), serde_json::Value::Array(pkgs));
+    serde_json::Value::Object(o)
+}
+
+/// pkg-fresh [--json --snap N --version V --base B --series S --arch A]
+/// <packages file> <pocket>=<component>=<Packages[.xz]>...
+/// stdout: package, snap version, archive version, pocket, status (TSV,
+/// empty archive fields for release), or the JSON report.
+pub fn fresh_cmd(args: &[String]) -> u8 {
+    let u = "pkg-fresh [--json --snap <name> --version <v> --base <b> --series <s> --arch <a>] <packages file> <pocket>=<component>=<Packages[.xz]>...";
+    let mut json = false;
+    let mut meta: Vec<(&str, String)> = Vec::new();
+    let mut pos: Vec<&String> = Vec::new();
+    let mut it = args.iter();
+    while let Some(a) = it.next() {
+        let key = match a.as_str() {
+            "--json" => {
+                json = true;
+                continue;
+            }
+            "--snap" => "snap",
+            "--version" => "version",
+            "--base" => "base",
+            "--series" => "series",
+            "--arch" => "arch",
+            _ => {
+                pos.push(a);
+                continue;
+            }
+        };
+        let Some(v) = it.next() else {
+            return usage(u);
+        };
+        meta.push((key, v.clone()));
+    }
+    let Some((file, lists)) = pos.split_first() else {
+        return usage(u);
+    };
+    let text = match std::fs::read_to_string(file) {
+        Ok(t) => t,
+        Err(e) => {
+            eprintln!("{file}: {e}");
+            return 2;
+        }
+    };
+    let mut archive = Vec::new();
+    for a in lists {
+        let mut parts = a.splitn(3, '=');
+        let (Some(pocket), Some(comp), Some(path)) = (parts.next(), parts.next(), parts.next())
+        else {
+            return usage(u);
+        };
+        match read_packages(path, comp) {
+            Ok(ps) => archive.extend(ps.into_iter().map(|mut p| {
+                p.pocket = pocket.to_string();
+                p
+            })),
+            Err(e) => {
+                eprintln!("{e}");
+                return 2;
+            }
+        }
+    }
+    let rows = fresh(&read_name_versions(&text), &archive);
+    let mut out = std::io::stdout().lock();
+    let ok = if json {
+        writeln!(out, "{}", fresh_json(&meta, &rows)).is_ok()
+    } else {
+        rows.iter().all(|r| {
+            let (av, pk) = r
+                .archive
+                .as_ref()
+                .map_or(("", ""), |(v, p)| (v.as_str(), p.as_str()));
+            writeln!(out, "{}\t{}\t{av}\t{pk}\t{}", r.name, r.snap, r.status).is_ok()
+        })
+    };
+    if ok {
+        0
+    } else {
+        2
+    }
+}
+
 /// pkg-resolve --index F --base F --installed F (--install P... | --upgrade | --remove P...)
 /// stdout: "want\t<index fields...>\t<asked|dep>\t<fetch|keep>" per package
 /// in the new set, then "drop\t<name>" per installed package that goes.
@@ -1415,6 +1582,60 @@ pub fn vcmp_cmd(args: &[String]) -> u8 {
 
 #[cfg(test)]
 mod tests {
+    fn arch_pkg(name: &str, version: &str, pocket: &str) -> super::Pkg {
+        super::Pkg {
+            name: name.into(),
+            version: version.into(),
+            pocket: pocket.into(),
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn fresh_statuses() {
+        use super::*;
+        let archive = vec![
+            arch_pkg("libssl3", "3.0.2-0ubuntu1.19", "security"),
+            arch_pkg("libssl3", "3.0.2-0ubuntu1.18", "updates"),
+            arch_pkg("zlib1g", "1:1.2.11.dfsg-2ubuntu9.2", "updates"),
+            arch_pkg("zlib1g", "1:1.2.11.dfsg-2ubuntu9.2", "security"),
+            arch_pkg("curl", "7.81.0-1ubuntu1.20", "updates"),
+            arch_pkg("tzdata", "2025b-0ubuntu0.22.04", "updates"),
+        ];
+        let snap = read_name_versions(
+            "libssl3=3.0.2-0ubuntu1.10\nzlib1g:amd64=1:1.2.11.dfsg-2ubuntu9.2\ncurl=99:1.0\nlibfoo=1.0\n\ntzdata=2025b-0ubuntu0.22.04~1\n",
+        );
+        let r = fresh(&snap, &archive);
+        let by = |n: &str| r.iter().find(|x| x.name == n).unwrap();
+        assert_eq!(by("libssl3").status, "outdated");
+        assert_eq!(
+            by("libssl3").archive,
+            Some(("3.0.2-0ubuntu1.19".into(), "security".into()))
+        );
+        // a tie between pockets is security's; the :arch suffix dropped
+        assert_eq!(by("zlib1g").status, "current");
+        assert_eq!(by("zlib1g").archive.as_ref().unwrap().1, "security");
+        // an epoch beats any version without one
+        assert_eq!(by("curl").status, "newer");
+        assert_eq!(by("libfoo").status, "release");
+        assert_eq!(by("libfoo").archive, None);
+        // ~ sorts before the end
+        assert_eq!(by("tzdata").status, "outdated");
+        let names: Vec<&str> = r.iter().map(|x| x.name.as_str()).collect();
+        assert_eq!(names, ["curl", "libfoo", "libssl3", "tzdata", "zlib1g"]);
+    }
+
+    #[test]
+    fn fresh_json_shape() {
+        use super::*;
+        let r = fresh(&[("libfoo".into(), "1.0".into())], &[]);
+        let j = fresh_json(&[("snap", "app".into()), ("series", "jammy".into())], &r);
+        assert_eq!(j["series"], "jammy");
+        assert_eq!(j["packages"][0]["package"], "libfoo");
+        assert_eq!(j["packages"][0]["status"], "release");
+        assert!(j["packages"][0]["pocket"].is_null());
+    }
+
     use super::*;
     use std::cmp::Ordering::*;
 

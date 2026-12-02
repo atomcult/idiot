@@ -38,6 +38,7 @@ commands:
   pkg-show        print one package's index entry
   pkg-alternatives  the update-alternatives links a postinst would make
   pkg-vcmp        compare two Debian versions
+  pkg-fresh       a snap's stage packages against a series' update pockets
   pkg-dearmor     an OpenPGP key (armoured or binary) as a gpgv keyring
   pkg-ppa         a PPA's key fingerprint, privacy and status from Launchpad
   pkg-commands    the commands index from an archive Contents file
@@ -74,6 +75,7 @@ fn main() -> ExitCode {
         "pkg-show" => pkg::show(rest),
         "pkg-alternatives" => pkg::alternatives(rest),
         "pkg-vcmp" => pkg::vcmp_cmd(rest),
+        "pkg-fresh" => pkg::fresh_cmd(rest),
         "pkg-dearmor" => pkg::dearmor(rest),
         "pkg-ppa" => pkg::ppa(rest),
         "pkg-commands" => pkg::commands(rest),

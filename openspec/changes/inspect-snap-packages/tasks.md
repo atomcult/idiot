@@ -9,9 +9,9 @@
 
 ## 2. The comparison helper
 
-- [ ] 2.1 Add `pkg-fresh` to tools/idiot-helper/src/pkg.rs and the main.rs dispatch and usage: read `name=version` lines (dropping a `:arch` suffix) and `<pocket>=<component>=<Packages>` lists; the newest per name with `vcmp`, `security` winning a tie; statuses current/outdated/newer/release; TSV sorted by name, or `--json` with the snap's name, version, base, series and arch; exit 2 on usage or unreadable input
-- [ ] 2.2 Unit tests in pkg.rs, all passing under `cargo test --manifest-path tools/Cargo.toml -p idiot-helper`: each status; a tie between pockets reporting `security`; epochs and `~` ordering through `vcmp`; a `:arch` suffix; the JSON shape
-- [ ] 2.3 Run `make check` and commit: `feat(helper): pkg-fresh compares a snap's packages with the archive`
+- [x] 2.1 Add `pkg-fresh` to tools/idiot-helper/src/pkg.rs and the main.rs dispatch and usage: read `name=version` lines (dropping a `:arch` suffix) and `<pocket>=<component>=<Packages>` lists; the newest per name with `vcmp`, `security` winning a tie; statuses current/outdated/newer/release; TSV sorted by name, or `--json` with the snap's name, version, base, series and arch; exit 2 on usage or unreadable input
+- [x] 2.2 Unit tests in pkg.rs, all passing under `cargo test --manifest-path tools/Cargo.toml -p idiot-helper`: each status; a tie between pockets reporting `security`; epochs and `~` ordering through `vcmp`; a `:arch` suffix; the JSON shape
+- [x] 2.3 Run `make check` and commit: `feat(helper): pkg-fresh compares a snap's packages with the archive`
 
 ## 3. `idiot inspect snap --packages`
 
