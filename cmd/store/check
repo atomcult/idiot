@@ -23,7 +23,7 @@ usage() {
 	say "assertions (snap-resource-revision, snap-resource-pair) in the store."
 	echo >&2
 	help_heading "Options:"
-	help_option "--channel <channel>" "Channel (default: stable)"
+	help_option "--channel <channel>" "Channel, as snapd reads it: beta is latest/beta, 2.0 is 2.0/stable (default: stable)"
 	help_option "--arch <arch>" "Architecture (default: UBUNTU_STORE_ARCH, else the host's)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 }
@@ -174,10 +174,7 @@ main() {
 	query_cred "${cred}" || has_cred=0
 	helper="$(store_helper)" || exit 1
 	arch="${arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
-	case "${channel}" in
-	*/*) ;;
-	*) channel="latest/${channel}" ;;
-	esac
+	channel="$(store_channel "${channel}")"
 	store="${UBUNTU_STORE_ID:-}"
 	label="$(store_label "${store}")"
 	fileargs=''

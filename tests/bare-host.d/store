@@ -242,6 +242,12 @@ for args in "channels hello" "tracks hello" "browse --search hello --tsv"; do
 		ok "store ${args}: an unreachable store is a network error" || fail "store ${args} unreachable: rc=${rc} ${out}"
 done
 if getent hosts api.snapcraft.io >/dev/null 2>&1; then
+	# a channel is read as snapd reads it: a bare track is its stable risk
+	for c in "2.0|2.0/stable" "beta|latest/beta"; do
+		out="$(idiot store check hello --channel "${c%%|*}" 2>&1 | head -n 1)"
+		printf '%s' "${out}" | grep -q ", ${c#*|}\$" &&
+			ok "store check --channel ${c%%|*}: checks ${c#*|}" || fail "store check --channel ${c%%|*}: ${out}"
+	done
 	out="$(idiot store tracks zzz-no-such-snap-bh 2>&1)"
 	printf '%s' "${out}" | grep -q "doesn't show zzz-no-such-snap-bh to you" &&
 		ok "store tracks: a snap the store doesn't have is \"doesn't show\"" || fail "store tracks unknown: ${out}"

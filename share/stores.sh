@@ -26,6 +26,22 @@ validate_store_name() {
     esac
 }
 
+# Print channel $1 as snapd reads it: a risk first is in latest
+# (beta -> latest/beta, edge/fix -> latest/edge/fix), a bare track is its
+# stable risk (2.0 -> 2.0/stable), anything else as given. Keep in step
+# with normalise_channel in tools/idiot-store/src/store/query.rs.
+store_channel() {
+    case "${1%%/*}" in
+    stable | candidate | beta | edge) printf 'latest/%s' "${1}" ;;
+    *)
+        case "${1}" in
+        */*) printf '%s' "${1}" ;;
+        *) printf '%s/stable' "${1}" ;;
+        esac
+        ;;
+    esac
+}
+
 # Save store ID $2 as store $1: a valid, unused name, or die. Used by
 # store add and store import, so both follow the same rules.
 store_save() {

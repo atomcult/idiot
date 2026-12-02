@@ -21,10 +21,10 @@
 
 ## 3. Channels as snapd reads them
 
-- [ ] 3.1 Add `store_channel` to `share/stores.sh` with the rule of idiot-store's `normalise_channel` (header comment naming it, to keep them in step). Use it in `cmd/store/check` and in `cmd/store/browse`'s `--channel`, where a bare `*` stays `latest/*`. Verify: `idiot store check hello --channel 2.0` reports `2.0/stable`; `--channel edge/fix` reports `latest/edge/fix`.
-- [ ] 3.2 Add bare-host checks in `tests/bare-host.d/store`: the header line of `store check hello --channel 2.0` names `2.0/stable`, and of `--channel beta` names `latest/beta`. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.3 Say how a channel is read in `cmd/store/check`'s and `cmd/store/browse`'s `--channel` help and in `skills/using-idiot/references/commands.md`. Verify: `idiot store check --help`.
-- [ ] 3.4 Run `make check` until it passes, then commit: `fix(store): read a bare track as <track>/stable`.
+- [x] 3.1 Add `store_channel` to `share/stores.sh` with the rule of idiot-store's `normalise_channel` (header comment naming it, to keep them in step). Use it in `cmd/store/check` and in `cmd/store/browse`'s `--channel`, where a bare `*` stays `latest/*`. Verify: `idiot store check hello --channel 2.0` reports `2.0/stable`; `--channel edge/fix` reports `latest/edge/fix`.
+- [x] 3.2 Add bare-host checks in `tests/bare-host.d/store`: the header line of `store check hello --channel 2.0` names `2.0/stable`, and of `--channel beta` names `latest/beta`. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 3.3 Say how a channel is read in `cmd/store/check`'s and `cmd/store/browse`'s `--channel` help and in `skills/using-idiot/references/commands.md`. Verify: `idiot store check --help`.
+- [x] 3.4 Run `make check` until it passes, then commit: `fix(store): read a bare track as <track>/stable`.
 
 ## 4. auth status
 

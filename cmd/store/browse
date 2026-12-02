@@ -26,7 +26,7 @@ usage() {
 	echo >&2
 	help_heading "Filters:"
 	help_option "--arch <a>[,<a>…]" "Architectures"
-	help_option "--channel <c>" "Channel: edge, 2.0/*, */stable (* matches any part)"
+	help_option "--channel <c>" "Channel: edge (latest/edge), 2.0 (2.0/stable), 2.0/*, */stable (* matches any part)"
 	help_option "--version <glob>" "Version, e.g. '1.4*'"
 	help_option "--revision <n>" "Revision"
 	help_option "--type <type>" "Snap type: app, base, gadget, kernel, snapd, …"
@@ -88,9 +88,10 @@ _parse() {
 			;;
 		--channel)
 			_needs_value "${1}" "${2:-}"
+			# a bare * is any risk in latest; otherwise as snapd reads it
 			case "${2}" in
-			*/*) f_channel="${2}" ;;
-			*) f_channel="latest/${2}" ;;
+			\*) f_channel='latest/*' ;;
+			*) f_channel="$(store_channel "${2}")" ;;
 			esac
 			shift
 			;;
