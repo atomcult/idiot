@@ -160,6 +160,13 @@ snap has none (`hello`, `pc-kernel`) and set otherwise (`node`: `24`,
 `lxd`: `6`). The public fallback uses it, and `latest` only when it is
 null. Fixture: `info-default-track.json`.
 
+Checked with the user's credential on 2026-12-02: the dashboard's
+channel map for `helix` (one track, `latest`) has `default-track: null`
+and the track's `status: default`. A null default-track now falls back
+to the track whose status is `default`, then `latest`. None of the
+user's snaps has a second track or a guardrail, so those are covered by
+the synthetic fixture only.
+
 - Does `/v2/snaps/info` return `default-track` for an anonymous caller,
   and which `fields` value asks for it? This only affects how well the
   public fallback marks the default track. The first idiot-store task

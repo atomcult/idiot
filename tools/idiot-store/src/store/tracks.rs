@@ -40,7 +40,7 @@ pub fn parse_tracks(json: &Value) -> Tracks {
         .as_str()
         .filter(|s| !s.is_empty())
         .map(str::to_owned);
-    let tracks = snap["tracks"]
+    let tracks: Vec<Track> = snap["tracks"]
         .as_array()
         .map(|ts| {
             ts.iter()
@@ -62,6 +62,21 @@ pub fn parse_tracks(json: &Value) -> Tracks {
                 .collect()
         })
         .unwrap_or_default();
+    // default-track is null for a snap that never set one: then the track
+    // whose status is default, else latest (the store's own default)
+    let default = default
+        .or_else(|| {
+            tracks
+                .iter()
+                .find(|t| t.status == "default")
+                .map(|t| t.name.clone())
+        })
+        .or_else(|| {
+            tracks
+                .iter()
+                .any(|t| t.name == "latest")
+                .then(|| "latest".to_string())
+        });
     Tracks { default, tracks }
 }
 
@@ -157,6 +172,14 @@ mod tests {
         assert_eq!(t.tracks[1].pattern, "2.0.*");
         assert_eq!(t.tracks[0].created, "");
         assert_eq!(t.tracks[2].pattern, "");
+    }
+
+    #[test]
+    fn default_without_default_track() {
+        // as the dashboard answered for a snap that never set one (2026-12-02)
+        let j = serde_json::json!({"snap": {"default-track": null, "tracks": [
+            {"name": "latest", "status": "default", "creation-date": null, "version-pattern": null}]}});
+        assert_eq!(parse_tracks(&j).default.as_deref(), Some("latest"));
     }
 
     #[test]

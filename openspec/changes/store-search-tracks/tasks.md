@@ -102,7 +102,7 @@
   Verify with `idiot store browse --search hello --tsv | cut -f1 | sort
   -u` against `idiot store search hello --tsv | cut -f1`, and with
   `idiot store browse hello --search world` (usage error, no network).
-- [ ] 4.2 The opened snap's header names its tracks from the `track` and
+- [x] 4.2 The opened snap's header names its tracks from the `track` and
   `default-track` lines of the history fetch: default first, `[pattern]`
   when guarded, left out when refused. Verify by opening a published
   snap (the user runs it with their credential), and anonymously by
