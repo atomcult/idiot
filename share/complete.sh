@@ -1,0 +1,244 @@
+# shellcheck shell=sh
+# share/complete.sh - idiot __complete: candidates for the word being completed
+# Source this file; do not execute directly.
+#
+# complete_words <word>... prints, one per line, the candidates for the last
+# word (the word being completed; empty for a new one) that start with it,
+# or the single line `:files` for the shell's own file-name completion. It
+# reads only cmd/, share/ and idiot's own state: no network, no store, no
+# ssh, no sudo. Never fails, never writes to stderr.
+#
+# Subcommands and options come from each command's own help (run with
+# NO_COLOR, its stderr read): help_command rows under a "Subcommands:"
+# heading are subcommands, other help_command rows a first word's fixed
+# values, and help_option rows starting with `-` its options (taking a
+# value when the row shows one: `<…>`, `[…]` or a literal like
+# `--sequence latest`). Values for options and positions that need idiot's
+# state come from complete_values.
+
+# Print the parsed help of command file $1 run with arguments $2…:
+#   s<TAB><name>            a subcommand
+#   p<TAB><name>            a fixed value for the first word
+#   o<TAB><flag><TAB>v|-    an option, taking a value (v) or not
+#   l<TAB><flag><TAB><word> a literal value the help shows for an option
+_cp_help() {
+    _cph_f="${1}"
+    shift
+    _cph_t=''
+    command -v timeout >/dev/null 2>&1 && _cph_t='timeout 2'
+    # shellcheck disable=SC2086 # _cph_t is empty or two words
+    NO_COLOR=1 IDIOT_ROOT="${IDIOT_ROOT}" ${_cph_t} "${_cph_f}" "$@" --help 2>&1 >/dev/null </dev/null |
+        awk '
+        # a heading: a line that does not start with a space
+        /^[^ ]/ { h = $0; sub(/:.*/, "", h); next }
+        /^  [^ ]/ {
+            line = substr($0, 3)
+            i = index(line, "  ")
+            name = (i ? substr(line, 1, i - 1) : line)
+            # the description column: 16 for help_command, 24 for help_option
+            rest = substr(line, length(name) + 1)
+            col = 2 + length(name) + match(rest, /[^ ]/)
+            if (name ~ /^-/) {
+                n = split(name, t, /[ ,]+/)
+                takes = 0; k = 0
+                for (j = 1; j <= n; j++) {
+                    if (t[j] ~ /^-/) { f[++k] = t[j] }
+                    else if (t[j] == "/" || t[j] == "|" || t[j] == "") { }
+                    else if (t[j] ~ /^[<[]/) { takes = 1 }
+                    else { takes = 1; lit[t[j]] = 1 }
+                }
+                for (j = 1; j <= k; j++) {
+                    print "o\t" f[j] "\t" (takes ? "v" : "-")
+                    for (w in lit) print "l\t" f[j] "\t" w
+                }
+                delete lit
+            } else if (col <= 18) {
+                split(name, w, " ")
+                if (w[1] !~ /^[a-z][a-z0-9-]*$/) next
+                if (h ~ /[Ss]ubcommands/) print "s\t" w[1]
+                else print "p\t" w[1]
+            }
+        }'
+}
+
+# The plain (not hidden) files in directory $1, one per line.
+_cp_names() {
+    [ -d "${1}" ] || return 0
+    for _cpn in "${1}"/*; do
+        [ -f "${_cpn}" ] && printf '%s\n' "${_cpn##*/}"
+    done
+    return 0
+}
+
+# The commands of cmd/ directory $1: its files and groups (directories).
+_cp_cmds() {
+    for _cpn in "${1}"/*; do
+        [ -e "${_cpn}" ] && printf '%s\n' "${_cpn##*/}"
+    done
+    return 0
+}
+
+# Print the values for command path $1 (words joined by spaces) at key $2:
+# an option (--cred) or a position (#1, #2, …), or `:files`, or nothing
+# when the position takes nothing idiot knows.
+complete_values() {
+    case "${1}:${2}" in
+    *:--cred | "auth use:#1" | "auth remove:#1" | "auth export:#1" | "auth bind:#1")
+        _cp_names "${IDIOT_AUTH_DIR:-${IDIOT_DATA_HOME}/auth}"
+        ;;
+    "store use:#1" | "store remove:#1")
+        _cp_names "${IDIOT_STORES_DIR:-${IDIOT_DATA_HOME}/stores}"
+        ;;
+    "profile use:#1" | "profile remove:#1")
+        _cp_names "${IDIOT_PROFILES_DIR:-${IDIOT_DATA_HOME}/profiles}"
+        ;;
+    vm*:--name | "vm stop:#1" | "vm reset:#1" | "vm delete:#1" | "vm console:#1")
+        _cpv="${IDIOT_VM_DIR:-${IDIOT_DATA_HOME}/vm}"
+        [ -d "${_cpv}" ] || return 0
+        for _cpn in "${_cpv}"/*; do
+            [ -f "${_cpn}/vm.conf" ] && printf '%s\n' "${_cpn##*/}"
+        done
+        ;;
+    *:--arch | "arch set:#1")
+        include arch.sh
+        # shellcheck disable=SC2086 # the architectures, one per word
+        printf '%s\n' ${STORE_ARCHES}
+        ;;
+    "auth keys:#1") printf 'register\n' ;;
+    "auth keys register:#1" | "auth keys:#2")
+        snap keys 2>/dev/null | awk 'NR > 1 && NF >= 2 { print $1 }'
+        ;;
+    "inspect state:--view") printf '%s\n' snaps connections changes systems tree ;;
+    "assertion new:#1" | "assertion edit:#1") printf '%s\n' model system-user validation-set ;;
+    "assertion list:#1") printf '%s\n' validation-set confdb-schema ;;
+    "assertion fetch:#1")
+        printf '%s\n' account account-key store model snap-declaration snap-revision \
+            validation-set serial system-user snap-resource-revision snap-resource-pair \
+            confdb-schema
+        ;;
+    "store metrics:--metric") printf '%s\n' channel version os country arch device-change ;;
+    "run:#1")
+        for _cpn in "${IDIOT_ROOT}/share/components"/*; do
+            [ -f "${_cpn}" ] && cat "${_cpn}"
+        done
+        ;;
+    # positions and options that take a name idiot can't know (a snap, a
+    # snapshot, a key, a date, a number): nothing
+    "vm snapshot "*:#1 | *:--snap | *:--channel | *:--version | *:--from | *:--to | \
+        *:--timeout | *:--memory | *:--cpus | *:--port | *:--revision | *:--set | \
+        *:--add | *:--key | *:-k | *:--permissions | *:--snaps | *:--channels | \
+        *:--expires | *:--category | *:--sequence | *:--since | *:--status | \
+        *:--type | *:--base | *:--confinement | *:--publisher | *:--fields | \
+        *:--format | *:--branch | *:--flavour | *:--dest | *:-n)
+        :
+        ;;
+    *) printf ':files\n' ;;
+    esac
+}
+
+# Keep the lines on stdin that start with $1, sorted, unique.
+_cp_filter() {
+    awk -v p="${1}" 'index($0, p) == 1' | sort -u
+}
+
+# shellcheck disable=SC2154 # _cw_cur, _cw_w and _cw_prev are set by eval
+complete_words() {
+    [ "$#" -gt 0 ] || set -- ''
+    # the word being completed, and the words before it
+    _cw_n=$#
+    eval "_cw_cur=\${${_cw_n}}"
+    _cw_dir="${IDIOT_ROOT}/cmd"
+    _cw_path=''
+    _cw_i=1
+    # walk into the directories the words name
+    while [ "${_cw_i}" -lt "${_cw_n}" ]; do
+        eval "_cw_w=\${${_cw_i}}"
+        case "${_cw_w}" in
+        '' | .* | */* | -*) break ;;
+        esac
+        [ -e "${_cw_dir}/${_cw_w}" ] || break
+        _cw_dir="${_cw_dir}/${_cw_w}"
+        _cw_path="${_cw_path:+${_cw_path} }${_cw_w}"
+        _cw_i=$((_cw_i + 1))
+        [ -d "${_cw_dir}" ] || break
+    done
+    if [ -d "${_cw_dir}" ]; then
+        # a group: its commands (and nothing for an option)
+        case "${_cw_cur}" in -*) return 0 ;; esac
+        [ "${_cw_i}" -eq "${_cw_n}" ] || return 0
+        _cp_cmds "${_cw_dir}" | _cp_filter "${_cw_cur}"
+        return 0
+    fi
+    [ -f "${_cw_dir}" ] || return 0
+    # a command file: walk into its own subcommands, re-reading the help
+    _cw_file="${_cw_dir}"
+    _cw_subs=''
+    _cw_help="$(_cp_help "${_cw_file}")"
+    while [ "${_cw_i}" -lt "${_cw_n}" ]; do
+        eval "_cw_w=\${${_cw_i}}"
+        printf '%s\n' "${_cw_help}" | awk -F '\t' -v w="${_cw_w}" '$1 == "s" && $2 == w { f = 1 } END { exit !f }' ||
+            break
+        _cw_subs="${_cw_subs:+${_cw_subs} }${_cw_w}"
+        _cw_path="${_cw_path} ${_cw_w}"
+        _cw_i=$((_cw_i + 1))
+        # shellcheck disable=SC2086 # subcommand words, split on purpose
+        _cw_help="$(_cp_help "${_cw_file}" ${_cw_subs})"
+    done
+    # the words after the command: options (with their values) and positions
+    _cw_pos=0
+    _cw_want=''
+    while [ "${_cw_i}" -lt "${_cw_n}" ]; do
+        eval "_cw_w=\${${_cw_i}}"
+        _cw_i=$((_cw_i + 1))
+        if [ -n "${_cw_want}" ]; then
+            _cw_want=''
+            continue
+        fi
+        case "${_cw_w}" in
+        --) _cw_pos=$((_cw_pos + 1)) ;;
+        --*=*) ;;
+        -*)
+            if printf '%s\n' "${_cw_help}" | awk -F '\t' -v w="${_cw_w}" '$1 == "o" && $2 == w && $3 == "v" { f = 1 } END { exit !f }'; then
+                _cw_want="${_cw_w}"
+            fi
+            ;;
+        *) _cw_pos=$((_cw_pos + 1)) ;;
+        esac
+    done
+    # the last word before the cursor took a value: this word is it
+    eval "_cw_prev=\${$((_cw_n - 1))}"
+    if [ "${_cw_n}" -gt 1 ] && [ -n "${_cw_want}" ] && [ "${_cw_prev}" = "${_cw_want}" ]; then
+        _cw_lit="$(printf '%s\n' "${_cw_help}" | awk -F '\t' -v w="${_cw_want}" '$1 == "l" && $2 == w { print $3 }')"
+        if [ -n "${_cw_lit}" ]; then
+            printf '%s\n' "${_cw_lit}" | _cp_filter "${_cw_cur}"
+            return 0
+        fi
+        _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}")"
+        case "${_cw_vals}" in
+        :files) printf ':files\n' ;;
+        *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
+        esac
+        return 0
+    fi
+    case "${_cw_cur}" in
+    -*)
+        printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "o" { print $2 }' | _cp_filter "${_cw_cur}"
+        return 0
+        ;;
+    esac
+    _cw_pos=$((_cw_pos + 1))
+    # the first word: the command's subcommands or fixed values, else the table
+    if [ "${_cw_pos}" -eq 1 ]; then
+        _cw_first="$(printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "s" || $1 == "p" { print $2 }')"
+        if [ -n "${_cw_first}" ]; then
+            printf '%s\n' "${_cw_first}" | _cp_filter "${_cw_cur}"
+            return 0
+        fi
+    fi
+    _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}")"
+    case "${_cw_vals}" in
+    :files) printf ':files\n' ;;
+    *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
+    esac
+    return 0
+}

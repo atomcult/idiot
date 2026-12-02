@@ -2,7 +2,7 @@
 
 ## 1. `idiot __complete`
 
-- [ ] 1.1 Add `share/complete.sh` with the word walk:
+- [x] 1.1 Add `share/complete.sh` with the word walk:
   - start at `cmd/`; a directory's words are its files (`help` included), and a typed word that names one is walked into;
   - a file's subcommands and options come from `NO_COLOR=1 <file> [<sub>…] --help` (stdin from `/dev/null`, stderr read, stdout dropped, under `timeout 2` when it exists): `help_command` names under a `Subcommands:` heading, and the `-`-words of each `help_option` line, noting which take a value (`<…>`, `[<…>]`);
   - typed subcommands of a file are walked into (`vm snapshot create`);
@@ -10,9 +10,9 @@
   - filter by the current word's prefix, sort, de-duplicate.
 
   Verify with a shell test harness in the scratchpad over the checkout: `store u`, `''` (no aliases), `vm snapshot ''`, `vm ssh --`, `store metrics ce-dummy --we`, `inspect image ''` (`:files`).
-- [ ] 1.2 Add the value table in `share/complete.sh` (design "Values from one table"): credentials (plain files in `IDIOT_AUTH_DIR`, none of the dot-files), stores, profiles, VMs (`vm_names`), `STORE_ARCHES`, `init`'s shells, `inspect state --view`'s views, assertion types for `new`/`edit`/`list`/`fetch`, `store metrics --metric`'s names, `run`'s tools from `share/components/*`, file positions and file-valued options as `:files`; anything else `:files`. Verify each with a scratch `IDIOT_DATA_HOME` holding two credentials (with `.store.*` and `.expires.*` beside them), a store, a profile and two VM dirs.
-- [ ] 1.3 Route `__complete` in the dispatcher (`idiot`) before alias resolution, counting, the expiry warning and any wrapper check; keep it out of `idiot_help`. Make it never fail: no stderr, exit 0, whatever the words (a missing help, an unreadable state dir). Verify `IDIOT_EVAL_FILE= idiot __complete auth ''` answers, and that `invoke-count` doesn't change.
-- [ ] 1.4 Run `make check`, then commit `feat(complete): idiot __complete`.
+- [x] 1.2 Add the value table in `share/complete.sh` (design "Values from one table"): credentials (plain files in `IDIOT_AUTH_DIR`, none of the dot-files), stores, profiles, VMs (`vm_names`), `STORE_ARCHES`, `init`'s shells, `inspect state --view`'s views, assertion types for `new`/`edit`/`list`/`fetch`, `store metrics --metric`'s names, `run`'s tools from `share/components/*`, file positions and file-valued options as `:files`; anything else `:files`. Verify each with a scratch `IDIOT_DATA_HOME` holding two credentials (with `.store.*` and `.expires.*` beside them), a store, a profile and two VM dirs.
+- [x] 1.3 Route `__complete` in the dispatcher (`idiot`) before alias resolution, counting, the expiry warning and any wrapper check; keep it out of `idiot_help`. Make it never fail: no stderr, exit 0, whatever the words (a missing help, an unreadable state dir). Verify `IDIOT_EVAL_FILE= idiot __complete auth ''` answers, and that `invoke-count` doesn't change.
+- [x] 1.4 Run `make check`, then commit `feat(complete): idiot __complete`.
 
 ## 2. The shells
 

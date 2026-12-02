@@ -93,6 +93,17 @@ _counted() {
 }
 
 main() {
+	# Tab completion (idiot init's functions): before aliases, counting,
+	# the expiry warning or any wrapper check; never fails, never talks
+	if [ "${1:-}" = __complete ]; then
+		shift
+		set +e
+		{
+			include complete.sh
+			complete_words "$@"
+		} 2>/dev/null
+		exit 0
+	fi
 	while [ $# -gt 0 ]; do
 		case "${1}" in
 		--color) shift ;;
