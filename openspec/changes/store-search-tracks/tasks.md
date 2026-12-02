@@ -73,7 +73,7 @@
 
 ## 3. idiot store tracks
 
-- [ ] 3.1 Add `cmd/store/tracks` (host command):
+- [x] 3.1 Add `cmd/store/tracks` (host command):
   - options: `--tsv`, `--json` and `--cred`;
   - the table with the default track first and marked;
   - the partial note on stderr from the `source public <why>` line,
@@ -83,13 +83,13 @@
 
   Verify with `idiot store tracks hello` anonymously (partial note,
   names only) and with a publisher credential if the user runs it.
-- [ ] 3.2 Add `tracks` to `cmd/store/help`, and update README,
+- [x] 3.2 Add `tracks` to `cmd/store/help`, and update README,
   `SKILL.md` (Tasks table) and `references/commands.md`. Verify with
   `idiot store help`.
-- [ ] 3.3 In `tests/bare-host.d/store`, check that an anonymous `idiot
+- [x] 3.3 In `tests/bare-host.d/store`, check that an anonymous `idiot
   store tracks hello --tsv` prints at least `latest` with `-` fields
   and a partial note on stderr. Verify with a bare-host run.
-- [ ] 3.4 Run `make check`, then commit `feat(store): idiot store
+- [x] 3.4 Run `make check`, then commit `feat(store): idiot store
   tracks`.
 
 ## 4. browse: --search and tracks

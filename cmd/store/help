@@ -19,6 +19,7 @@ main() {
 	help_command "search" "Search the snaps the active store shows"
 	help_command "check" "Why a snap can (or can't) be downloaded here"
 	help_command "channels" "A snap's channel map in the active store"
+	help_command "tracks" "A snap's tracks, guardrails and default track"
 	help_command "snaps" "The snaps in the active store"
 	help_command "browse" "Explore the store: snaps, channel maps, revisions"
 	help_command "members" "The active store's members and roles"

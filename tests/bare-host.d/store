@@ -154,6 +154,16 @@ if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store search he
 else
 	ok "store search hello --tsv: skipped (the store isn't reachable from here)"
 fi
+# store tracks: anonymously, the public channel map's tracks and a partial note
+if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store tracks hello --tsv 2>&1 >/dev/null)" &&
+	tsv="$(idiot store tracks hello --tsv 2>/dev/null)"; then
+	printf '%s\n' "${tsv}" | awk -F '\t' '$1 == "latest" && $2 == "-" && $5 == "default" { f = 1 } END { exit !f }' &&
+		printf '%s' "${out}" | grep -q 'public channel map only: no credential' &&
+		ok "store tracks hello --tsv: latest from the public map, partial note" ||
+		fail "store tracks hello: ${tsv} / ${out}"
+else
+	ok "store tracks hello --tsv: skipped (the store isn't reachable from here)"
+fi
 out="$(idiot store channels 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'usage: idiot store channels <snap>' &&

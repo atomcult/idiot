@@ -1,0 +1,112 @@
+#!/usr/bin/env sh
+# cmd/store/tracks - a snap's tracks in the active store
+# idiot: host
+# Usage: idiot store tracks <snap> [--tsv | --json] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+include stores.sh
+
+USAGE='idiot store tracks <snap> [--tsv | --json] [--cred <name>]'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Lists the snap's tracks, the default first. Its publisher and"
+	say "collaborators (a credential with package_access) see every track with"
+	say "its status, creation date and version-pattern guardrail, empty tracks"
+	say "too; anyone else sees the tracks named in the public channel map."
+	echo >&2
+	help_heading "Options:"
+	help_option "--tsv" "Tab-separated: track, status, created, version pattern, default|-"
+	help_option "--json" "{\"source\": \"dashboard\"|\"public\", \"tracks\": [...]}"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+main() {
+	snap=''
+	mode=table
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--tsv) mode=tsv ;;
+		--json) mode=json ;;
+		--cred)
+			[ -n "${2:-}" ] || die "--cred needs a value"
+			cred="${2}"
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${snap}" ] || die "usage: ${USAGE}"
+			snap="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${snap}" ] || die "usage: ${USAGE}"
+	query_cred "${cred}" || :
+	helper="$(store_helper)" || exit 1
+	rc=0
+	# shellcheck disable=SC2154 # query_file is set by query_cred (creds.sh)
+	out="$("${helper}" tracks ${query_file:+--file "${query_file}"} \
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>/dev/null)" || rc=$?
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	3) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
+	*) die "could not read ${snap}'s tracks (idiot-store exit ${rc})" ;;
+	esac
+	# source dashboard | source public <why…>
+	source="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "source" { print $2; exit }')"
+	why="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "source" { print $3; exit }')"
+	if [ "${source}" = public ]; then
+		case "${why}" in
+		no-credential) reason="no credential is active (idiot auth use <name>, or --cred <name>)" ;;
+		permission)
+			perm="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "source" { print $4; exit }')"
+			reason="$(permission_alternatives "the full list" "${perm}" "store tracks ${snap}")"
+			;;
+		*) reason="only ${snap}'s publisher and collaborators see empty tracks, statuses and guardrails" ;;
+		esac
+		say "${DIM}tracks seen in the public channel map only: ${reason}${RESET}"
+	fi
+	rows="$(printf '%s\n' "${out}" | awk -F '\t' -v OFS='\t' '$1 == "track" { print $2, $3, $4, $5, $6 }')"
+	case "${mode}" in
+	tsv) [ -z "${rows}" ] || printf '%s\n' "${rows}" ;;
+	json)
+		printf '%s\n' "${rows}" | awk -F '\t' -v src="${source}" '
+			function q(s) { if (s == "-") return "null"; gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+			BEGIN { printf "{\"source\":\"%s\",\"tracks\":[", src }
+			NF {
+				printf "%s{\"track\":%s,\"status\":%s,\"created\":%s,\"version-pattern\":%s,\"default\":%s}",
+					(n++ ? "," : ""), q($1), q($2), q($3), q($4), ($5 == "default" ? "true" : "false")
+			}
+			END { print "]}" }'
+		;;
+	*)
+		[ -n "${rows}" ] || {
+			say "${snap} has no tracks in the channel map"
+			exit 0
+		}
+		stdout_colors
+		printf 'track\tstatus\tcreated\tguardrail\t\n%s\n' "$(printf '%s\n' "${rows}" | awk -F '\t' -v OFS='\t' '{ print $1, $2, substr($3, 1, 10), $4, ($5 == "default" ? "default" : "") }')" |
+			awk -F '\t' -v b="${OUT_BOLD}" -v g="${OUT_GREEN}" -v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+				{ for (i = 1; i <= 5; i++) { c[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } n = NR }
+				END {
+					for (l = 1; l <= n; l++) {
+						pre = (l == 1 ? d : (c[l, 5] == "default" ? b : ""))
+						printf "%s%-" w[1] "s  %-" w[2] "s  %-" w[3] "s  ", pre, c[l, 1], c[l, 2], c[l, 3]
+						if (c[l, 5] != "") printf "%-" w[4] "s%s  %s%s%s", c[l, 4], r, g, c[l, 5], r
+						else printf "%s%s", c[l, 4], r
+						printf "\n"
+					}
+				}'
+		;;
+	esac
+}
+main "$@"
