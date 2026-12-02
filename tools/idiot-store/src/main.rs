@@ -265,6 +265,10 @@ pub struct ProbeArgs {
     /// Channel, e.g. stable or 2.0/edge
     #[arg(long, default_value = "stable")]
     channel: String,
+    /// Also check this component of the snap: its release, download and
+    /// the two assertions snapd needs
+    #[arg(long)]
+    component: Option<String>,
     snap: String,
 }
 

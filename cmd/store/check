@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # cmd/store/check - why a snap can (or can't) be downloaded from the active store
 # idiot: host
-# Usage: idiot store check <snap> [--channel <channel>] [--arch <arch>] [--cred <name>]
+# Usage: idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]
 
 . "$(dirname "${0}")/../../share/common.sh"
 include arch.sh
@@ -9,12 +9,17 @@ include creds.sh
 include stores.sh
 
 usage() {
-	help_heading "Usage:" "idiot store check <snap> [--channel <channel>] [--arch <arch>] [--cred <name>]"
+	help_heading "Usage:" "idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
 	echo >&2
 	say "Checks whether your credential can download <snap> from the active store"
 	say "for the target architecture and channel, as snapd would, and if not, why:"
 	say "membership, the store's contents, releases, the credential's expiry,"
 	say "permissions and format. Nothing is downloaded. Exit 0 when it can be."
+	echo >&2
+	say "With a component (<snap> <component>, or <snap>+<component> as snap"
+	say "install takes it), it then checks the component as snapd would install"
+	say "it: released with that revision, downloadable, and both of its"
+	say "assertions (snap-resource-revision, snap-resource-pair) in the store."
 	echo >&2
 	help_heading "Options:"
 	help_option "--channel <channel>" "Channel (default: stable)"
@@ -35,6 +40,66 @@ _conclude() {
 		say "${RED}✗${RESET} ${2}"
 	fi
 	exit "${1}"
+}
+
+# Words $1 (space-separated) as "a, b, c, d and N more" (at most 6 shown).
+_some() {
+	printf '%s\n' "${1}" | tr ' ' '\n' | awk 'NF { n++; if (n <= 6) printf "%s%s", (n > 1 ? ", " : ""), $0 } END { if (n > 6) printf " and %d more", n - 6 }'
+}
+
+# The snap passed with verdict $1: conclude, or go on to the component.
+_snap_ok() {
+	[ -n "${comp}" ] || _conclude 0 "${1}"
+	_component "${1}"
+}
+
+# The component's checks from the probe lines, after the snap passed with
+# verdict $1. Concludes.
+_component() {
+	echo >&2
+	line="$(printf '%s\n' "${probe}" | awk -F '\t' '$1 == "component" { print; exit }')"
+	case "${line}" in
+	component"	"found*)
+		# component found <name> <rev> <version> <kind>
+		crev="$(printf '%s' "${line}" | cut -f4)"
+		cver="$(printf '%s' "${line}" | cut -f5)"
+		ckind="$(printf '%s' "${line}" | cut -f6)"
+		_ok "${snap}+${comp} is released with it" "(revision ${crev}$([ "${cver}" = - ] || printf ', %s' "${cver}"), ${ckind})"
+		;;
+	*)
+		_bad "the ${channel} revision has no component ${comp}"
+		elsewhere="$(printf '%s\n' "${probe}" | awk -F '\t' '$1 == "component-in" { print $2 }' | paste -sd ' ' -)"
+		[ -z "${elsewhere}" ] ||
+			_conclude 1 "${comp} isn't released with ${snap} for ${arch} in ${channel}; it is in: $(_some "${elsewhere}")"
+		all="$(printf '%s\n' "${probe}" | awk -F '\t' '$1 == "components" { print $2; exit }')"
+		case "${all}" in
+		- | '') _conclude 1 "${snap} has no components" ;;
+		*) _conclude 1 "${snap} has no component ${comp} for ${arch} (it has: $(_some "$(printf '%s' "${all}" | tr ',' ' ')"))" ;;
+		esac
+		;;
+	esac
+	cdl_anon="$(field component-download anon)"
+	cdl_auth="$(field component-download auth)"
+	if _allowed "${cdl_anon}"; then
+		_ok "anyone can download the component"
+	elif _allowed "${cdl_auth}"; then
+		_ok "your credential can download the component" "(anonymous: ${cdl_anon})"
+	else
+		_bad "the component can't be downloaded (${cdl_auth:-${cdl_anon:-no answer}})"
+		_conclude 1 "${snap} can be downloaded, but not its component ${comp}"
+	fi
+	missing=''
+	for a in snap-resource-revision snap-resource-pair; do
+		if [ "$(field assertion "${a}")" = found ]; then
+			_ok "the store has its ${a} assertion"
+		else
+			_bad "the store has no ${a} assertion for it"
+			missing="${missing:+${missing} and }${a}"
+		fi
+	done
+	[ -z "${missing}" ] ||
+		_conclude 1 "the store is missing the component's ${missing}: snapd would refuse to install ${snap}+${comp}"
+	_conclude 0 "${snap}+${comp} can be installed; ${1}"
 }
 
 # Whether HTTP status $1 means the store let the download start.
@@ -62,6 +127,7 @@ _padded() {
 
 main() {
 	snap=''
+	comp=''
 	channel=stable
 	arch=''
 	cred=''
@@ -82,13 +148,27 @@ main() {
 			;;
 		-*) die "unknown option: ${1}" ;;
 		*)
-			[ -z "${snap}" ] || die "usage: idiot store check <snap> [--channel <channel>] [--arch <arch>] [--cred <name>]"
-			snap="${1}"
+			if [ -z "${snap}" ]; then
+				snap="${1}"
+			elif [ -z "${comp}" ]; then
+				comp="${1}"
+			else
+				die "usage: idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
+			fi
 			;;
 		esac
 		shift
 	done
-	[ -n "${snap}" ] || die "usage: idiot store check <snap> [--channel <channel>] [--arch <arch>] [--cred <name>]"
+	[ -n "${snap}" ] || die "usage: idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
+	case "${snap}" in
+	*+*)
+		[ -z "${comp}" ] || die "give the component once: ${snap} or ${snap%%+*} ${comp}"
+		comp="${snap#*+}"
+		snap="${snap%%+*}"
+		[ -n "${comp}" ] || die "no component after ${snap}+ — usage: idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
+		[ -n "${snap}" ] || die "no snap before +${comp} — usage: idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
+		;;
+	esac
 	has_cred=1
 	query_cred "${cred}" || has_cred=0
 	helper="$(store_helper)" || exit 1
@@ -102,7 +182,7 @@ main() {
 	fileargs=''
 	[ -z "${query_file}" ] || fileargs=1
 
-	say "Checking ${BOLD}${snap}${RESET} in ${label} for ${BOLD}${arch}${RESET}, ${channel}"
+	say "Checking ${BOLD}${snap}${RESET}${comp:+ and its component ${BOLD}${comp}${RESET}} in ${label} for ${BOLD}${arch}${RESET}, ${channel}"
 	echo >&2
 
 	# the credential, offline
@@ -168,7 +248,7 @@ main() {
 
 	# what the store says, as snapd would ask
 	probe="$("${helper}" probe ${fileargs:+--file "${query_file}"} ${store:+--store "${store}"} \
-		--arch "${arch}" --channel "${channel}" "${snap}")" || exit $?
+		--arch "${arch}" --channel "${channel}" ${comp:+--component "${comp}"} "${snap}")" || exit $?
 	field() { printf '%s\n' "${probe}" | awk -F '\t' -v a="${1}" -v b="${2}" '$1 == a && $2 == b { print $3; exit }'; }
 	info_anon="$(field info anon)"
 	info_auth="$(field info auth)"
@@ -211,21 +291,21 @@ main() {
 		_bad "anonymous downloads are refused (${dl_anon:-no answer})"
 	fi
 	if [ "${has_cred}" -eq 0 ]; then
-		_allowed "${dl_anon}" && _conclude 0 "${snap} can be downloaded without a credential"
+		_allowed "${dl_anon}" && _snap_ok "${snap} can be downloaded without a credential"
 		_conclude 1 "${snap} needs a credential with access to it — log in first: idiot auth use <name>"
 	fi
 	if _allowed "${dl_auth}"; then
 		_ok "your credential can download it"
 		if [ "${padded}" -eq 1 ]; then
 			_allowed "${dl_anon}" &&
-				_conclude 0 "${snap} can be downloaded (snapd would do it anonymously, since it can't read this credential — repair it: idiot auth use ${name:-<name>})"
+				_snap_ok "${snap} can be downloaded (snapd would do it anonymously, since it can't read this credential — repair it: idiot auth use ${name:-<name>})"
 			_conclude 1 "idiot can download ${snap}, but snapd can't read this credential and would go anonymous, which the store refuses — repair it: idiot auth use ${name:-<name>}"
 		fi
-		_allowed "${dl_anon}" && _conclude 0 "${snap} can be downloaded"
-		_conclude 0 "${snap} can be downloaded with your credential (snapd reads it from UBUNTU_STORE_AUTH, which idiot auth use sets)"
+		_allowed "${dl_anon}" && _snap_ok "${snap} can be downloaded"
+		_snap_ok "${snap} can be downloaded with your credential (snapd reads it from UBUNTU_STORE_AUTH, which idiot auth use sets)"
 	fi
 	_bad "your credential can't download it (${dl_auth:-no answer})"
-	_allowed "${dl_anon}" && _conclude 0 "${snap} can be downloaded anonymously (though not with your credential)"
+	_allowed "${dl_anon}" && _snap_ok "${snap} can be downloaded anonymously (though not with your credential)"
 	[ "${dl_auth}" != 401 ] ||
 		_conclude 1 "the store rejected the credential (revoked?) — check it: idiot auth status"
 	_conclude 1 "you can see ${snap} but not download it: your role${roles:+ (${roles})} or the credential's permissions don't allow it"

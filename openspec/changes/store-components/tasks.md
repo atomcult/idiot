@@ -18,11 +18,11 @@
 
 ## 3. `idiot store check` for a component
 
-- [ ] 3.1 Add `probe --component <name>` in idiot-store: the component's lines, the other channels with it, the snap's components, the download status anonymously and with the credential, and whether `snap-resource-revision` (by the resource's SHA3-384 in base64url) and `snap-resource-pair` (snap-id, name, component revision, snap revision) are served, all as in design Decision 6. Verify with unit tests over the fixture and a recorded or synthetic pair of assertions. One of those tests pins the hex-to-base64url key encoding.
-- [ ] 3.2 Accept `<snap> <component>` and `<snap>+<component>` in `cmd/store/check`, reject a third word and an empty component, and update the usage line. Verify in `tests/bare-host.d/store`, offline: the usage errors, and that `idiot store check a+b --cred nope` fails on the credential, not the parsing.
-- [ ] 3.3 Turn the probe lines into the report: `✓`/`✗` lines for the component's release, download and the two assertions, plus conclusions for released elsewhere (naming the channels), unknown (naming the snap's components, or "has no components"), not downloadable, and an assertion missing ("snapd would refuse to install it"). The component is checked only after the snap passes. Verify against the live store with the user, for one component that is available and one that isn't.
-- [ ] 3.4 Update the help, README (the store check section), `references/commands.md` and SKILL.md. Verify that the documented `store check snap+comp` example runs as written.
-- [ ] 3.5 Run `make check`, then commit: `feat(store): check a snap's component`.
+- [x] 3.1 Add `probe --component <name>` in idiot-store: the component's lines, the other channels with it, the snap's components, the download status anonymously and with the credential, and whether `snap-resource-revision` (by the resource's SHA3-384 in base64url) and `snap-resource-pair` (snap-id, name, component revision, snap revision) are served, all as in design Decision 6. Verify with unit tests over the fixture and a recorded or synthetic pair of assertions. One of those tests pins the hex-to-base64url key encoding.
+- [x] 3.2 Accept `<snap> <component>` and `<snap>+<component>` in `cmd/store/check`, reject a third word and an empty component, and update the usage line. Verify in `tests/bare-host.d/store`, offline: the usage errors, and that `idiot store check a+b --cred nope` fails on the credential, not the parsing.
+- [x] 3.3 Turn the probe lines into the report: `✓`/`✗` lines for the component's release, download and the two assertions, plus conclusions for released elsewhere (naming the channels), unknown (naming the snap's components, or "has no components"), not downloadable, and an assertion missing ("snapd would refuse to install it"). The component is checked only after the snap passes. Verify against the live store with the user, for one component that is available and one that isn't.
+- [x] 3.4 Update the help, README (the store check section), `references/commands.md` and SKILL.md. Verify that the documented `store check snap+comp` example runs as written.
+- [x] 3.5 Run `make check`, then commit: `feat(store): check a snap's component`.
 
 ## 4. Components in `idiot store browse`
 

@@ -8,7 +8,7 @@
 //! discharge with Ubuntu SSO and retry once. The fresh discharge is kept in
 //! memory only, as craft-store does with credentials from the environment.
 
-use super::{credential, error_message, USER_AGENT};
+use super::{assertion, credential, error_message, USER_AGENT};
 use crate::error::StoreError;
 use crate::store::SendRetrying;
 use reqwest::blocking::{Client, RequestBuilder};
@@ -619,20 +619,29 @@ pub fn download_status(auth: Option<&mut Auth>, url: &str) -> Result<StatusCode,
 /// download, as lines: `info anon|auth <status>`, then `release found
 /// <channel> <arch> <revision>` or `release missing <channel> <arch>`, then
 /// `download anon|auth <status>`. `auth` lines only with a credential.
+///
+/// With `component`, once the snap's download lines are in: `component
+/// found <name> <revision> <version> <kind>` or `component missing
+/// <name>`, `component-in <channel>` for each other channel with it for the
+/// architecture, `components <name,…|->` (the snap's components anywhere),
+/// then for a found one `component-download anon|auth <status>` and
+/// `assertion snap-resource-revision|snap-resource-pair found|missing`.
 pub fn probe(
     mut auth: Option<&mut Auth>,
     snap: &str,
     store: Option<&str>,
     channel: &str,
     arch: &str,
+    component: Option<&str>,
 ) -> Result<Vec<String>, StoreError> {
     let c = client()?;
     let mut lines = Vec::new();
-    let anon = send(&c, None, || info_request(&c, snap, store))?;
+    let comps = component.is_some();
+    let anon = send(&c, None, || info_request_with(&c, snap, store, comps))?;
     lines.push(format!("info\tanon\t{}", anon.status.as_u16()));
     let mut seen = anon;
     if let Some(a) = auth.as_deref_mut() {
-        let authed = send(&c, Some(a), || info_request(&c, snap, store))?;
+        let authed = send(&c, Some(a), || info_request_with(&c, snap, store, comps))?;
         lines.push(format!("info\tauth\t{}", authed.status.as_u16()));
         if authed.status.is_success() {
             seen = authed;
@@ -655,13 +664,115 @@ pub fn probe(
         "download\tanon\t{}",
         download_status(None, &entry.url)?.as_u16()
     ));
-    if let Some(a) = auth {
+    if let Some(a) = auth.as_deref_mut() {
         lines.push(format!(
             "download\tauth\t{}",
             download_status(Some(a), &entry.url)?.as_u16()
         ));
     }
+    let Some(name) = component else {
+        return Ok(lines);
+    };
+    let (more, found) = component_lines(&map, entry, name);
+    lines.extend(more);
+    let Some(k) = found else {
+        return Ok(lines);
+    };
+    lines.push(format!(
+        "component-download\tanon\t{}",
+        download_status(None, &k.url)?.as_u16()
+    ));
+    if let Some(a) = auth.as_deref_mut() {
+        lines.push(format!(
+            "component-download\tauth\t{}",
+            download_status(Some(a), &k.url)?.as_u16()
+        ));
+    }
+    let snap_id = text(&seen.json(), "snap-id");
+    let mut fetcher = assertion::Fetcher::new(auth, store.map(str::to_owned), None)?;
+    for (kind, path) in component_assertion_paths(&snap_id, &k, entry.revision) {
+        let state = match assertion::Source::fetch(&mut fetcher, &path) {
+            Ok(_) => "found",
+            Err(StoreError::NotFound(_)) => "missing",
+            Err(e) => return Err(e),
+        };
+        lines.push(format!("assertion\t{kind}\t{state}"));
+    }
     Ok(lines)
+}
+
+/// The component lines for `name` in `entry` (a channel and architecture
+/// of `map`), and the component when that revision has it.
+pub fn component_lines(
+    map: &[Channel],
+    entry: &Channel,
+    name: &str,
+) -> (Vec<String>, Option<Component>) {
+    let mut lines = Vec::new();
+    let found = entry.components.iter().find(|k| k.name == name).cloned();
+    match &found {
+        Some(k) => lines.push(format!(
+            "component\tfound\t{name}\t{}\t{}\t{}",
+            k.revision,
+            if k.version.is_empty() {
+                "-"
+            } else {
+                &k.version
+            },
+            if k.kind.is_empty() { "-" } else { &k.kind }
+        )),
+        None => lines.push(format!("component\tmissing\t{name}")),
+    }
+    for c in map {
+        if c.arch == entry.arch
+            && c.name != entry.name
+            && c.components.iter().any(|k| k.name == name)
+        {
+            lines.push(format!("component-in\t{}", c.name));
+        }
+    }
+    let mut all: Vec<&str> = map
+        .iter()
+        .flat_map(|c| c.components.iter().map(|k| k.name.as_str()))
+        .collect();
+    all.sort_unstable();
+    all.dedup();
+    lines.push(format!(
+        "components\t{}",
+        if all.is_empty() {
+            "-".to_string()
+        } else {
+            all.join(",")
+        }
+    ));
+    (lines, found)
+}
+
+/// The two assertions snapd fetches before installing component `k` of
+/// snap `snap_id` at snap revision `snap_rev`: (type, path under
+/// `/v2/assertions/`).
+pub fn component_assertion_paths(
+    snap_id: &str,
+    k: &Component,
+    snap_rev: u64,
+) -> [(&'static str, String); 2] {
+    [
+        (
+            "snap-resource-revision",
+            format!(
+                "snap-resource-revision/{snap_id}/{}/{}",
+                k.name,
+                assertion::sha3_key(&k.sha3_384)
+            ),
+        ),
+        (
+            "snap-resource-pair",
+            format!(
+                "snap-resource-pair/{snap_id}/{}/{}/{snap_rev}",
+                k.name, k.revision
+            ),
+        ),
+    ]
 }
 
 #[cfg(test)]
@@ -679,6 +790,51 @@ mod tests {
             body: fixture(name).to_string(),
             wants_refresh: false,
         }
+    }
+
+    #[test]
+    fn component_probe_lines() {
+        let map = parse_info(&fixture("info-components.json"));
+        let at = |n: &str, a: &str| map.iter().find(|c| c.name == n && c.arch == a).unwrap();
+        let (lines, found) = component_lines(&map, at("26.04/stable", "amd64"), "nouveau-ko");
+        let k = found.unwrap();
+        assert_eq!(
+            lines[0],
+            format!(
+                "component\tfound\tnouveau-ko\t{}\t-\tkernel-modules",
+                k.revision
+            )
+        );
+        assert!(lines.contains(&"component-in\t26.10/edge".to_string()));
+        assert!(!lines.iter().any(|l| l.contains("26.04/stable\n")));
+        assert!(lines.last().unwrap().starts_with("components\tnouveau-ko,"));
+        let (lines, found) = component_lines(&map, at("latest/stable", "amd64"), "nouveau-ko");
+        assert!(found.is_none());
+        assert_eq!(lines[0], "component\tmissing\tnouveau-ko");
+        assert!(lines.contains(&"component-in\t26.04/stable".to_string()));
+    }
+
+    #[test]
+    fn component_assertion_keys() {
+        let k = Component {
+            name: "vm".into(),
+            kind: "standard".into(),
+            revision: 9,
+            version: String::new(),
+            created_at: String::new(),
+            size: 1,
+            sha3_384: "00".repeat(47) + "ff",
+            url: String::new(),
+        };
+        let [(t1, p1), (t2, p2)] = component_assertion_paths("SNAPID", &k, 12);
+        assert_eq!(t1, "snap-resource-revision");
+        // 47 zero bytes then 0xff, base64url without padding (64 characters)
+        assert_eq!(
+            p1,
+            format!("snap-resource-revision/SNAPID/vm/{}D_", "A".repeat(62))
+        );
+        assert_eq!(t2, "snap-resource-pair");
+        assert_eq!(p2, "snap-resource-pair/SNAPID/vm/9/12");
     }
 
     #[test]

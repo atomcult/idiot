@@ -104,7 +104,7 @@ command reference.
 | Try a built snap in a VM | `idiot vm install ./app.snap` (or a store snap: `idiot vm install hello-world=edge`), then `idiot vm logs -f app` |
 | Save and roll back a VM | `idiot vm snapshot create --name a seeded`, `idiot vm snapshot restore --name a seeded` (VM stopped) |
 | What's in an image | `idiot inspect image core.img`, `idiot inspect diff a.img b.img` |
-| What's in a store | `idiot store browse --tsv`, `idiot store channels <snap>` (`--components` for snap+comp revisions), `idiot store check <snap>` |
+| What's in a store | `idiot store browse --tsv`, `idiot store channels <snap>` (`--components` for snap+comp revisions), `idiot store check <snap>` (`<snap>+<component>` too) |
 | How many devices run a snap | `idiot store metrics <snap> --tsv` (by channel; `--metric version\|os\|country\|arch\|device-change`, `--weekly`, `--from`/`--to`) |
 | Fetch an assertion | `idiot assertion fetch snap-declaration <snap>` (`--chain --raw` for `snap ack`, `-o file`) |
 | Fetch what a channel has | `idiot assertion fetch snap-revision <snap> [<channel>]` (default stable, the target arch) |

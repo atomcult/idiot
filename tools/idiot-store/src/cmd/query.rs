@@ -325,6 +325,7 @@ pub fn run_probe(args: ProbeArgs) -> Result<(), Failure> {
         args.store.as_deref(),
         &args.channel,
         &args.arch,
+        args.component.as_deref(),
     )? {
         println!("{line}");
     }

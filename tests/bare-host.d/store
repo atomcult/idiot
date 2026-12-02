@@ -68,6 +68,15 @@ out="$(idiot store check hello --cred nope 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q "credentials 'nope' not found" &&
 	ok "store check: unknown --cred refused" || fail "store check --cred nope: ${out}"
+# a component: <snap> <component> or <snap>+<component>, parsed before the credential
+for args in "a+|no component after a+" "+b|no snap before +b" "a+b c|give the component once" \
+	"a b c|usage: idiot store check <snap> [<component>]" "a+b --cred nope|not found"; do
+	# shellcheck disable=SC2086 # the arguments are split on purpose
+	out="$(idiot store check ${args%%|*} 2>&1)"
+	rc=$?
+	[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -qF -- "${args#*|}" &&
+		ok "store check ${args%%|*}: refused" || fail "store check ${args%%|*}: rc=${rc} ${out}"
+done
 out="$(idiot store check hello --cred st-old 2>&1)"
 rc=$?
 [ "${rc}" -eq 1 ] && printf '%s' "${out}" | grep -q "credential 'st-old' has expired — renew it: idiot auth add st-old" &&

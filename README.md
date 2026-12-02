@@ -569,7 +569,10 @@ affected.
 ### Checking a store
 
 When a snap won't download, the store answers 404 for many reasons. `idiot
-store check` works out which one:
+store check` works out which one (and, with a component, `idiot store
+check pc-kernel+nouveau-ko --channel 26.04/stable`, whether snapd could
+install it: released with that revision, downloadable, and both of its
+assertions in the store):
 
 ```
 $ idiot store check ce-dummy --arch arm64
