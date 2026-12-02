@@ -104,6 +104,7 @@ command reference.
 | Boot a Core image | `idiot vm [--name <n>] [--tpm] <image>` (serial console on the terminal) |
 | Try a built snap in a VM | `idiot vm install ./app.snap` (or a store snap: `idiot vm install hello-world=edge`), then `idiot vm logs -f app` |
 | Save and roll back a VM | `idiot vm snapshot create --name a seeded`, `idiot vm snapshot restore --name a seeded` (VM stopped) |
+| Are a snap's stage packages current | `idiot inspect snap --packages --tsv app.snap` (`--check` in CI: exit 1 on a -security fix) |
 | What's in an image | `idiot inspect image core.img`, `idiot inspect diff a.img b.img` |
 | A snap's tracks and guardrails | `idiot store tracks <snap> --tsv` |
 | Find a snap | `idiot store search <term> --tsv` (the active store's results, brand store snaps included) |

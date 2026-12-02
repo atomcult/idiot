@@ -1,8 +1,35 @@
 #!/usr/bin/env sh
-# cmd/inspect/snap - print snap/snapcraft.yaml or meta/snap.yaml from a snap file
+# cmd/inspect/snap - print snap/snapcraft.yaml or meta/snap.yaml from a snap file, or check its stage packages
 # idiot: host
 
 . "$(dirname "${0}")/../../share/common.sh"
+include arch.sh
+include pkg.sh
+
+USAGE='idiot inspect snap [--packages [--check] [--tsv | --json]] <snap-file>'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Prints the snap's snap/snapcraft.yaml, or its meta/snap.yaml."
+	echo >&2
+	say "With --packages, compares the stage packages the snap was built with"
+	say "(snap/manifest.yaml's primed-stage-packages) with the Ubuntu archive"
+	say "for the snap's series and architecture: the newest version in the"
+	say "series' -updates and -security pockets. Each package is current,"
+	say "outdated, newer (than the archive's), or release (neither pocket has"
+	say "it: unchanged since the series was released, or not from the archive)."
+	say "The pockets are fetched and verified with gpgv, and cached."
+	echo >&2
+	say "A snap has a manifest when it was built with SNAPCRAFT_BUILD_INFO=1"
+	say "(Launchpad's snap builds set it)."
+	echo >&2
+	help_heading "Options:"
+	help_option "--packages" "Check the stage packages (needs the network the first time)"
+	help_option "--check" "Exit 1 when -security has a newer version of any package"
+	help_option "--tsv" "Tab-separated: package, snap version, archive version, pocket, status"
+	help_option "--json" "{snap, version, base, series, arch, packages: [...]}"
+}
 
 _show_yaml() {
 	if command -v bat >/dev/null 2>&1; then
@@ -12,30 +39,159 @@ _show_yaml() {
 	fi
 }
 
-main() {
-	case "${1:-}" in
-	-h | --help | help)
-		help_heading "Usage:" "idiot inspect snap <snap-file>"
-		exit 0
-		;;
-	esac
+# The first value of top-level key $1 in YAML file $2 (plain scalars only).
+_yaml_key() {
+	awk -v k="${1}" 'index($0, k ":") == 1 { v = substr($0, length(k) + 2); gsub(/^[ \t]+|[ \t]+$/, "", v); gsub(/^["\047]|["\047]$/, "", v); print v; exit }' "${2}"
+}
 
-	[ $# -ge 1 ] || die "usage: idiot inspect snap <snap-file>"
+# The first item of top-level list $1 in YAML file $2 (block or [flow]).
+_yaml_first() {
+	awk -v k="${1}" '
+		f && /^[ \t]*- / { v = $0; sub(/^[ \t]*- /, "", v); gsub(/["\047 ]/, "", v); print v; exit }
+		f && /^[^ \t-]/ { exit }
+		index($0, k ":") == 1 {
+			v = substr($0, length(k) + 2)
+			if (v ~ /\[/) { gsub(/[][ "\047]/, "", v); split(v, a, ","); print a[1]; exit }
+			f = 1
+		}' "${2}"
+}
 
-	snap_file="${1}"
-	[ -f "${snap_file}" ] || die "file not found: ${snap_file}"
+# The items of top-level block list $1 in YAML file $2, one per line.
+_yaml_items() {
+	awk -v k="${1}" '
+		f && /^[ \t]*- / { v = $0; sub(/^[ \t]*- /, "", v); gsub(/^["\047]|["\047]$/, "", v); print v; next }
+		f && /^[^ \t]/ { exit }
+		index($0, k ":") == 1 { f = 1 }' "${2}"
+}
 
+_packages() {
 	require unsquashfs
-
-	_tmp=$(mktemp)
-	trap 'rm -f "${_tmp}"' EXIT INT TERM
-
-	if unsquashfs -q -cat "${snap_file}" snap/snapcraft.yaml >"${_tmp}" 2>/dev/null; then
-		_show_yaml "${_tmp}"
+	h="$(helper idiot-helper)" || exit 1
+	unsquashfs -q -cat "${snap_file}" snap/manifest.yaml >"${work}/manifest" 2>/dev/null ||
+		die "${snap_file} has no snap/manifest.yaml: it was built without build info — build it with SNAPCRAFT_BUILD_INFO=1 (as Launchpad does) to record its stage packages"
+	unsquashfs -q -cat "${snap_file}" meta/snap.yaml >"${work}/snap.yaml" 2>/dev/null || : >"${work}/snap.yaml"
+	name="$(_yaml_key name "${work}/snap.yaml")"
+	version="$(_yaml_key version "${work}/snap.yaml")"
+	base="$(_yaml_key base "${work}/manifest")"
+	[ -n "${base}" ] || base="$(_yaml_key base "${work}/snap.yaml")"
+	[ "$(_yaml_key type "${work}/snap.yaml")" != base ] || base="${name}"
+	arch="$(_yaml_first architectures "${work}/manifest")"
+	[ -n "${arch}" ] || arch="$(_yaml_first architectures "${work}/snap.yaml")"
+	[ -n "${arch}" ] || arch="$(uname_to_snap_arch)"
+	case "${base}" in
+	core20) series=focal ;;
+	core22) series=jammy ;;
+	core24) series=noble ;;
+	core26) series=resolute ;;
+	*) die "${snap_file}'s base is ${base:-not given}: idiot can't tell which Ubuntu series it was built from (core20, core22, core24 and core26 are known)" ;;
+	esac
+	_yaml_items primed-stage-packages "${work}/manifest" | grep '=' >"${work}/packages" || :
+	if [ ! -s "${work}/packages" ]; then
+		say "${snap_file}'s manifest lists no stage packages: nothing to compare"
 		exit 0
 	fi
-	unsquashfs -q -cat "${snap_file}" meta/snap.yaml >"${_tmp}" 2>/dev/null ||
+	[ "${series}" != focal ] ||
+		say "${YELLOW}!${RESET} focal is past standard support: later fixes go to Ubuntu Pro (ESM), which idiot can't see"
+	say "${DIM}${name:-${snap_file}} ${version}: ${base} (${series}), ${arch} — comparing with ${series}-updates and ${series}-security${RESET}"
+	dirs="$(pkg_series_lists "${series}" "${arch}")" || exit 1
+	set --
+	for d in ${dirs}; do
+		# <suite>-<pocket>-<arch>
+		pocket="${d##*/}"
+		pocket="${pocket#"${series}"-}"
+		pocket="${pocket%-"${arch}"}"
+		for c in ${PKG_COMPONENTS}; do
+			[ ! -f "${d}/${c}.xz" ] || set -- "$@" "${pocket}=${c}=${d}/${c}.xz"
+		done
+	done
+	if [ "${format}" = json ]; then
+		"${h}" pkg-fresh --json --snap "${name}" --version "${version}" --base "${base}" \
+			--series "${series}" --arch "${arch}" "${work}/packages" "$@" >"${work}/out" ||
+			die "couldn't compare the packages"
+	else
+		"${h}" pkg-fresh "${work}/packages" "$@" >"${work}/out" || die "couldn't compare the packages"
+	fi
+	# the counts come from the TSV either way
+	if [ "${format}" = json ]; then
+		"${h}" pkg-fresh "${work}/packages" "$@" >"${work}/rows" || die "couldn't compare the packages"
+	else
+		cp "${work}/out" "${work}/rows"
+	fi
+	case "${format}" in
+	json | tsv) cat "${work}/out" ;;
+	*)
+		stdout_colors
+		printf 'package\tsnap\tarchive\tpocket\tstatus\n' | cat - "${work}/out" |
+			awk -F '\t' -v b="${OUT_BOLD}" -v red="${OUT_RED}" -v y="${OUT_YELLOW}" -v g="${OUT_GREEN}" -v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+				{ for (i = 1; i <= 5; i++) { c[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } n = NR }
+				END {
+					for (l = 1; l <= n; l++) {
+						s = c[l, 5]
+						col = (l == 1 ? d : (s == "outdated" ? (c[l, 4] == "security" ? red : y) : (s == "current" ? g : d)))
+						printf "%s%-" w[1] "s  %-" w[2] "s  %-" w[3] "s  %-" w[4] "s%s  %s%s%s\n", (l == 1 ? d : ""), c[l, 1], c[l, 2], c[l, 3], c[l, 4], (l == 1 ? r : ""), col, s, r
+					}
+				}'
+		;;
+	esac
+	outdated="$(awk -F '\t' '$5 == "outdated"' "${work}/rows" | wc -l | tr -d ' ')"
+	security="$(awk -F '\t' '$5 == "outdated" && $4 == "security"' "${work}/rows" | wc -l | tr -d ' ')"
+	total="$(wc -l <"${work}/rows" | tr -d ' ')"
+	if [ "${outdated}" -eq 0 ]; then
+		say "${GREEN}✓${RESET} none of ${total} stage packages is outdated"
+	elif [ "${security}" -eq 0 ]; then
+		say "${YELLOW}!${RESET} ${outdated} of ${total} stage packages outdated, none with a fix in -security"
+	else
+		say "${RED}✗${RESET} ${outdated} of ${total} stage packages outdated, ${security} with a fix in -security"
+	fi
+	[ "${check}" -eq 0 ] || [ "${security}" -eq 0 ] || exit 1
+	exit 0
+}
+
+_cleanup() {
+	[ -z "${work:-}" ] || rm -rf "${work:?}"
+}
+
+main() {
+	packages=0 check=0 format=table snap_file=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--packages) packages=1 ;;
+		--check) check=1 ;;
+		--tsv | --json)
+			[ "${format}" = table ] || [ "${format}" = "${1#--}" ] || die "--tsv and --json can't both be given"
+			format="${1#--}"
+			;;
+		-*) die "unknown option: ${1} (usage: ${USAGE})" ;;
+		*)
+			[ -z "${snap_file}" ] || die "usage: ${USAGE}"
+			snap_file="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${snap_file}" ] || die "usage: ${USAGE}"
+	if [ "${packages}" -eq 0 ] && { [ "${check}" -eq 1 ] || [ "${format}" != table ]; }; then
+		die "--check, --tsv and --json go with --packages"
+	fi
+	[ -f "${snap_file}" ] || die "file not found: ${snap_file}"
+	work="$(mktemp -d)" || die "can't create a temporary directory"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+
+	[ "${packages}" -eq 0 ] || _packages
+
+	require unsquashfs
+	if unsquashfs -q -cat "${snap_file}" snap/snapcraft.yaml >"${work}/yaml" 2>/dev/null; then
+		_show_yaml "${work}/yaml"
+		exit 0
+	fi
+	unsquashfs -q -cat "${snap_file}" meta/snap.yaml >"${work}/yaml" 2>/dev/null ||
 		die "neither snap/snapcraft.yaml nor meta/snap.yaml found in ${snap_file}"
-	_show_yaml "${_tmp}"
+	_show_yaml "${work}/yaml"
 }
 main "$@"

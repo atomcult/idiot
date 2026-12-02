@@ -493,7 +493,7 @@ pkg_series_lists() {
         _psl_dir="${IDIOT_PKG_CACHE}/series/${1}-${_psl_pocket}-${2}"
         PKG_FAIL_INSTEAD="no copy to use"
         pkg_fetch_list "${1}-${_psl_pocket} (${2})" "${_psl_url}" \
-            "${1}-${_psl_pocket}" "${PKG_COMPONENTS}" "${_psl_keyring}" '' "${_psl_dir}" quiet "${2}" || :
+            "${1}-${_psl_pocket}" "${PKG_COMPONENTS}" "${_psl_keyring}" '' "${_psl_dir}" '' "${2}" || :
         PKG_FAIL_INSTEAD=''
         [ -f "${_psl_dir}/when" ] ||
             die "${1}-${_psl_pocket} for ${2} couldn't be fetched, and there is no verified copy to use"

@@ -347,6 +347,7 @@ VM; use `--in-place` if you need the image written.
 ```
 $ idiot inspect image core.img                 # model, first boot, seeded snaps
 $ idiot inspect diff old.img new.img           # only what differs (--tsv, --state)
+$ idiot inspect snap --packages app.snap       # stage packages vs the archive's -updates/-security
 $ idiot assertion show pc.model                # headers, snaps, and is the signature good?
 $ snap known model | idiot assertion show -
 $ idiot inspect state core.img                 # explore snapd's state: snaps, connections, changes
@@ -379,6 +380,16 @@ model`) with the same name has another revision. It exits 1 when a
 signature is invalid.
 
 ---
+
+
+`idiot inspect snap --packages` compares the stage packages a snap was
+built with (its `snap/manifest.yaml`, written when it is built with
+`SNAPCRAFT_BUILD_INFO=1`, as Launchpad does) with the newest versions in
+its series' `-updates` and `-security` pockets, for its architecture:
+each is `current`, `outdated`, `newer` or `release` (unchanged since the
+series was released). The pockets are fetched and verified as `idiot pkg`
+does, and cached apart from it. `--check` exits 1 when `-security` has a
+newer version of any of them, for CI; `--tsv` and `--json` for scripts.
 
 ## Fetching assertions
 

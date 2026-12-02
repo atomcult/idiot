@@ -15,19 +15,19 @@
 
 ## 3. `idiot inspect snap --packages`
 
-- [ ] 3.1 Parse `--packages`, `--check`, `--tsv` and `--json` in cmd/inspect/snap (`--check`, `--tsv` and `--json` only with `--packages`; `--tsv` and `--json` exclusive); without `--packages` the behaviour is unchanged. Verify `idiot inspect snap idiot_*.snap` still prints meta/snap.yaml
-- [ ] 3.2 Read snap/manifest.yaml and meta/snap.yaml with awk: base (or the snap's own name for `type: base`), architecture (manifest, snap.yaml, then the host), primed-stage-packages. Map core20/22/24/26 to focal/jammy/noble/resolute. Give the errors for no manifest (naming `SNAPCRAFT_BUILD_INFO=1`), an unknown or bare base, and no stage packages (exit 0), and the focal ESM note. Verify each against a hand-made snap (`snap pack` of a meta/ and snap/ directory)
-- [ ] 3.3 Call `pkg_series_lists` and `pkg-fresh`; print the aligned table (a header and coloured statuses on a terminal, plain when piped), `--tsv` raw, `--json` as is; the outdated and security counts on stderr; `--check` exits 1 only when an `outdated` row's pocket is `security`. Verify against a real Launchpad-built snap with a manifest, and that `idiot pkg search` afterwards shows only the base series' packages
-- [ ] 3.4 Update the help in cmd/inspect/snap (usage, the four flags, what `release` means, how to get a manifest)
-- [ ] 3.5 Update the docs: the README's inspect section; the Tasks table in skills/using-idiot/SKILL.md ("Are a snap's stage packages current"); and references/commands.md's `inspect snap` row (`--packages [--check] [--tsv|--json]`, needs network, the exit status). Verify they match the help text
-- [ ] 3.6 Add checks to tests/bare-host.d/inspect, verifying they pass in a bare-host run:
+- [x] 3.1 Parse `--packages`, `--check`, `--tsv` and `--json` in cmd/inspect/snap (`--check`, `--tsv` and `--json` only with `--packages`; `--tsv` and `--json` exclusive); without `--packages` the behaviour is unchanged. Verify `idiot inspect snap idiot_*.snap` still prints meta/snap.yaml
+- [x] 3.2 Read snap/manifest.yaml and meta/snap.yaml with awk: base (or the snap's own name for `type: base`), architecture (manifest, snap.yaml, then the host), primed-stage-packages. Map core20/22/24/26 to focal/jammy/noble/resolute. Give the errors for no manifest (naming `SNAPCRAFT_BUILD_INFO=1`), an unknown or bare base, and no stage packages (exit 0), and the focal ESM note. Verify each against a hand-made snap (`snap pack` of a meta/ and snap/ directory)
+- [x] 3.3 Call `pkg_series_lists` and `pkg-fresh`; print the aligned table (a header and coloured statuses on a terminal, plain when piped), `--tsv` raw, `--json` as is; the outdated and security counts on stderr; `--check` exits 1 only when an `outdated` row's pocket is `security`. Verify against a real Launchpad-built snap with a manifest, and that `idiot pkg search` afterwards shows only the base series' packages
+- [x] 3.4 Update the help in cmd/inspect/snap (usage, the four flags, what `release` means, how to get a manifest)
+- [x] 3.5 Update the docs: the README's inspect section; the Tasks table in skills/using-idiot/SKILL.md ("Are a snap's stage packages current"); and references/commands.md's `inspect snap` row (`--packages [--check] [--tsv|--json]`, needs network, the exit status). Verify they match the help text
+- [x] 3.6 Add checks to tests/bare-host.d/inspect, verifying they pass in a bare-host run:
   - a `snap pack`ed core22 amd64 snap whose manifest lists jammy's release `libssl3` (outdated, pocket security), a package missing from both pockets (`release`) and one at a far-future version (`newer`);
   - `--check` exits 1, and a manifest without the libssl3 line exits 0;
   - `--tsv` has five tab-separated columns;
   - `--json | jq` gives the series;
   - a snap without a manifest fails mentioning `SNAPCRAFT_BUILD_INFO`;
   - a second run downloads only InRelease (the lists' sha256 files unchanged).
-- [ ] 3.7 Run `make check` and commit: `feat(inspect): compare a snap's stage packages with the archive`
+- [x] 3.7 Run `make check` and commit: `feat(inspect): compare a snap's stage packages with the archive`
 
 ## 4. Integration
 

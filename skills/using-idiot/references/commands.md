@@ -97,6 +97,7 @@ e2fsprogs, mtools and fdisk).
 | `idiot inspect diff [--tsv] [--state] <a.img> <b.img>` | Only what differs |
 | `idiot inspect state [--view <v>] [--json \| -o <file> [--force]] <file \| - \| --name <vm> \| --local>` | Full-screen explorer of snapd's state.json (tabs: snaps and kept revisions, connections, changes and task logs, a folding raw tree; Enter opens, Backspace back to where you were, `/` filter, `?` keys, `q` quit; at least 60×16, else use `--json`) from a state file, a raw or qcow2 Core image, stdin, an idiot vm VM (ssh while running, its disk when stopped) or this machine (sudo). Secrets are always redacted; `--json`/`-o` export the redacted state. This machine's changes: `inspect state --local --view changes` (`inspect changes` is an alias) |
 | `idiot inspect snap <file.snap>` | Its snapcraft.yaml or snap.yaml |
+| `idiot inspect snap --packages [--check] [--tsv\|--json] <file.snap>` | Its manifest's stage packages against its series' -updates/-security for its arch (network the first time; cached): package, snap version, archive version, pocket, status (`current`/`outdated`/`newer`/`release`). `--check`: exit 1 when -security has a newer one. No manifest: fails (needs `SNAPCRAFT_BUILD_INFO=1` builds). Host command |
 
 ## Assertions
 

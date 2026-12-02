@@ -225,4 +225,52 @@ printf '%s\n' "${out}" | grep -q 'at least 60×16 .*--json or -o' &&
 	ok "inspect state: a 50×12 terminal is refused, pointing at --json" ||
 	fail "inspect state: small terminal: $(printf '%s' "${out}" | tr -d '\r' | tail -c 200)"
 
+# inspect snap --packages: a packed core22 amd64 snap whose manifest lists
+# jammy's release libssl3 (outdated in -security), a package in neither
+# pocket (release) and one at a far-future version (newer)
+# pkgsnap <dir> <manifest text>
+pkgsnap() {
+	rm -rf "${work:?}/${1:?}" && mkdir -p "${work}/${1}/meta" "${work}/${1}/snap"
+	printf 'name: %s\nversion: "1.0"\nsummary: t\ndescription: t\nbase: core22\narchitectures: [amd64]\nconfinement: strict\ngrade: devel\n' \
+		"${1}" >"${work}/${1}/meta/snap.yaml"
+	[ -z "${2}" ] || printf '%b' "${2}" >"${work}/${1}/snap/manifest.yaml"
+	(cd "${work}" && snap pack "${1}" . >/dev/null 2>&1)
+}
+pkgsnap nomanifest ''
+out="$(idiot inspect snap --packages "${work}"/nomanifest_1.0_amd64.snap 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'SNAPCRAFT_BUILD_INFO=1' &&
+	ok "inspect snap --packages: no manifest names SNAPCRAFT_BUILD_INFO" || fail "inspect snap --packages (no manifest): ${out}"
+if getent hosts archive.ubuntu.com >/dev/null 2>&1; then
+	pkgsnap pkgcheck 'base: core22\narchitectures:\n- amd64\nprimed-stage-packages:\n- libssl3=3.0.2-0ubuntu1\n- idiot-not-a-package=1.0\n- zlib1g=99:1.0\n'
+	pkgsnap pkgok 'base: core22\narchitectures:\n- amd64\nprimed-stage-packages:\n- idiot-not-a-package=1.0\n- zlib1g=99:1.0\n'
+	snapf="${work}/pkgcheck_1.0_amd64.snap"
+	out="$(idiot inspect snap --packages --tsv "${snapf}" 2>"${work}/pkg.err")"
+	printf '%s\n' "${out}" | awk -F '\t' '
+		NF != 5 { bad = 1 }
+		$1 == "libssl3" && $4 == "security" && $5 == "outdated" { a = 1 }
+		$1 == "idiot-not-a-package" && $3 == "" && $5 == "release" { b = 1 }
+		$1 == "zlib1g" && $5 == "newer" { c = 1 }
+		END { exit !(a && b && c && !bad) }' &&
+		ok "inspect snap --packages --tsv: outdated (security), release and newer, five columns" ||
+		fail "inspect snap --packages: ${out} / $(tail -n 3 "${work}/pkg.err")"
+	idiot inspect snap --packages --check "${snapf}" >/dev/null 2>&1
+	rc=$?
+	idiot inspect snap --packages --check "${work}/pkgok_1.0_amd64.snap" >/dev/null 2>&1
+	rc2=$?
+	[ "${rc}" -eq 1 ] && [ "${rc2}" -eq 0 ] &&
+		ok "inspect snap --packages --check: 1 with a -security fix, 0 without" ||
+		fail "inspect snap --packages --check: rc ${rc} and ${rc2}"
+	series="$(idiot inspect snap --packages --json "${snapf}" 2>/dev/null | jq -r .series 2>/dev/null)"
+	[ "${series}" = jammy ] && ok "inspect snap --packages --json: series jammy" ||
+		fail "inspect snap --packages --json: series '${series}'"
+	sums="$(cat "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}"/pkg/series/jammy-*-amd64/*.sha256 2>/dev/null)"
+	idiot inspect snap --packages "${snapf}" >/dev/null 2>"${work}/pkg2.err"
+	[ -n "${sums}" ] && [ "${sums}" = "$(cat "${IDIOT_CACHE_DIR:-${HOME}/snap/idiot/common/cache}"/pkg/series/jammy-*-amd64/*.sha256 2>/dev/null)" ] &&
+		[ "$(grep -c 'unchanged' "${work}/pkg2.err")" -eq 2 ] &&
+		ok "inspect snap --packages: a second run re-downloads no list" ||
+		fail "inspect snap --packages (second run): $(cat "${work}/pkg2.err")"
+else
+	ok "inspect snap --packages: skipped (the archive isn't reachable from here)"
+fi
+
 rm -rf "${work}"
