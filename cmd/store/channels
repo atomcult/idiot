@@ -110,7 +110,7 @@ main() {
 		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>"${errf}")" || rc=$?
 	case "${rc}" in
 	0) ;;
-	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	4) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
 	*)
 		err="$(sed 's/^idiot-store: //' "${errf}" | head -n 1)"

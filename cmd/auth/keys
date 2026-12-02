@@ -55,7 +55,7 @@ _account_lines() {
 	"${store}" keys ${query_file:+--file "${query_file}"} 2>"${work}/keys.err" || _al_rc=$?
 	case "${_al_rc}" in
 	0) ;;
-	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	*) die "couldn't read the account's keys: $(sed 's/^idiot-store: //' "${work}/keys.err" | head -n 1)" ;;
 	esac
 }
@@ -178,7 +178,7 @@ _register() {
 	case "${rc}" in
 	0) ;;
 	1) die "snap export-key gave no account-key request (wrong passphrase?) — nothing registered" ;;
-	2) die "the store rejected the credential (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	*) die "the key wasn't registered: $(sed 's/^idiot-store: //' "${work}/register.err" | head -n 1)" ;;
 	esac
 	case "${out}" in

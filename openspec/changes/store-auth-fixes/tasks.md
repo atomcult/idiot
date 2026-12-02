@@ -28,17 +28,17 @@
 
 ## 4. auth status
 
-- [ ] 4.1 `cmd/auth/status`: parse every argument (`--refresh`, `--cached`, `--cred <name>`, and refuse anything else with the usage). With `--cred`, use `query_cred` and `whoami --file`, caching under that name. Without it, use `UBUNTU_STORE_AUTH`, else `SNAPCRAFT_STORE_CREDENTIALS`. Write the cache only when `${IDIOT_AUTH_DIR}/<name>` exists. Update the help and header. Verify: `idiot auth status --cred ci` with `work` active shows `ci`'s account; `idiot auth status work` fails with the usage.
-- [ ] 4.2 Before using a cache entry, read the expiry (`read_expiry`, else the cached `expires:` line). When it has passed, remove the entry, then with `--cached` say the credential has expired and exit 2, else fetch. Verify: the bare-host check in 4.4.
-- [ ] 4.3 In `cmd/auth/use` and `cmd/auth/remove`, make the picker preview `status [--cached] --cred {}`, with no credential exported into its environment. Where store commands suggest `idiot auth status` for a rejected `--cred` credential, suggest `idiot auth status --cred <name>`. Verify: `idiot auth use` preview shows each credential's cached status; grep finds no `SNAPCRAFT_STORE_CREDENTIALS="$(cat` in `cmd/`.
-- [ ] 4.4 Add to `tests/bare-host.d/auth`:
+- [x] 4.1 `cmd/auth/status`: parse every argument (`--refresh`, `--cached`, `--cred <name>`, and refuse anything else with the usage). With `--cred`, use `query_cred` and `whoami --file`, caching under that name. Without it, use `UBUNTU_STORE_AUTH`, else `SNAPCRAFT_STORE_CREDENTIALS`. Write the cache only when `${IDIOT_AUTH_DIR}/<name>` exists. Update the help and header. Verify: `idiot auth status --cred ci` with `work` active shows `ci`'s account; `idiot auth status work` fails with the usage.
+- [x] 4.2 Before using a cache entry, read the expiry (`read_expiry`, else the cached `expires:` line). When it has passed, remove the entry, then with `--cached` say the credential has expired and exit 2, else fetch. Verify: the bare-host check in 4.4.
+- [x] 4.3 In `cmd/auth/use` and `cmd/auth/remove`, make the picker preview `status [--cached] --cred {}`, with no credential exported into its environment. Where store commands suggest `idiot auth status` for a rejected `--cred` credential, suggest `idiot auth status --cred <name>`. Verify: `idiot auth use` preview shows each credential's cached status; grep finds no `SNAPCRAFT_STORE_CREDENTIALS="$(cat` in `cmd/`.
+- [x] 4.4 Add to `tests/bare-host.d/auth`:
   - a credential imported with an expiry in the past and a hand-written cache entry: `auth status --cached --cred <name>` exits 2, says expired, and the entry is gone;
   - `auth status --cred ../x` is refused;
   - with only `UBUNTU_STORE_AUTH` set, `auth status --cached` doesn't say `Not logged in`.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 4.5 Document `--cred` in README.md's credentials section and `skills/using-idiot/references/commands.md`. Verify: grep for `auth status --cred` in both.
-- [ ] 4.6 Run `make check` until it passes, then commit: `fix(auth): auth status takes --cred and reports an expired cache`.
+- [x] 4.5 Document `--cred` in README.md's credentials section and `skills/using-idiot/references/commands.md`. Verify: grep for `auth status --cred` in both.
+- [x] 4.6 Run `make check` until it passes, then commit: `fix(auth): auth status takes --cred and reports an expired cache`.
 
 ## 5. Removing the active one, and status for scripts
 

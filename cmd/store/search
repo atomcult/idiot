@@ -95,7 +95,7 @@ main() {
 	err="$(sed 's/^idiot-store: //' "${errf}" | head -n 1)"
 	case "${rc}" in
 	0) ;;
-	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	*) die "the search failed: ${err:-idiot-store exit ${rc}}" ;;
 	esac
 	rows="$(printf '%s\n' "${out}" | awk -F '\t' -v OFS='\t' '$1 == "result" { print $2, $3, $4, $5, $6, $7, $8 }')"

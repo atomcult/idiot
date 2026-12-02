@@ -679,7 +679,9 @@ idiot also knows when each credential expires, read offline from the
 credential itself when it's added or imported (or from the store, the
 first time `idiot auth status` runs for an older one). `idiot status`,
 `idiot auth list` and `idiot auth status` show it (`expires in 41d`,
-yellow within a week, red once expired), and the first idiot command
+yellow within a week, red once expired; `idiot auth status --cred ci`
+shows a saved credential without activating it, and an expired one is
+reported expired), and the first idiot command
 each day warns when the active credential expires within
 `IDIOT_CRED_WARN_DAYS` days (default 7; `0` warns only once it has
 expired):

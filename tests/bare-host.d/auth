@@ -4,9 +4,10 @@
 # Usage: auth   (offline)
 # Builds a fake store credential (a V1 macaroon with a dummy signature),
 # then checks: auth export to stdout gives the file's bytes and -f writes a
-# private file; names that aren't saved names (.store.x, ../stores/x,
-# ../auth/x) are refused by auth remove/export and store remove/use, and
-# nothing is touched.
+# private file; auth status --cred of an expired credential reports it and
+# drops its cached answer, and status reads UBUNTU_STORE_AUTH; names that
+# aren't saved names (.store.x, ../stores/x, ../auth/x) are refused by auth
+# remove/export/status and store remove/use, and nothing is touched.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -77,6 +78,27 @@ refused "store use ../auth/bare-auth" store use ../auth/bare-auth
 	[ "${UBUNTU_STORE_ID-unset}" = "${before}" ] &&
 	ok "auth: nothing was removed, and UBUNTU_STORE_ID is unchanged" ||
 	fail "auth: a refused name touched something (UBUNTU_STORE_ID=${UBUNTU_STORE_ID-unset})"
+
+# auth status: an expired credential's cached answer isn't shown
+cache="${HOME}/snap/idiot/common/cache/whoami"
+_cred "$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%S.000123)" >"${work}/old.cred"
+idiot auth import bare-old "${work}/old.cred" 2>/dev/null
+mkdir -p "${cache}"
+printf 'id: bareoldid\nexpires: 2020-01-01T00:00:00Z\n' >"${cache}/bare-old"
+out="$(idiot auth status --cached --cred bare-old 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -eq 2 ] && printf '%s' "${out}" | grep -q 'has expired' && [ ! -e "${cache}/bare-old" ] &&
+	ok "auth: status --cached --cred of an expired credential says so, exits 2, drops the cache" ||
+	fail "auth: status of an expired credential: rc ${rc}, '${out}', cache entry $([ -e "${cache}/bare-old" ] && echo kept || echo gone)"
+refused "auth status --cred ../x" auth status --cred ../x
+out="$(
+	export UBUNTU_STORE_AUTH=set-by-hand
+	unset SNAPCRAFT_STORE_CREDENTIALS IDIOT_ACTIVE_CRED
+	idiot auth status --cached 2>&1
+)"
+! printf '%s' "${out}" | grep -q 'Not logged in' &&
+	ok "auth: status reads UBUNTU_STORE_AUTH as the store commands do" ||
+	fail "auth: status with only UBUNTU_STORE_AUTH: ${out}"
+idiot auth remove bare-old 2>/dev/null
 
 idiot store remove bare-auth-store 2>/dev/null
 idiot auth remove bare-auth 2>/dev/null

@@ -1,49 +1,97 @@
 #!/usr/bin/env sh
 # cmd/auth/status - show login status (account details from idiot-store)
 # idiot: host
-# Usage: idiot auth status [--refresh]
+# Usage: idiot auth status [--refresh | --cached] [--cred <name>]
 
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 
-# Ask the store about the active credential: sets raw to idiot-store's
+# Ask the store about the credential: sets raw to idiot-store's
 # `key: value` report, or exits with its status (2: rejected or expired),
 # its error already on stderr. Nothing is cached on failure.
 fetch_status() {
 	helper="$(store_helper)" || exit 1
 	rc=0
-	raw="$(UBUNTU_STORE_AUTH="${SNAPCRAFT_STORE_CREDENTIALS}" "${helper}" whoami)" || rc=$?
+	if [ -n "${file}" ]; then
+		raw="$("${helper}" whoami --file "${file}")" || rc=$?
+	else
+		raw="$(UBUNTU_STORE_AUTH="${auth}" "${helper}" whoami)" || rc=$?
+	fi
 	[ "${rc}" -eq 0 ] || exit "${rc}"
+}
+
+# The credential's expiry (Unix time): its record, else the cached
+# answer's expires line; fails when neither says.
+cached_expiry() {
+	read_expiry "${name}" && return 0
+	_ce="$(sed -n 's/^expires: //p' "${whoami_cache}" 2>/dev/null)"
+	[ -n "${_ce}" ] && date -u -d "${_ce}" +%s 2>/dev/null
 }
 
 main() {
 	refresh=0
 	cached=0
-	case "${1:-}" in
-	-h | --help | help)
-		help_heading "Usage:" "idiot auth status [--refresh | --cached]"
-		echo >&2
-		help_option "--refresh" "Bypass cache and fetch fresh status"
-		help_option "--cached" "Show only cached status; never contact the store"
-		exit 0
-		;;
-	--refresh) refresh=1 ;;
-	--cached) cached=1 ;;
-	esac
-	[ -n "${SNAPCRAFT_STORE_CREDENTIALS:-}" ] || {
-		say "${DIM}Not logged in${RESET}"
-		exit 0
-	}
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot auth status [--refresh | --cached] [--cred <name>]"
+			echo >&2
+			help_option "--refresh" "Bypass cache and fetch fresh status"
+			help_option "--cached" "Show only cached status; never contact the store"
+			help_option "--cred <name>" "A saved credential's status, without activating it"
+			exit 0
+			;;
+		--refresh) refresh=1 ;;
+		--cached) cached=1 ;;
+		--cred)
+			[ -n "${2:-}" ] || die "usage: idiot auth status [--refresh | --cached] [--cred <name>]"
+			cred="${2}"
+			shift
+			;;
+		*) die "usage: idiot auth status [--refresh | --cached] [--cred <name>]" ;;
+		esac
+		shift
+	done
 
-	if [ -n "${IDIOT_ACTIVE_CRED:-}" ]; then
-		whoami_cache="$(whoami_cache_path "${IDIOT_ACTIVE_CRED}")"
+	# the credential store commands would use: --cred's file, else the
+	# active one (UBUNTU_STORE_AUTH, or SNAPCRAFT_STORE_CREDENTIALS set by
+	# hand)
+	file=''
+	auth=''
+	if [ -n "${cred}" ]; then
+		require_cred "${cred}"
+		name="${cred}"
+		file="${IDIOT_AUTH_DIR}/${cred}"
+	else
+		name="${IDIOT_ACTIVE_CRED:-}"
+		auth="${UBUNTU_STORE_AUTH:-${SNAPCRAFT_STORE_CREDENTIALS:-}}"
+		[ -n "${auth}" ] || {
+			say "${DIM}Not logged in${RESET}"
+			exit 0
+		}
+	fi
+	# only a saved credential's answer is cached
+	[ -z "${name}" ] || [ -f "${IDIOT_AUTH_DIR}/${name}" ] || name=''
+
+	if [ -n "${name}" ]; then
+		whoami_cache="$(whoami_cache_path "${name}")"
 
 		[ "${refresh}" -eq 1 ] && rm -f "${whoami_cache}"
+
+		# an expired credential's answer is no longer true
+		if [ -f "${whoami_cache}" ] && exp="$(cached_expiry)" && [ "${exp}" -le "$(date -u +%s)" ]; then
+			rm -f "${whoami_cache}"
+			[ "${cached}" -eq 0 ] || {
+				say "credential '${BOLD}${name}${RESET}' has expired — replace it: idiot auth add ${name}"
+				exit 2
+			}
+		fi
 
 		if [ -f "${whoami_cache}" ]; then
 			raw="$(cat "${whoami_cache}")"
 		elif [ "${cached}" -eq 1 ]; then
-			say "${DIM}Status not fetched yet — run: idiot auth status${RESET}"
+			say "${DIM}Status not fetched yet — run: idiot auth status${cred:+ --cred ${cred}}${RESET}"
 			exit 0
 		else
 			fetch_status
@@ -60,10 +108,9 @@ main() {
 	# backfill the expiry record of a named credential saved before idiot
 	# kept one: from its caveats, else the store's answer (not with
 	# --cached, which may run confined where the helper can't)
-	if [ -n "${IDIOT_ACTIVE_CRED:-}" ] && [ "${cached}" -eq 0 ] &&
-		[ -f "${IDIOT_AUTH_DIR}/${IDIOT_ACTIVE_CRED}" ] &&
-		! read_expiry "${IDIOT_ACTIVE_CRED}" >/dev/null; then
-		record_expiry "${IDIOT_ACTIVE_CRED}" \
+	if [ -n "${name}" ] && [ "${cached}" -eq 0 ] &&
+		! read_expiry "${name}" >/dev/null; then
+		record_expiry "${name}" \
 			"$(printf '%s\n' "${raw}" | sed -n 's/^expires: //p')" || :
 	fi
 	now="$(date -u +%s)"

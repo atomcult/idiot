@@ -82,7 +82,7 @@ main() {
 		${name:+--name "${name}"} ${sequence:+--sequence "${sequence}"} ${json:+"${json}"} "${kind}")" || rc=$?
 	case "${rc}" in
 	0) ;;
-	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	*) die "could not list the account's ${kind}s (idiot-store exit ${rc})" ;;
 	esac
 	case "${out}" in

@@ -24,7 +24,7 @@ in the same shell (see SKILL.md). They run confined under the snap.
 | `idiot init bash\|zsh\|fish` | The shell integration: the `idiot`/`iot` functions, `IDIOT_PROMPT`, and Tab completion (zsh: after `compinit`); snap names and `store check --channel` complete from what idiot's store commands have already seen in the active store (never a network call on Tab). `idiot __complete <words>` is its internal helper; agents don't need it |
 | `idiot status` | Active store, credential (and expiry), arch, lp user, profile |
 | `idiot prompt [--format store,arch,cred,lp,profile] [--separator s]` | The same as one segment on stdout |
-| `idiot auth list` / `status` | Saved credentials with expiry and store; the active one's login status (`status` asks the store) |
+| `idiot auth list` / `status [--cred n] [--cached\|--refresh]` | Saved credentials with expiry and store; the active one's login status (`status` asks the store, or shows its cached answer; `--cred n`: a saved credential's, without activating it; an expired credential is reported expired, exit 2) |
 | `idiot auth add <name> [--permissions …] [--snaps …] [--channels …] [--expires …]` | Logs in (interactive: an inline card on a terminal, with the permissions, snaps, channels and expiry editable, the password masked and the OTP asked only when needed; `IDIOT_UI=plain` or a terminal that can't hold it: line prompts) and saves a credential paired with the active store (`--any`: for any store). Doesn't activate it. **Leave to the user.** |
 | `idiot auth use <name>` / `unset` | Activate / clear a credential (sets `SNAPCRAFT_STORE_CREDENTIALS`, `UBUNTU_STORE_AUTH`, `IDIOT_ACTIVE_CRED`) |
 | `idiot auth import <name> <file>` | Save a credential exported by snapcraft |

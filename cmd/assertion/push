@@ -185,7 +185,7 @@ main() {
 		<"${work}/one" 2>"${work}/publish.err")" || rc=$?
 	case "${rc}" in
 	0) ;;
-	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status${query_cred:+ --cred ${query_cred}}" ;;
 	*) die "the store didn't publish it: $(sed 's/^idiot-store: //; s/^store error: //' "${work}/publish.err" | head -n 1)" ;;
 	esac
 	case "${out}" in
