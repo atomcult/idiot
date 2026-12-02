@@ -571,7 +571,21 @@ check_packages() {
 				_ok 'security index' "fetched ${_cp_when}"
 			fi
 		fi
+		# what upgrade would change, from those indexes (offline)
+		if ! pkg_series_old; then
+			if _cp_up="$(pkg_outdated 2>/dev/null)"; then
+				_cp_n="$(printf '%s\n' "${_cp_up}" | awk -F'\t' '$1 != "+" { n++ } END { print n + 0 }')"
+				_cp_sec="$(printf '%s\n' "${_cp_up}" | awk -F'\t' '$1 != "+" && $4 == "security" { n++ } END { print n + 0 }')"
+				[ "${_cp_n}" -eq 0 ] ||
+					_warn "$(_plural "${_cp_n}" update) waiting (${_cp_sec} security)" 'idiot pkg upgrade'
+			else
+				_warn "couldn't work out what idiot pkg upgrade would change" 'idiot pkg upgrade --dry-run'
+			fi
+		fi
 	fi
+	[ ! -f "${IDIOT_PKG_DIR}/stage/commit" ] ||
+		_warn 'an interrupted idiot pkg change is waiting to be finished' \
+			'the next idiot pkg install, upgrade or remove finishes it'
 	for _cp_s in $(pkg_src_names); do
 		if [ -f "${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_cp_s}")/when" ]; then
 			_ok "source ${_cp_s}" "verified $(cat "${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_cp_s}")/when")"

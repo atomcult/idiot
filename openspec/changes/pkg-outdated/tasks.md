@@ -24,10 +24,10 @@
 
 ## 3. Doctor
 
-- [ ] 3.1 In `cmd/doctor` `check_packages`, after the security-index line, run `pkg_outdated`. When it has rows (and the series isn't an earlier one), add `! N updates waiting (M security)` with `idiot pkg upgrade`. Verify: `idiot doctor` with tmux's recorded version edited shows the line; with it restored, no line.
-- [ ] 3.2 Add the `!` line for `${IDIOT_PKG_DIR}/stage/commit` (an interrupted change; the next `idiot pkg install`, `upgrade` or `remove` finishes it). This needs `pkg-resolver-fixes` applied. Verify: `mkdir -p` a stage with a `commit` file by hand; doctor shows the line.
-- [ ] 3.3 Extend `tests/bare-host.d/pkg`'s doctor checks: the updates line (with the edited version) and the interrupted-change line (a hand-made `stage/commit`, removed after). Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.4 Run `make check` until it passes, then commit: `feat(doctor): count waiting pkg updates and an interrupted change`.
+- [x] 3.1 In `cmd/doctor` `check_packages`, after the security-index line, run `pkg_outdated`. When it has rows (and the series isn't an earlier one), add `! N updates waiting (M security)` with `idiot pkg upgrade`. Verify: `idiot doctor` with tmux's recorded version edited shows the line; with it restored, no line.
+- [x] 3.2 Add the `!` line for `${IDIOT_PKG_DIR}/stage/commit` (an interrupted change; the next `idiot pkg install`, `upgrade` or `remove` finishes it). This needs `pkg-resolver-fixes` applied. Verify: `mkdir -p` a stage with a `commit` file by hand; doctor shows the line.
+- [x] 3.3 Extend `tests/bare-host.d/pkg`'s doctor checks: the updates line (with the edited version) and the interrupted-change line (a hand-made `stage/commit`, removed after). Verify: bare-host in a `local:` container, or ask the user.
+- [x] 3.4 Run `make check` until it passes, then commit: `feat(doctor): count waiting pkg updates and an interrupted change`.
 
 ## 4. `idiot pkg files` and `idiot pkg owner`
 

@@ -774,9 +774,10 @@ Packages
   ✓ installed                   12 from ubuntu, 2 from ppa:deadsnakes/ppa
   ✓ commands                    ~/snap/idiot/common/pkg/bin
   ! the security index was last fetched 11 days ago — idiot pkg upgrade
+  ! 3 updates waiting (1 security) — idiot pkg upgrade
   ✓ source ppa:deadsnakes/ppa   verified 20261130T204326Z
 
-5 warnings
+6 warnings
 ```
 
 `✓` is fine, `!` is worth knowing (something some commands need is

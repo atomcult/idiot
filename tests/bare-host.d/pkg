@@ -324,11 +324,24 @@ o="$(idiot pkg upgrade --dry-run 2>&1)" && rc=0 || rc=$?
 	[ "$(idiot pkg list 2>/dev/null)" = "${before}" ] &&
 	ok "pkg: upgrade --dry-run names tmux and changes nothing" ||
 	fail "pkg: upgrade --dry-run: rc ${rc}, ${o}"
+o="$(idiot doctor 2>&1)"
+printf '%s\n' "${o}" | grep -q '! 1 update waiting (' &&
+	ok "pkg: doctor counts the waiting update" ||
+	fail "pkg: doctor with tmux outdated: $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
 mv "${prefix}/state/installed.bh" "${prefix}/state/installed"
 o="$(idiot pkg outdated 2>/dev/null)" && rc=0 || rc=$?
-[ "${rc}" -eq 0 ] && [ -z "${o}" ] &&
-	ok "pkg: outdated prints nothing when everything is current" ||
+[ "${rc}" -eq 0 ] && [ -z "${o}" ] && ! idiot doctor 2>&1 | grep -q 'waiting (' &&
+	ok "pkg: outdated prints nothing when everything is current, nor doctor" ||
 	fail "pkg: outdated when current: rc ${rc}, '${o}'"
+# doctor names a committed change waiting to be finished (hand-made here,
+# and removed before any pkg command would finish it)
+mkdir -p "${prefix}/stage"
+: >"${prefix}/stage/commit"
+o="$(idiot doctor 2>&1)"
+rm -rf "${prefix:?}/stage"
+printf '%s\n' "${o}" | grep -q '! an interrupted idiot pkg change is waiting' &&
+	ok "pkg: doctor names an interrupted change" ||
+	fail "pkg: doctor with stage/commit: $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
 
 # an install stopped after its commit point: pkg list still shows what
 # was there, and the next pkg command finishes it
