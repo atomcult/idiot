@@ -16,7 +16,7 @@ context: |
   queue export/unset statements there with `emit_export`/`emit_unset`.
   stdout is plain data output and is never eval'd; messages and errors go to
   stderr. Shipped via `make install` (~/.local)
-  and as a snap (snap/snapcraft.yaml, core24).
+  and as a snap (snap/snapcraft.yaml, core26).
 
   Stack: POSIX sh only (no bashisms), fzf for pickers, git, standard Ubuntu
   tools (sfdisk, debugfs, mtools, qemu, swtpm). No python3 on the host:

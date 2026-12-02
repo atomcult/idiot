@@ -170,6 +170,9 @@ tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
 tools/idiot-fetch/ # Rust leaf: one URL to a file, SHA256-checked, for idiot
                  #   pkg (Ubuntu Core has no curl). No credentials.
                  #   Exit 0/1 usage/2 not found/3 network/4 mismatch.
+tools/idiot-ui/   # shared terminal UI library (ratatui/crossterm) that
+                 #   idiot-store and idiot-helper link; a workspace
+                 #   member, not a binary: nothing is installed
 skills/using-idiot/ # agent skill for using idiot on Classic and Core
                  #   (keep it in step with command and behaviour changes)
 snap/local/      # build-time scripts for the snap: patchelf-host, relink

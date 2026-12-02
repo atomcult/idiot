@@ -9,11 +9,11 @@
 
 ## 2. Skill, layout and config
 
-- [ ] 2.1 In `skills/using-idiot/references/commands.md`'s VM table, add `--detach`, `--memory <size>`, `--cpus <n>` and `--gfx`/`--no-gfx` to the `vm boot` row (as `cmd/vm` names them) and add a `idiot vm console [--name n]` row (type into the serial console; Ctrl-] detaches; needs a terminal). Verify: each option is in `idiot vm boot --help` and `idiot vm console --help`.
-- [ ] 2.2 Add `tools/idiot-ui/` to CLAUDE.md's project layout (the shared ratatui/crossterm UI crate idiot-store and idiot-helper link; a library, not installed). Verify: matches `tools/Cargo.toml`'s members.
-- [ ] 2.3 Change `core24` to `core26` in `openspec/config.yaml`'s context. Verify: `openspec validate --all` passes and grep finds no `core24` there.
-- [ ] 2.4 Remove `lib/version` from `.gitignore`. Verify: `make install-sh PREFIX=<tmp>` leaves `git status` clean in the checkout.
-- [ ] 2.5 Run `make check` until it passes, then commit: `docs: commands.md vm options, idiot-ui in the layout, core26, drop stale ignore`.
+- [x] 2.1 In `skills/using-idiot/references/commands.md`'s VM table, add `--detach`, `--memory <size>`, `--cpus <n>` and `--gfx`/`--no-gfx` to the `vm boot` row (as `cmd/vm` names them) and add a `idiot vm console [--name n]` row (type into the serial console; Ctrl-] detaches; needs a terminal). Verify: each option is in `idiot vm boot --help` and `idiot vm console --help`.
+- [x] 2.2 Add `tools/idiot-ui/` to CLAUDE.md's project layout (the shared ratatui/crossterm UI crate idiot-store and idiot-helper link; a library, not installed). Verify: matches `tools/Cargo.toml`'s members.
+- [x] 2.3 Change `core24` to `core26` in `openspec/config.yaml`'s context. Verify: `openspec validate --all` passes and grep finds no `core24` there.
+- [x] 2.4 Remove `lib/version` from `.gitignore`. Verify: `make install-sh PREFIX=<tmp>` leaves `git status` clean in the checkout.
+- [x] 2.5 Run `make check` until it passes, then commit: `docs: commands.md vm options, idiot-ui in the layout, core26, drop stale ignore`.
 
 ## 3. Release process
 
