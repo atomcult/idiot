@@ -1,14 +1,14 @@
 ## 1. `idiot auth list --tsv`
 
-- [ ] 1.1 In `share/creds.sh`, add a helper that prints a credential's cached account ID when the cache is usable: not expired, and the credential file is not newer than the cache. Make `as_account_id` (from `assertion-new-faster`) use it. Verify: `make check`; covered by the checks in 1.3.
-- [ ] 1.2 Add `--tsv` and `--fetch` to `cmd/auth/list`:
+- [x] 1.1 In `share/creds.sh`, add a helper that prints a credential's cached account ID when the cache is usable: not expired, and the credential file is not newer than the cache. Make `as_account_id` (from `assertion-new-faster`) use it. Verify: `make check`; covered by the checks in 1.3.
+- [x] 1.2 Add `--tsv` and `--fetch` to `cmd/auth/list`:
   - `--tsv` prints the four tab-separated fields per credential (name, account ID, store ID or empty or `*`, expiry or empty) on stdout and nothing on stderr.
   - `--fetch` asks the store for missing accounts of unexpired credentials, one at a time, caching each answer with private permissions; a rejected credential gets an empty ID.
 
   Update the help. Verify: with a temp `IDIOT_AUTH_DIR` and a hand-written whoami cache, `idiot auth list --tsv` prints the expected line and makes no network call.
-- [ ] 1.3 Add bare-host checks in `tests/bare-host.d/` (next to the existing auth list checks): `--tsv` output for a cached test credential, an expired one, and the any-store marker. `--fetch` is exercised only when the run has a real credential. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 1.4 Document `auth list --tsv [--fetch]` in `skills/using-idiot/references/commands.md` and the README. Verify: grep.
-- [ ] 1.5 Run `make check` until it passes, then commit: `feat(auth): list credentials for scripts with auth list --tsv`.
+- [x] 1.3 Add bare-host checks in `tests/bare-host.d/` (next to the existing auth list checks): `--tsv` output for a cached test credential, an expired one, and the any-store marker. `--fetch` is exercised only when the run has a real credential. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 1.4 Document `auth list --tsv [--fetch]` in `skills/using-idiot/references/commands.md` and the README. Verify: grep.
+- [x] 1.5 Run `make check` until it passes, then commit: `feat(auth): list credentials for scripts with auth list --tsv`.
 
 ## 2. The account menu in the sheet
 

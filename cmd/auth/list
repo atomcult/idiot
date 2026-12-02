@@ -1,20 +1,80 @@
 #!/usr/bin/env sh
 # cmd/auth/list - list credential files in IDIOT_AUTH_DIR, with expiry and store
-# Usage: idiot auth list
+# Usage: idiot auth list [--tsv [--fetch]]
+#
+# Confined (idiot's state only), except --fetch, which asks the store for
+# missing accounts: under the snap it hands itself to the host.
 
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include stores.sh
 
+# The account ID cached for credential $1 (by auth status or --fetch),
+# when the cache is newer than the credential; nothing otherwise.
+_account() {
+	_ac_c="$(whoami_cache_path "${1}")"
+	[ -f "${_ac_c}" ] || return 0
+	[ -z "$(find "${IDIOT_AUTH_DIR}/${1}" -newer "${_ac_c}" 2>/dev/null)" ] || return 0
+	sed -n 's/^id: //p' "${_ac_c}" | head -n 1
+}
+
+# Ask the store for credential $1's account and cache the answer, as auth
+# status does; nothing (and no cache) when the store refuses it.
+_fetch() {
+	_f_raw="$("${helper}" whoami --file "${IDIOT_AUTH_DIR}/${1}" 2>/dev/null)" || return 0
+	_f_c="$(whoami_cache_path "${1}")"
+	(umask 077 && mkdir -p "${_f_c%/*}" && printf '%s\n' "${_f_raw}" >"${_f_c}") 2>/dev/null || :
+	printf '%s\n' "${_f_raw}" | sed -n 's/^id: //p' | head -n 1
+}
+
+# One line per saved credential on stdout: name, account ID, store ID
+# (empty: global, *: any store or no pairing), expiry (Unix time).
+_tsv() {
+	now="$(date -u +%s)"
+	for f in "${IDIOT_AUTH_DIR}"/*; do
+		[ -f "${f}" ] || continue
+		n="${f##*/}"
+		exp="$(read_expiry "${n}")" || exp=''
+		acct="$(_account "${n}")"
+		if [ -z "${acct}" ] && [ "${fetch}" -eq 1 ] && { [ -z "${exp}" ] || [ "${exp}" -gt "${now}" ]; }; then
+			acct="$(_fetch "${n}")"
+		fi
+		store="$(cred_store_id "${n}")" || store="${CRED_ANY_STORE}"
+		printf '%s\t%s\t%s\t%s\n' "${n}" "${acct}" "${store}" "${exp}"
+	done
+}
+
 main() {
-	case "${1:-}" in
-	-h | --help | help)
-		help_heading "Usage:" "idiot auth list"
-		exit 0
-		;;
-	esac
+	tsv=0
+	fetch=0
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot auth list [--tsv [--fetch]]"
+			echo >&2
+			help_option "--tsv" "On stdout: name, account ID, store ID (empty: global, *: any), expiry (Unix time)"
+			help_option "--fetch" "With --tsv: ask the store for accounts not cached yet (unexpired ones)"
+			exit 0
+			;;
+		--tsv) tsv=1 ;;
+		--fetch) fetch=1 ;;
+		*) die "usage: idiot auth list [--tsv [--fetch]]" ;;
+		esac
+		shift
+	done
+	[ "${fetch}" -eq 0 ] || [ "${tsv}" -eq 1 ] || die "--fetch goes with --tsv: idiot auth list --tsv --fetch"
 	[ -d "${IDIOT_AUTH_DIR}" ] ||
 		exit 0
+	if [ "${tsv}" -eq 1 ]; then
+		# asking the store is a host command's job
+		if [ "${fetch}" -eq 1 ] && [ -n "${SNAP:-}" ]; then
+			emit_handoff auth list --tsv --fetch
+			exit 0
+		fi
+		[ "${fetch}" -eq 0 ] || helper="$(store_helper)" || exit 1
+		_tsv
+		exit 0
+	fi
 
 	now="$(date -u +%s)"
 	width=0

@@ -60,6 +60,22 @@ cmp -s "${work}/out" "${auth}/bare-auth" &&
 	ok "auth: export -f writes a 0600 copy under umask 022" ||
 	fail "auth: export -f: mode $(stat -c %a "${work}/exported" 2>&1)"
 
+# auth list --tsv: name, the cached account, the store (* with no pairing
+# recorded), the expiry; on stdout only, without asking the store
+whoami_dir="${HOME}/snap/idiot/common/cache/whoami"
+mkdir -p "${whoami_dir}"
+(umask 077 && printf 'id: bareAuthAcct\n' >"${whoami_dir}/bare-auth")
+rm -f "${auth}/.store.bare-auth"
+line="$(idiot auth list --tsv 2>"${work}/err" | grep '^bare-auth	')"
+exp="$(cat "${auth}/.expires.bare-auth" 2>/dev/null)"
+[ "${line}" = "$(printf 'bare-auth\tbareAuthAcct\t*\t%s' "${exp}")" ] && [ -n "${exp}" ] && [ ! -s "${work}/err" ] &&
+	ok "auth: list --tsv gives the cached account, * for no pairing, the expiry" ||
+	fail "auth: list --tsv: '${line}', stderr '$(cat "${work}/err")'"
+(umask 077 && printf 'store: \n' >"${auth}/.store.bare-auth")
+[ "$(idiot auth list --tsv 2>/dev/null | awk -F '\t' '$1 == "bare-auth" { print "[" $3 "]" }')" = '[]' ] &&
+	ok "auth: list --tsv gives an empty store for the global one" ||
+	fail "auth: list --tsv store: $(idiot auth list --tsv 2>&1 | grep bare-auth)"
+
 # refused <what> <words...>: fails saying the name is invalid
 refused() {
 	_what="${1}"
@@ -85,6 +101,10 @@ _cred "$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%S.000123)" >"${work}/old.cred"
 idiot auth import bare-old "${work}/old.cred" 2>/dev/null
 mkdir -p "${cache}"
 printf 'id: bareoldid\nexpires: 2020-01-01T00:00:00Z\n' >"${cache}/bare-old"
+old_exp="$(idiot auth list --tsv 2>/dev/null | awk -F '\t' '$1 == "bare-old" { print $4 }')"
+[ -n "${old_exp}" ] && [ "${old_exp}" -lt "$(date -u +%s)" ] &&
+	ok "auth: list --tsv gives an expired credential's past expiry" ||
+	fail "auth: list --tsv expiry of bare-old: '${old_exp}'"
 out="$(idiot auth status --cached --cred bare-old 2>&1)" && rc=0 || rc=$?
 [ "${rc}" -eq 2 ] && printf '%s' "${out}" | grep -q 'has expired' && [ ! -e "${cache}/bare-old" ] &&
 	ok "auth: status --cached --cred of an expired credential says so, exits 2, drops the cache" ||

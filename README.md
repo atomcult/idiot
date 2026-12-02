@@ -595,7 +595,9 @@ brand store its account belongs to. Mark such a credential for any store
 and it is never warned about: `idiot auth bind --any [<name>]`, or
 `idiot auth add --any <name>` when you add it. Plain `idiot auth bind`
 pairs it with one store again.
-`idiot auth list` shows each credential's store after its expiry.
+`idiot auth list` shows each credential's store after its expiry, and
+`idiot auth list --tsv` prints them for scripts (name, account, store ID,
+expiry; `--fetch` asks the store for accounts it hasn't seen yet).
 
 Credentials saved by idiot v0.2.0 and earlier can carry base64 padding that snapd
 (`snap download`, `ubuntu-image`, `snap prepare-image`) can't read: it
