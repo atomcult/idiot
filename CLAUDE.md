@@ -129,6 +129,10 @@ share/           # sourced helper modules (never executed directly)
                  #   series' index (resolute, for core26)
   profiles.sh    # IDIOT_PROFILES_DIR, read_profile (PF_* vars, never
                  #   sourced), profile_problem/_summary/_drift
+  snapcache.sh   # completion's snap cache: the store commands record the
+                 #   snap names and channels they got (snapcache_add_snaps,
+                 #   snapcache_set_channels; best-effort, silent), __complete
+                 #   reads them (snapcache_snaps, snapcache_channels)
   stores.sh      # IDIOT_STORES_DIR, require_store/no_store,
                  #   validate_store_name, store_id, store_name_for_id,
                  #   store_label, emit_store_use/unset
@@ -277,7 +281,9 @@ IDIOT_DATA_HOME          IDIOT_AUTH_DIR, IDIOT_STORES_DIR, IDIOT_MODELS_DIR,
                          and .expires.<cred> (its expiry, Unix time)
                          source: ~/.local/share/idiot  snap: ~/snap/idiot/common
 IDIOT_CACHE_DIR          whoami cache, expiry-warned/<cred> stamps,
-                         example mirrors, pkg/ (idiot pkg's indexes, debs)
+                         example mirrors, pkg/ (idiot pkg's indexes, debs),
+                         complete/<store id|global>/ (snaps, channels/<snap>:
+                         what store commands saw, for Tab completion)
                          source: ~/.cache/idiot        snap: ~/snap/idiot/common/cache
 ~/.local/lib/idiot/      installed cmd/ and share/ (IDIOT_ROOT when installed)
 ```

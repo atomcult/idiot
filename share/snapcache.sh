@@ -1,0 +1,94 @@
+# shellcheck shell=sh
+# share/snapcache.sh - the snap names and channels completion offers
+# Source this file; do not execute directly.
+#
+# The store commands record the snap names and channel maps the store
+# answered with, per store, under IDIOT_CACHE_DIR/complete/<key>/:
+#   snaps             one snap name per line
+#   channels/<snap>   that snap's channels, one per line
+# <key> is UBUNTU_STORE_ID, or "global". idiot __complete only reads them.
+# Recording is best-effort: the writers never die, never say anything and
+# always return 0, so a full or read-only cache can't change a command.
+
+# The most snap names kept per store.
+SNAPCACHE_MAX=5000
+
+# Print the cache directory for the active store; fail for a store ID that
+# isn't safe as a directory name.
+snapcache_dir() {
+    _scd_k="${UBUNTU_STORE_ID:-global}"
+    case "${_scd_k}" in
+    '' | *[!A-Za-z0-9_-]*) return 1 ;;
+    esac
+    printf '%s/complete/%s' "${IDIOT_CACHE_DIR}" "${_scd_k}"
+}
+
+# Succeed if $1 is a valid snap name (the store's rule: lowercase letters,
+# digits and hyphens, no hyphen at either end, at most 40 characters).
+snapcache_valid() {
+    case "${1}" in
+    '' | -* | *- | *[!a-z0-9-]*) return 1 ;;
+    esac
+    [ "${#1}" -le 40 ]
+}
+
+# Keep the valid snap names on stdin, one per line.
+_snapcache_names() {
+    awk 'length($0) <= 40 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/'
+}
+
+# Replace file $2 with stdin: a temp file beside it, then mv.
+_snapcache_put() {
+    mkdir -p "${1}" 2>/dev/null || return 1
+    _scp_t="$(mktemp "${1}/.new.XXXXXX" 2>/dev/null)" || return 1
+    if cat >"${_scp_t}" 2>/dev/null && mv -f "${_scp_t}" "${2}" 2>/dev/null; then
+        return 0
+    fi
+    rm -f "${_scp_t:?}" 2>/dev/null
+    return 1
+}
+
+# Add the snap names on stdin to the active store's list.
+snapcache_add_snaps() (
+    umask 077
+    _sca_d="$(snapcache_dir)" || {
+        cat >/dev/null
+        exit 0
+    }
+    _sca_new="$(_snapcache_names)"
+    [ -n "${_sca_new}" ] || exit 0
+    {
+        cat "${_sca_d}/snaps" 2>/dev/null
+        printf '%s\n' "${_sca_new}"
+    } | _snapcache_names | sort -u | head -n "${SNAPCACHE_MAX}" |
+        _snapcache_put "${_sca_d}" "${_sca_d}/snaps"
+    exit 0
+)
+
+# Replace snap $1's channels with the ones on stdin, and add $1 to the
+# list. Nothing for an invalid name, or when stdin has no channel.
+snapcache_set_channels() (
+    umask 077
+    # track[/risk[/branch]]: each part starts with a letter or digit
+    _scs_c="$(awk '/^[A-Za-z0-9][A-Za-z0-9._-]*(\/[A-Za-z0-9][A-Za-z0-9._-]*)*$/' | sort -u)"
+    snapcache_valid "${1}" && [ -n "${_scs_c}" ] || exit 0
+    _scs_d="$(snapcache_dir)" || exit 0
+    printf '%s\n' "${_scs_c}" | _snapcache_put "${_scs_d}/channels" "${_scs_d}/channels/${1}"
+    printf '%s\n' "${1}" | snapcache_add_snaps
+    exit 0
+)
+
+# Print the active store's recorded snap names.
+snapcache_snaps() {
+    _scr_d="$(snapcache_dir)" || return 0
+    cat "${_scr_d}/snaps" 2>/dev/null
+    return 0
+}
+
+# Print the channels recorded for snap $1 in the active store.
+snapcache_channels() {
+    snapcache_valid "${1}" || return 0
+    _scr_d="$(snapcache_dir)" || return 0
+    cat "${_scr_d}/channels/${1}" 2>/dev/null
+    return 0
+}

@@ -1,9 +1,9 @@
 ## 1. The cache module
 
-- [ ] 1.1 Add `share/snapcache.sh`: `snapcache_dir` (the key from `UBUNTU_STORE_ID`, or `global`; fails for an ID outside `[A-Za-z0-9_-]+`), `snapcache_valid` (snap-name check), `snapcache_add_snaps` (stdin names, merged with `sort -u`, capped at 5000) and `snapcache_set_channels <snap>` (replaces that snap's channels, adds the snap). Writes go through `mktemp` and `mv` under `umask 077`; never `die` or `say`, always return 0
-- [ ] 1.2 Add `snapcache_snaps` and `snapcache_channels <snap>` readers (print nothing when absent or invalid)
-- [ ] 1.3 Add an `IDIOT_CACHE_DIR/complete` line to CLAUDE.md's state paths and list `snapcache.sh` in the layout
-- [ ] 1.4 `make check`; commit `feat(store): a snap-name cache for completion`
+- [x] 1.1 Add `share/snapcache.sh`: `snapcache_dir` (the key from `UBUNTU_STORE_ID`, or `global`; fails for an ID outside `[A-Za-z0-9_-]+`), `snapcache_valid` (snap-name check), `snapcache_add_snaps` (stdin names, merged with `sort -u`, capped at 5000) and `snapcache_set_channels <snap>` (replaces that snap's channels, adds the snap). Writes go through `mktemp` and `mv` under `umask 077`; never `die` or `say`, always return 0
+- [x] 1.2 Add `snapcache_snaps` and `snapcache_channels <snap>` readers (print nothing when absent or invalid)
+- [x] 1.3 Add an `IDIOT_CACHE_DIR/complete` line to CLAUDE.md's state paths and list `snapcache.sh` in the layout
+- [x] 1.4 `make check`; commit `feat(store): a snap-name cache for completion`
 
 ## 2. Recording from the store commands
 
