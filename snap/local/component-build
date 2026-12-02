@@ -72,7 +72,8 @@ for snippet in "${here}/wrap"/*; do
 			printf '# %s with snap/local/wrap/%s applied (see component-build)\n' "${tool}" "${tool}"
 			printf 'here="$(dirname "$(readlink -f "$0")")"\n'
 			printf 'comp="$(cd "${here}/%s" && pwd)"\n' "${ups}"
-			cat "${snippet}"
+			# the snippet without its shellcheck directives (make check's)
+			grep -v '^# shellcheck ' "${snippet}"
 			printf 'exec "${here}/.wrapped/%s" "$@"\n' "${tool}"
 		} >"${f}"
 		chmod 755 "${f}"

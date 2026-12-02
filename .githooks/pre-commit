@@ -1,4 +1,6 @@
 #!/usr/bin/env sh
-# .githooks/pre-commit - run shfmt format-check and shellcheck
+# .githooks/pre-commit - make check (shfmt, shellcheck, cargo fmt, clippy,
+# openspec validate) and make test-sh (tests/unit/: seconds, no snap);
+# cargo test is left to make test
 
-make check
+make check test-sh

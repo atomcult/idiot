@@ -11,7 +11,7 @@ CACHE_DIR  = $(CACHE_HOME)/idiot
 VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || printf 'unknown')
 
 SHARE_FILES := $(wildcard share/*.sh)
-SHELL_FILES := idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d tests/unit -type f ! -name '*.model')
+SHELL_FILES := idiot $(SHARE_FILES) $(wildcard .githooks/* snap/local/wrap/*) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host $(shell find cmd tests/bare-host.d tests/unit -type f ! -name '*.model')
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
 # client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
@@ -29,15 +29,22 @@ hooks:
 	@git config core.hooksPath .githooks
 
 check: fmt-check
-	@$(LOG) "SHELLCHECK" "idiot share/*.sh snap/local/* cmd/**"
+	@$(LOG) "SHELLCHECK" "idiot share/*.sh snap/local/* cmd/** tests/ .githooks/"
 	@rc=0; \
 	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components tests/bare-host || rc=1; \
 	find tests/bare-host.d -type f ! -name '*.model' | xargs shellcheck -x || rc=1; \
 	find cmd -type f | xargs shellcheck -x || rc=1; \
 	find tests/unit -type f | xargs shellcheck -x || rc=1; \
+	shellcheck .githooks/* snap/local/wrap/* || rc=1; \
 	exit $$rc
 	@$(LOG) "CLIPPY" "tools (workspace)"
 	@$(CARGO) clippy --quiet --locked --workspace --all-targets $(WORKSPACE) -- -D warnings
+	@if command -v openspec >/dev/null 2>&1; then \
+	    $(LOG) "OPENSPEC" "validate --all"; \
+	    out="$$(openspec validate --all 2>&1)" || { printf '%s\n' "$$out"; exit 1; }; \
+	else \
+	    printf '  \033[1;33m%-12s\033[0m %s\n' "SKIP" "openspec validate: openspec isn't installed"; \
+	fi
 
 # the workspace's unit tests and the sh checks in tests/unit/ (no snap,
 # LXD or network); bare-host is the full check, in a container

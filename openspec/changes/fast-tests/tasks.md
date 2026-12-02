@@ -18,11 +18,11 @@
 
 ## 3. More of the tree in `make check`, and the hook
 
-- [ ] 3.1 Add `.githooks/*` to the shfmt and shellcheck lists. Verify: `make check` names them; adding an unquoted expansion to `.githooks/pre-commit` makes it fail.
-- [ ] 3.2 Add `# shellcheck shell=sh` and a `# shellcheck disable=SC2154` naming the template's variables (`here`, `comp`) to each `snap/local/wrap/*` file, and add them to `make check` (`shellcheck`, `shfmt -ln posix -d`). Verify: `make check` passes and names them; `snap/local/component-build` still produces the same wrappers (diff a wrapper built before and after, or ask the user).
-- [ ] 3.3 Run `openspec validate --all` in `make check` when `openspec` is on PATH; otherwise print a `SKIP` line and continue. Verify: `make check` passes with it; `PATH=/usr/bin:/bin make check` (no openspec) prints the skip line and passes.
-- [ ] 3.4 Change `.githooks/pre-commit` to `make check test-sh` and update its header comment. Verify: a commit with a failing unit check is refused.
-- [ ] 3.5 Run `make check` until it passes, then commit: `chore(make): check hooks, wrap fragments and openspec; run sh tests before commit`.
+- [x] 3.1 Add `.githooks/*` to the shfmt and shellcheck lists. Verify: `make check` names them; adding an unquoted expansion to `.githooks/pre-commit` makes it fail.
+- [x] 3.2 Add `# shellcheck shell=sh` and a `# shellcheck disable=SC2154` naming the template's variables (`here`, `comp`) to each `snap/local/wrap/*` file, and add them to `make check` (`shellcheck`, `shfmt -ln posix -d`). Verify: `make check` passes and names them; `snap/local/component-build` still produces the same wrappers (diff a wrapper built before and after, or ask the user).
+- [x] 3.3 Run `openspec validate --all` in `make check` when `openspec` is on PATH; otherwise print a `SKIP` line and continue. Verify: `make check` passes with it; `PATH=/usr/bin:/bin make check` (no openspec) prints the skip line and passes.
+- [x] 3.4 Change `.githooks/pre-commit` to `make check test-sh` and update its header comment. Verify: a commit with a failing unit check is refused.
+- [x] 3.5 Run `make check` until it passes, then commit: `chore(make): check hooks, wrap fragments and openspec; run sh tests before commit`.
 
 ## 4. CI (optional: drop this group if CI isn't wanted)
 

@@ -1,3 +1,5 @@
+# shellcheck shell=sh
+# shellcheck disable=SC2154 # here and comp are set by the wrapper component-build writes
 # swtpm_setup runs `swtpm` from PATH and needs a config file that only
 # exists where the package is installed: give it the bundled swtpm and
 # config unless the caller chose (--tpm, --config) or has one. (The
