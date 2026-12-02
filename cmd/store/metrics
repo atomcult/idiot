@@ -1,0 +1,259 @@
+#!/usr/bin/env sh
+# cmd/store/metrics - a snap's store metrics: installed base, device changes
+# idiot: host
+# Usage: idiot store metrics <snap> [--metric <name>] [--weekly] [--from <date>] [--to <date>] [--tsv | --json] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+include stores.sh
+
+USAGE='idiot store metrics <snap> [--metric <name>] [--weekly] [--from <date>] [--to <date>] [--tsv | --json] [--cred <name>]'
+METRICS='channel version os country arch device-change'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Prints one of the store's metrics for a snap you publish or collaborate"
+	say "on: one row per series (a channel, a version, …), largest first, with a"
+	say "sparkline of the range and the latest value. Needs a credential with"
+	say "package_metrics. The store adds a day's data a day or so later."
+	echo >&2
+	help_heading "Metrics:"
+	help_option "channel" "Devices with the snap, by channel (the default)"
+	help_option "version" "… by version"
+	help_option "os" "… by operating system"
+	help_option "country" "… by country (long: pipe it to head)"
+	help_option "arch" "… by architecture"
+	help_option "device-change" "Devices that added or removed the snap"
+	echo >&2
+	help_heading "Options:"
+	help_option "--metric <name>" "Which metric (above)"
+	help_option "--weekly" "Weekly figures instead of daily"
+	help_option "--from <YYYY-MM-DD>" "First day (default: 30 days before --to)"
+	help_option "--to <YYYY-MM-DD>" "Last day (default: yesterday, the newest data)"
+	help_option "--tsv" "Tab-separated: date, series, value (- for no value)"
+	help_option "--json" "The store's metric object"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+# The store's name for metric $1 (daily, or weekly when $2 is 1).
+_store_metric() {
+	case "${1}" in
+	device-change)
+		if [ "${2}" -eq 1 ]; then
+			printf 'weekly_device_change\n'
+		else
+			printf 'daily_device_change\n'
+		fi
+		return 0
+		;;
+	channel | version | country) _sm="installed_base_by_${1}" ;;
+	os) _sm=installed_base_by_operating_system ;;
+	arch) _sm=installed_base_by_architecture ;;
+	*) return 1 ;;
+	esac
+	[ "${2}" -eq 1 ] && _sm="weekly_${_sm}"
+	printf '%s\n' "${_sm}"
+}
+
+# What metric $1 counts, for the heading and messages.
+_label() {
+	case "${1}" in
+	device-change) printf 'device changes\n' ;;
+	os) printf 'installed base by operating system\n' ;;
+	arch) printf 'installed base by architecture\n' ;;
+	*) printf 'installed base by %s\n' "${1}" ;;
+	esac
+}
+
+# Die unless $2 is a real YYYY-MM-DD day ($1 names the option).
+_check_date() {
+	case "${2}" in
+	[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]) ;;
+	*) die "${1} ${2}: not a date (YYYY-MM-DD)" ;;
+	esac
+	[ "$(date -u -d "${2}" +%F 2>/dev/null)" = "${2}" ] || die "${1} ${2}: no such day"
+}
+
+# Why the metrics were refused ($1: the refusal fields after "refused").
+_refused() {
+	case "${1}" in
+	permission*)
+		_rp="${1#permission	}"
+		_rh="$(creds_with_permission "${_rp}" | paste -sd ' ' -)"
+		if [ -n "${_rh}" ]; then
+			die "metrics need ${_rp}, which $(printf '%s' "${_rh}" | sed 's/ /, /g') has: idiot store metrics ${snap} --cred ${_rh%% *}"
+		fi
+		die "metrics need a credential with ${_rp}: idiot auth add <name> (it asks for ${_rp} by default)"
+		;;
+	*) die "only ${snap}'s publisher and collaborators can read its metrics" ;;
+	esac
+}
+
+# The table: one row per series, sorted by its latest value. Reads the
+# helper's lines on stdin.
+_table() {
+	_tw="${COLUMNS:-$(tput cols 2>/dev/null || :)}"
+	case "${_tw}" in '' | *[!0-9]*) _tw=80 ;; esac
+	if [ "$(locale charmap 2>/dev/null)" = "UTF-8" ]; then
+		_levels='▁|▂|▃|▄|▅|▆|▇|█'
+	else
+		_levels='_|.|:|-|=|+|*|#'
+	fi
+	stdout_colors
+	awk -F '\t' -v width="${_tw}" -v levels="${_levels}" -v head="${metric}" \
+		-v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+		function spark(s,    i, j, a, b, k, sum, cnt, lo, hi, lv, out) {
+			# average the days into cells, then scale to the series own range
+			for (i = 1; i <= cells; i++) {
+				a = int((i - 1) * nd / cells) + 1; b = int(i * nd / cells)
+				sum = 0; cnt = 0
+				for (j = a; j <= b; j++) if (val[s, j] != "-") { sum += val[s, j]; cnt++ }
+				cell[i] = cnt ? sum / cnt : "-"
+				if (cnt) { if (lo == "" || cell[i] < lo) lo = cell[i]; if (hi == "" || cell[i] > hi) hi = cell[i] }
+			}
+			out = ""
+			for (i = 1; i <= cells; i++) {
+				if (cell[i] == "-") { out = out " "; continue }
+				lv = (hi == lo) ? 4 : 1 + int((cell[i] - lo) / (hi - lo) * 7 + 0.5)
+				out = out L[lv]
+			}
+			return out
+		}
+		BEGIN { split(levels, L, "|") }
+		$1 == "date" { nd = NF - 1 }
+		$1 == "series" {
+			n++; name[n] = $2; rel[n] = $3; last[n] = "-"
+			for (j = 4; j <= NF; j++) { val[n, j - 3] = $j; if ($j != "-") last[n] = $j }
+			if (length($2) > nw) nw = length($2)
+			if (length(last[n]) > vw) vw = length(last[n])
+		}
+		END {
+			if (length(head) > nw) nw = length(head)
+			if (vw < 6) vw = 6
+			cells = width - nw - vw - 4
+			if (cells > nd) cells = nd
+			if (cells < 10) cells = (nd < 10 ? nd : 10)
+			for (i = 1; i <= n; i++) ord[i] = i
+			for (i = 2; i <= n; i++) {
+				k = ord[i]; kv = (last[k] == "-" ? -1 : last[k] + 0)
+				for (j = i - 1; j >= 1; j--) {
+					jv = (last[ord[j]] == "-" ? -1 : last[ord[j]] + 0)
+					if (jv >= kv) break
+					ord[j + 1] = ord[j]
+				}
+				ord[j + 1] = k
+			}
+			printf "%s%-" nw "s  %-" cells "s  %" vw "s%s\n", d, head, "", "latest", r
+			for (i = 1; i <= n; i++) {
+				s = ord[i]
+				printf "%s%-" nw "s  %s  %" vw "s%s\n", (rel[s] == "0" ? d : ""), name[s], spark(s), last[s], (rel[s] == "0" ? r : "")
+			}
+		}'
+}
+
+main() {
+	snap=''
+	metric=channel
+	weekly=0
+	from=''
+	to=''
+	format=table
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--weekly) weekly=1 ;;
+		--tsv) format=tsv ;;
+		--json) format=json ;;
+		--metric | --from | --to | --cred)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			case "${1}" in
+			--metric) metric="${2}" ;;
+			--from) from="${2}" ;;
+			--to) to="${2}" ;;
+			--cred) cred="${2}" ;;
+			esac
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${snap}" ] || die "usage: ${USAGE}"
+			snap="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${snap}" ] || die "usage: ${USAGE}"
+	store_metric="$(_store_metric "${metric}" "${weekly}")" ||
+		die "unknown metric: ${metric} (one of: $(printf '%s' "${METRICS}" | sed 's/ /, /g'))"
+	yesterday="$(date -u -d yesterday +%F)"
+	[ -z "${to}" ] || _check_date --to "${to}"
+	to="${to:-${yesterday}}"
+	[ -z "${from}" ] || _check_date --from "${from}"
+	from="${from:-$(date -u -d "${to} -29 days" +%F)}"
+	[ "$(printf '%s' "${to}" | tr -d -)" -le "$(printf '%s' "${yesterday}" | tr -d -)" ] ||
+		die "--to ${to} is after yesterday (${yesterday}): the store has no newer data"
+	[ "$(printf '%s' "${from}" | tr -d -)" -le "$(printf '%s' "${to}" | tr -d -)" ] ||
+		die "--from ${from} is after --to ${to}"
+	query_cred "${cred}" ||
+		die "metrics need a credential with package_metrics: idiot auth use <name>, or idiot auth add <name>"
+	helper="$(store_helper)" || exit 1
+	label="$(_label "${metric}")"
+	cadence=daily
+	[ "${weekly}" -eq 0 ] || cadence=weekly
+	json=''
+	[ "${format}" != json ] || json=--json
+	err="$(mktemp)" || die "cannot create a temporary file"
+	trap 'rm -f "${err:?}"' EXIT
+	rc=0
+	lines="$("${helper}" metrics ${query_file:+--file "${query_file}"} \
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} --metric "${store_metric}" \
+		--from "${from}" --to "${to}" ${json:+"${json}"} \
+		"${snap}" 2>"${err}")" || rc=$?
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	3)
+		if grep -q 'not found in this store' "${err}"; then
+			die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}"
+		fi
+		die "could not get ${snap}'s metrics: $(sed 's/^idiot-store: //' "${err}" | head -n 1)"
+		;;
+	*) die "could not get ${snap}'s metrics: $(sed 's/^idiot-store: //' "${err}" | head -n 1)" ;;
+	esac
+	case "${lines}" in
+	refused*) _refused "$(printf '%s\n' "${lines}" | head -n 1 | cut -f2-)" ;;
+	esac
+	if [ "${format}" = json ]; then
+		status="$(printf '%s\n' "${lines}" | sed -n 's/^  "status": "\(.*\)",\{0,1\}$/\1/p' | head -n 1)"
+	else
+		status="$(printf '%s\n' "${lines}" | awk -F '\t' '$1 == "status" { print $2; exit }')"
+	fi
+	case "${status}" in
+	"NO DATA")
+		say "the store has no ${cadence} ${label} for ${snap} from ${from} to ${to} yet (a new snap's metrics appear a day or so later)"
+		exit 0
+		;;
+	FAIL)
+		say "${RED}idiot: error:${RESET} the store failed to compute ${snap}'s ${label} from ${from} to ${to}; try again later"
+		exit 3
+		;;
+	esac
+	case "${format}" in
+	json) printf '%s\n' "${lines}" ;;
+	tsv)
+		printf '%s\n' "${lines}" | awk -F '\t' '
+			$1 == "date" { for (i = 2; i <= NF; i++) day[i + 2] = $i }
+			$1 == "series" { for (i = 4; i <= NF; i++) print day[i] "\t" $2 "\t" $i }'
+		;;
+	*)
+		say "${BOLD}${snap}${RESET} — ${label}, ${cadence}, ${from} → ${to}"
+		printf '%s\n' "${lines}" | _table
+		;;
+	esac
+}
+main "$@"

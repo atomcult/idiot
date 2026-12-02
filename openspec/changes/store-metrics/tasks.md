@@ -10,13 +10,13 @@
 
 ## 2. idiot store metrics
 
-- [ ] 2.1 `cmd/store/metrics` (`# idiot: host`): argument parsing (`--metric`, `--weekly`, `--from`, `--to`, `--tsv`, `--json`, `--cred`), the short-name → store-name table, date defaults and checks (format, from ≤ to, to ≤ yesterday) before idiot-store runs, `query_cred` (no credential → the package_metrics message); verify by hand that `--metric downloads`, `--from 2026-13-01` and no credential each fail without a network call (`strace -f -e trace=connect` shows none)
-- [ ] 2.2 Output: `--tsv` long format, `--json` passed through, the terminal table (sorted by latest value, per-series sparkline scaled to its own range, days averaged to fit `tput cols`, dim for not currently released, ASCII levels without a UTF-8 locale), the heading on stderr, `NO DATA` (message, exit 0, empty stdout) and `FAIL` (message, exit 3)
-- [ ] 2.3 Refusals: `permission package_metrics` with `creds_with_permission` and the `--cred` suggestion or `idiot auth add`, `not-collaborator`, not found → `idiot store check <snap>`
-- [ ] 2.4 `cmd/store/help` lists `metrics`; `idiot store metrics --help` describes the metrics, `--weekly`, the default range and that new data appears a day later
+- [x] 2.1 `cmd/store/metrics` (`# idiot: host`): argument parsing (`--metric`, `--weekly`, `--from`, `--to`, `--tsv`, `--json`, `--cred`), the short-name → store-name table, date defaults and checks (format, from ≤ to, to ≤ yesterday) before idiot-store runs, `query_cred` (no credential → the package_metrics message); verify by hand that `--metric downloads`, `--from 2026-13-01` and no credential each fail without a network call (`strace -f -e trace=connect` shows none)
+- [x] 2.2 Output: `--tsv` long format, `--json` passed through, the terminal table (sorted by latest value, per-series sparkline scaled to its own range, days averaged to fit `tput cols`, dim for not currently released, ASCII levels without a UTF-8 locale), the heading on stderr, `NO DATA` (message, exit 0, empty stdout) and `FAIL` (message, exit 3)
+- [x] 2.3 Refusals: `permission package_metrics` with `creds_with_permission` and the `--cred` suggestion or `idiot auth add`, `not-collaborator`, not found → `idiot store check <snap>`
+- [x] 2.4 `cmd/store/help` lists `metrics`; `idiot store metrics --help` describes the metrics, `--weekly`, the default range and that new data appears a day later
 - [ ] 2.5 With the user's go-ahead, run it once against one of their snaps (terminal table, `--tsv | head`, `--json | head`, `--metric country --weekly`) and check the table against `snapcraft metrics` for the same range if snapcraft is installed
-- [ ] 2.6 README (store section), `skills/using-idiot/SKILL.md` (a Tasks row: "How many devices run a snap"), `skills/using-idiot/references/commands.md` (the command, options and metric names)
-- [ ] 2.7 `make check`; commit `feat(store): idiot store metrics` and `docs: idiot store metrics`
+- [x] 2.6 README (store section), `skills/using-idiot/SKILL.md` (a Tasks row: "How many devices run a snap"), `skills/using-idiot/references/commands.md` (the command, options and metric names)
+- [x] 2.7 `make check`; commit `feat(store): idiot store metrics` and `docs: idiot store metrics`
 
 ## 3. bare-host
 
