@@ -95,13 +95,13 @@
 
 ## 9. Test gaps
 
-- [ ] 9.1 Add a `lp set` check to an existing bare-host script, or a new `tests/bare-host.d/lp`:
+- [x] 9.1 Add a `lp set` check to an existing bare-host script, or a new `tests/bare-host.d/lp`:
   - `idiot lp set someone` writes `IDIOT_LP_USER_FILE` and exports `IDIOT_LP_USER` in the wrapper shell;
   - `idiot lp status` shows it;
   - `idiot lp unset` clears it.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 9.2 Add unit tests to `tools/idiot-helper/src/snapd_state/views.rs`, using `testdata/state.json`:
+- [x] 9.2 Add unit tests to `tools/idiot-helper/src/snapd_state/views.rs`, using `testdata/state.json`:
   - `change_status` for a change with a failed task;
   - `list_snaps` column alignment;
   - `show_snap` for an unknown snap;
@@ -110,4 +110,4 @@
   - `summary` of an object and an array.
 
   Verify: `cargo test -p idiot-helper`.
-- [ ] 9.3 Run `make check` until it passes, then commit: `test: cover lp set and idiot-helper's state views`.
+- [x] 9.3 Run `make check` until it passes, then commit: `test: cover lp set and idiot-helper's state views`.

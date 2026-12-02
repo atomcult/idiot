@@ -668,3 +668,105 @@ pub fn show_path(state: &Value, pointer: &str, c: &Colors) -> Out {
         pretty(node)
     ))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn state() -> Value {
+        serde_json::from_str(include_str!("../testdata/state.json")).unwrap()
+    }
+
+    fn plain() -> Colors {
+        Colors::fixed(false)
+    }
+
+    /// $1 without its escape sequences (fixed() keeps bold and dim).
+    fn strip(s: &str) -> String {
+        let mut out = String::new();
+        let mut esc = false;
+        for ch in s.chars() {
+            match (esc, ch) {
+                (false, '\x1b') => esc = true,
+                (true, 'm') => esc = false,
+                (true, _) => {}
+                (false, c) => out.push(c),
+            }
+        }
+        out
+    }
+
+    #[test]
+    fn change_status_from_tasks() {
+        let s = state();
+        let ch = |id: &str| s["changes"][id].clone();
+        // Done, Error and Hold tasks: Error wins (statusOrder)
+        assert_eq!(change_status(&s, &ch("7")), 9);
+        assert_eq!(change_status(&s, &ch("1")), 4);
+        // a change's own status stands
+        assert_eq!(change_status(&s, &ch("10")), 4);
+        // no tasks: Hold
+        assert_eq!(change_status(&s, &serde_json::json!({"task-ids": []})), 1);
+    }
+
+    #[test]
+    fn list_snaps_aligns_its_columns() {
+        let out = strip(&list_snaps(&state(), &plain()));
+        let rows: Vec<&str> = out.lines().map(|l| l.split_once('\t').unwrap().1).collect();
+        assert!(rows.len() >= 5);
+        // the revision column ends where the channel column starts, in every row
+        let at = |r: &str, word: &str| r.find(word).unwrap();
+        let pc = rows.iter().find(|r| r.starts_with("pc ")).unwrap();
+        let kernel = rows.iter().find(|r| r.starts_with("pc-kernel ")).unwrap();
+        assert_eq!(at(pc, "24/stable"), at(kernel, "24/stable"));
+        assert_eq!(at(pc, "148") + 3, at(kernel, "1900") + 4);
+        assert!(out.lines().any(|l| l.starts_with("snapd\t")));
+    }
+
+    #[test]
+    fn show_snap_unknown() {
+        match show_snap(&state(), "no-such-snap", &plain()) {
+            Err(NotFound(m)) => assert_eq!(m, "no snap named no-such-snap"),
+            Ok(_) => panic!("an unknown snap was shown"),
+        }
+        let out = strip(&show_snap(&state(), "pc-kernel", &plain()).ok().unwrap());
+        assert!(out.contains("* 1900") && out.contains("current"));
+    }
+
+    #[test]
+    fn list_connections_undesired() {
+        let out = strip(&list_connections(&state(), &plain()));
+        let home = out
+            .lines()
+            .find(|l| l.starts_with("my-app:home core:home\t"))
+            .unwrap();
+        assert!(home.ends_with("auto, undesired"), "{home}");
+        let gpio = out
+            .lines()
+            .find(|l| l.starts_with("my-app:gpio pc:gpio-1\t"))
+            .unwrap();
+        assert!(gpio.ends_with("by-gadget"), "{gpio}");
+        let camera = out
+            .lines()
+            .find(|l| l.starts_with("my-app:camera core:camera\t"))
+            .unwrap();
+        assert!(camera.ends_with("manual"), "{camera}");
+    }
+
+    #[test]
+    fn pointer_token_escapes() {
+        assert_eq!(pointer_token("a/b~c"), "a~1b~0c");
+        assert_eq!(pointer_token("~1"), "~01");
+        assert_eq!(pointer_token("plain"), "plain");
+    }
+
+    #[test]
+    fn summary_of_containers_and_values() {
+        assert_eq!(summary(&serde_json::json!({"a": 1, "b": 2})), "{2}");
+        assert_eq!(summary(&serde_json::json!([1, 2, 3])), "[3]");
+        assert_eq!(summary(&serde_json::json!("x")), "\"x\"");
+        let long = summary(&Value::String("y".repeat(100)));
+        assert_eq!(long.chars().count(), 60);
+        assert!(long.ends_with('…'));
+    }
+}

@@ -1,0 +1,23 @@
+#!/bin/bash
+# tests/bare-host.d/lp - idiot lp set/status/unset through the snap's integration
+#
+# Usage: lp   (offline)
+# Checks lp set writes the saved username and exports IDIOT_LP_USER in this
+# (wrapper) shell, lp status shows it, and lp unset clears both.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+file="${HOME}/snap/idiot/common/lp-user"
+before="$(cat "${file}" 2>/dev/null)"
+idiot lp set bare-lp-someone 2>/dev/null
+[ "$(cat "${file}" 2>/dev/null)" = bare-lp-someone ] && [ "${IDIOT_LP_USER:-}" = bare-lp-someone ] &&
+	ok "lp: set saves the username and exports IDIOT_LP_USER" ||
+	fail "lp: set: file '$(cat "${file}" 2>&1)', IDIOT_LP_USER '${IDIOT_LP_USER:-}'"
+idiot lp status 2>&1 | grep -q bare-lp-someone &&
+	ok "lp: status shows it" || fail "lp: status: $(idiot lp status 2>&1)"
+idiot lp unset 2>/dev/null
+[ -z "${IDIOT_LP_USER+set}" ] && [ ! -s "${file}" ] &&
+	ok "lp: unset clears the variable and the saved name" ||
+	fail "lp: unset: IDIOT_LP_USER '${IDIOT_LP_USER:-}', file '$(cat "${file}" 2>&1)'"
+[ -z "${before}" ] || printf '%s\n' "${before}" >"${file}"
