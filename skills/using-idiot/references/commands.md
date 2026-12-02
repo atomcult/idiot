@@ -32,7 +32,7 @@ in the same shell (see SKILL.md). They run confined under the snap.
 | `idiot auth remove <name>` | Delete a saved credential (confirm first) |
 | `idiot store add <name> <id>` / `use <name>` / `unset` / `list` / `remove` | Saved stores; `use` sets `UBUNTU_STORE_ID` and `IDIOT_ACTIVE_STORE` |
 | `idiot store check <snap> [--channel c] [--arch a] [--cred n]` | Why a snap can (exit 0) or can't (exit 1) be downloaded from the active store: membership, release, credential (expiry, permissions, padding). Downloads nothing. Host command |
-| `idiot store channels <snap> [--arch a] [--tsv]` | The snap's channel map (stdout) |
+| `idiot store channels <snap> [--arch a] [--components] [--tsv]` | The snap's channel map (stdout; `--tsv`: channel, arch, revision, version, released). A stderr hint names the snap's components. `--components`: each channel's components instead; `--tsv` rows: channel, arch, snap revision, component, kind, revision, version, created |
 | `idiot store import [--all] [--cred n]` | Save the stores the account belongs to (skips global and saved ones). Interactive picker and name prompts; `--all` uses names from the display names. Host command |
 | `idiot store list --account [--tsv] [--cred n]` | Your stores and roles (stdout), the active one marked `*` |
 | `idiot store snaps [--tsv \| --pick] [--cred n]` | Snaps in the active store (stdout); the full list only for admins with a `store_admin` credential |

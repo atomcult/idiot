@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # cmd/store/channels - a snap's channel map in the active store
 # idiot: host
-# Usage: idiot store channels <snap> [--arch <arch>] [--tsv] [--cred <name>]
+# Usage: idiot store channels <snap> [--arch <arch>] [--components] [--tsv] [--cred <name>]
 
 . "$(dirname "${0}")/../../share/common.sh"
 include arch.sh
@@ -9,7 +9,7 @@ include creds.sh
 include stores.sh
 
 usage() {
-	help_heading "Usage:" "idiot store channels <snap> [--arch <arch>] [--tsv] [--cred <name>]"
+	help_heading "Usage:" "idiot store channels <snap> [--arch <arch>] [--components] [--tsv] [--cred <name>]"
 	echo >&2
 	say "Prints the snap's channel map in the active store as your credential"
 	say "sees it (anonymously without one): each channel's revision and version"
@@ -17,14 +17,62 @@ usage() {
 	echo >&2
 	help_heading "Options:"
 	help_option "--arch <arch>" "Only this architecture"
+	help_option "--components" "Each channel's components instead (one architecture on a terminal)"
 	help_option "--tsv" "Tab-separated: channel, arch, revision, version, released"
+	help_option "" "with --components: channel, arch, snap revision, component, kind,"
+	help_option "" "revision, version, created"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+# The --components views of ${lines}: TSV rows for every architecture (or
+# --arch), else one row per channel and one column per component for the
+# target architecture.
+_components() {
+	[ -n "${names}" ] || die "${snap} has no components"
+	# component <channel> <arch> <snap rev> <name> <kind> <rev> <version> <created>
+	crow="$(printf '%s\n' "${lines}" | awk -F '\t' -v only="${only}" \
+		'$1 == "component" && (only == "" || $3 == only) { print $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 "\t" $8 "\t" $9 }')"
+	if [ "${tsv}" -eq 1 ]; then
+		[ -n "${crow}" ] || die "${snap} has no components for ${only}"
+		printf '%s\n' "${crow}"
+		return 0
+	fi
+	[ -n "$(printf '%s\n' "${crow}" | awk -F '\t' -v a="${target}" '$2 == a')" ] ||
+		die "${snap} has no components for ${target}$([ -n "${only}" ] || printf ' — pick one with --arch')"
+	stdout_colors
+	# channels in channel-map order, with their snap revision for this arch
+	printf '%s\n' "${lines}" | awk -F '\t' -v a="${target}" -v b="${OUT_BOLD}" -v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+		$1 == "channel" && $3 == a { if (!($2 in rev)) { chans[++nc] = $2 }; rev[$2] = $4 }
+		$1 == "component" && $3 == a {
+			if (!($5 in seen)) { seen[$5] = 1; comps[++nk] = $5 }
+			cell[$2, $5] = ($8 == "-" ? $7 : $7 " " $8)
+			if (length(cell[$2, $5]) > w[$5]) w[$5] = length(cell[$2, $5])
+		}
+		END {
+			for (i = 1; i <= nk; i++) for (j = i + 1; j <= nk; j++) if (comps[j] < comps[i]) { x = comps[i]; comps[i] = comps[j]; comps[j] = x }
+			cw = length("channel"); sw = length("snap")
+			for (n = 1; n <= nc; n++) { if (length(chans[n]) > cw) cw = length(chans[n]); if (length(rev[chans[n]]) > sw) sw = length(rev[chans[n]]) }
+			for (i = 1; i <= nk; i++) if (length(comps[i]) > w[comps[i]]) w[comps[i]] = length(comps[i])
+			printf "%s%-" cw "s  %-" sw "s", d, "channel", "snap"
+			for (i = 1; i <= nk; i++) printf "  %-" (i < nk ? w[comps[i]] : 0) "s", comps[i]
+			printf "%s\n", r
+			for (n = 1; n <= nc; n++) {
+				printf "%-" cw "s  %-" sw "s", chans[n], rev[chans[n]]
+				for (i = 1; i <= nk; i++) {
+					c = cell[chans[n], comps[i]]; if (c == "") c = "-"
+					printf "  %-" (i < nk ? w[comps[i]] : 0) "s", c
+				}
+				printf "\n"
+			}
+		}'
+	say "${DIM}${target}; each component's revision and version (- where the channel's revision has none)${RESET}"
 }
 
 main() {
 	snap=''
 	only=''
 	tsv=0
+	comps=0
 	cred=''
 	while [ "$#" -gt 0 ]; do
 		case "${1}" in
@@ -33,6 +81,7 @@ main() {
 			exit 0
 			;;
 		--tsv) tsv=1 ;;
+		--components) comps=1 ;;
 		--arch | --cred)
 			[ -n "${2:-}" ] || die "${1} needs a value"
 			case "${1}" in
@@ -43,26 +92,35 @@ main() {
 			;;
 		-*) die "unknown option: ${1}" ;;
 		*)
-			[ -z "${snap}" ] || die "usage: idiot store channels <snap> [--arch <arch>] [--tsv] [--cred <name>]"
+			[ -z "${snap}" ] || die "usage: idiot store channels <snap> [--arch <arch>] [--components] [--tsv] [--cred <name>]"
 			snap="${1}"
 			;;
 		esac
 		shift
 	done
-	[ -n "${snap}" ] || die "usage: idiot store channels <snap> [--arch <arch>] [--tsv] [--cred <name>]"
+	[ -n "${snap}" ] || die "usage: idiot store channels <snap> [--arch <arch>] [--components] [--tsv] [--cred <name>]"
 	query_cred "${cred}" || :
 	helper="$(store_helper)" || exit 1
 	target="${only:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
 	rc=0
-	lines="$("${helper}" info ${query_file:+--file "${query_file}"} \
+	lines="$("${helper}" info --components ${query_file:+--file "${query_file}"} \
 		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>/dev/null)" || rc=$?
 	if [ "${rc}" -ne 0 ]; then
 		[ "${rc}" -eq 3 ] || die "could not get ${snap}'s channel map (idiot-store exit ${rc})"
 		die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}"
 	fi
+	names="$(printf '%s\n' "${lines}" | awk -F '\t' '$1 == "component" { print $5 }' | sort -u | paste -sd ' ' -)"
+	if [ "${comps}" -eq 1 ]; then
+		_components
+		exit 0
+	fi
 	rows="$(printf '%s\n' "${lines}" | awk -F '\t' -v only="${only}" \
 		'$1 == "channel" && (only == "" || $3 == only) { print $2 "\t" $3 "\t" $4 "\t" $5 "\t" $6 }')"
 	[ -n "${rows}" ] || die "${snap} has no revision${only:+ for ${only}} in any open channel"
+	if [ -n "${names}" ]; then
+		shown="$(printf '%s\n' "${names}" | tr ' ' '\n' | awk 'NR <= 4 { printf "%s%s", (NR > 1 ? ", " : ""), $0 } END { if (NR > 4) printf " and %d more", NR - 4 }')"
+		say "${DIM}${snap} has components: ${shown} — idiot store channels ${snap} --components${RESET}"
+	fi
 	if [ "${tsv}" -eq 1 ]; then
 		printf '%s\n' "${rows}"
 		exit 0

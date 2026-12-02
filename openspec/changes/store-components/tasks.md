@@ -11,10 +11,10 @@
 
 ## 2. `idiot store channels --components`
 
-- [ ] 2.1 Add `--components` to `cmd/store/channels`. The terminal view (design Decision 4) has one row per channel with the snap revision and one column per component holding "revision version", `-` where a channel has none, for the target architecture or `--arch`. Under `--tsv`, one row per channel, architecture and component: channel, arch, snap revision, name, kind, revision, version, created. A snap with no components fails with "<snap> has no components". Verify with the user against the live store, and check that the awk output for a saved `info --components` output of the fixture is right.
-- [ ] 2.2 Without `--components`, print a stderr hint when components exist ("<snap> has components: a, b — idiot store channels <snap> --components"), leaving stdout untouched. Verify that `idiot store channels <snap> --tsv 2>/dev/null` matches the output before the change, for a snap with and without components.
-- [ ] 2.3 Update the help, README (the store channels example), `skills/using-idiot/references/commands.md` and the SKILL.md tasks table (the "What's in a store" row). Verify that the help's TSV column list matches the output.
-- [ ] 2.4 Run `make check`, then commit: `feat(store): channels --components`.
+- [x] 2.1 Add `--components` to `cmd/store/channels`. The terminal view (design Decision 4) has one row per channel with the snap revision and one column per component holding "revision version", `-` where a channel has none, for the target architecture or `--arch`. Under `--tsv`, one row per channel, architecture and component: channel, arch, snap revision, name, kind, revision, version, created. A snap with no components fails with "<snap> has no components". Verify with the user against the live store, and check that the awk output for a saved `info --components` output of the fixture is right.
+- [x] 2.2 Without `--components`, print a stderr hint when components exist ("<snap> has components: a, b — idiot store channels <snap> --components"), leaving stdout untouched. Verify that `idiot store channels <snap> --tsv 2>/dev/null` matches the output before the change, for a snap with and without components.
+- [x] 2.3 Update the help, README (the store channels example), `skills/using-idiot/references/commands.md` and the SKILL.md tasks table (the "What's in a store" row). Verify that the help's TSV column list matches the output.
+- [x] 2.4 Run `make check`, then commit: `feat(store): channels --components`.
 
 ## 3. `idiot store check` for a component
 
