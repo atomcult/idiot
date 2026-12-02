@@ -1,6 +1,7 @@
 pub mod download;
 pub mod expiry;
 pub mod login;
+pub mod metrics;
 pub mod query;
 pub mod repair;
 pub mod whoami;

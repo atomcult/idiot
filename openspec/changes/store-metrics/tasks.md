@@ -2,11 +2,11 @@
 
 ## 1. idiot-store metrics
 
-- [ ] 1.1 `store/metrics.rs`: the request (`POST <dashboard>/dev/api/snaps/metrics`, one filter: snap ID, store metric name, start, end) through `query::send`, and a parser for the `metrics[0]` object (status, buckets, series with nullable values and `currently_released`); unit tests against a new fixture `src/testdata/store/metrics-channel.json` (OK, two series, one null day) and `metrics-no-data.json`; verify with `cargo test -p idiot-store metrics`
-- [ ] 1.2 Refusals: 403 `macaroon-permission-required` → `Permission(package_metrics)` (the permission read from the error list), other 403/404 → `NotCollaborator`, 401 after the refresh → credential rejected (exit 2), anything else → store error (exit 3); unit tests with `metrics-403-permission.json` and a bare 403, as `releases_refusal`'s tests do
-- [ ] 1.3 `main.rs` + `cmd/metrics.rs`: `idiot-store metrics [--file|env credential] [--store <id>] --metric <store name> --from <date> --to <date> [--json] <snap>`; looks the snap up with `query::info` (not found: exit 3, `<snap>: not found in this store`), checks the dates' format, prints the `status`/`date`/`series` lines (or `refused …`, or the metric object pretty-printed with `--json`); a test of the printed lines from the fixture; doc comment in the `Commands` enum and the module header listing it with the other read-only queries
+- [x] 1.1 `store/metrics.rs`: the request (`POST <dashboard>/dev/api/snaps/metrics`, one filter: snap ID, store metric name, start, end) through `query::send`, and a parser for the `metrics[0]` object (status, buckets, series with nullable values and `currently_released`); unit tests against a new fixture `src/testdata/store/metrics-channel.json` (OK, two series, one null day) and `metrics-no-data.json`; verify with `cargo test -p idiot-store metrics`
+- [x] 1.2 Refusals: 403 `macaroon-permission-required` → `Permission(package_metrics)` (the permission read from the error list), other 403/404 → `NotCollaborator`, 401 after the refresh → credential rejected (exit 2), anything else → store error (exit 3); unit tests with `metrics-403-permission.json` and a bare 403, as `releases_refusal`'s tests do
+- [x] 1.3 `main.rs` + `cmd/metrics.rs`: `idiot-store metrics [--file|env credential] [--store <id>] --metric <store name> --from <date> --to <date> [--json] <snap>`; looks the snap up with `query::info` (not found: exit 3, `<snap>: not found in this store`), checks the dates' format, prints the `status`/`date`/`series` lines (or `refused …`, or the metric object pretty-printed with `--json`); a test of the printed lines from the fixture; doc comment in the `Commands` enum and the module header listing it with the other read-only queries
 - [ ] 1.4 Ask the user before one live call with their credential: one of their snaps and one they don't own, to confirm the not-collaborator answer the design assumes; adjust 1.2 and its fixture to what the store returns
-- [ ] 1.5 `make check`; commit `feat(store): idiot-store metrics`
+- [x] 1.5 `make check`; commit `feat(store): idiot-store metrics`
 
 ## 2. idiot store metrics
 

@@ -1,0 +1,104 @@
+//! `metrics`: one store metric of a snap, as lines for `idiot store
+//! metrics` to draw (or the store's metric object with --json).
+
+use super::query::credential;
+use super::Failure;
+use crate::MetricsArgs;
+use idiot_store::store::metrics::{self, Metric, MetricsRefusal};
+use idiot_store::store::query::{self, Auth};
+
+pub fn run(args: MetricsArgs) -> Result<(), Failure> {
+    for d in [&args.from, &args.to] {
+        if !metrics::is_date(d) {
+            return Err(Failure::local(format!("{d}: not a YYYY-MM-DD date")));
+        }
+    }
+    let cred = credential(&args.cred)?
+        .ok_or_else(|| Failure::local("UBUNTU_STORE_AUTH is not set (or use --file)"))?;
+    let mut auth = Auth::new(&cred);
+    let Some(info) = query::info(Some(&mut auth), &args.snap, args.store.as_deref())? else {
+        return Err(Failure {
+            code: 3,
+            message: format!("{}: not found in this store", args.snap),
+        });
+    };
+    match metrics::metrics(&mut auth, &info.id, &args.metric, &args.from, &args.to)? {
+        Ok(m) if args.json => {
+            let out = serde_json::to_string_pretty(&m.raw)
+                .map_err(|e| Failure::local(format!("cannot print the metric: {e}")))?;
+            println!("{out}");
+        }
+        Ok(m) => {
+            for l in lines(&m) {
+                println!("{l}");
+            }
+        }
+        Err(MetricsRefusal::Permission(p)) => println!("refused\tpermission\t{p}"),
+        Err(MetricsRefusal::NotCollaborator) => println!("refused\tnot-collaborator"),
+    }
+    Ok(())
+}
+
+/// `s` with tabs and newlines as spaces, so it stays one field.
+fn field(s: &str) -> String {
+    s.replace(['\t', '\n', '\r'], " ")
+}
+
+/// The `status`, `date` and `series` lines of a metric.
+fn lines(m: &Metric) -> Vec<String> {
+    let mut out = vec![format!("status\t{}", field(&m.status))];
+    if !m.buckets.is_empty() {
+        let dates: Vec<String> = m.buckets.iter().map(|d| field(d)).collect();
+        out.push(format!("date\t{}", dates.join("\t")));
+    }
+    for s in &m.series {
+        let released = match s.released {
+            Some(true) => "1",
+            Some(false) => "0",
+            None => "-",
+        };
+        let values: Vec<String> = s
+            .values
+            .iter()
+            .map(|v| v.as_deref().map_or("-".into(), field))
+            .collect();
+        let name = if s.name.is_empty() {
+            "-".into()
+        } else {
+            field(&s.name)
+        };
+        out.push(format!("series\t{name}\t{released}\t{}", values.join("\t")));
+    }
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use idiot_store::store::query::Reply;
+    use reqwest::StatusCode;
+
+    #[test]
+    fn lines_from_fixture() {
+        let path = format!(
+            "{}/src/testdata/store/metrics-channel.json",
+            env!("CARGO_MANIFEST_DIR")
+        );
+        let reply = Reply {
+            status: StatusCode::OK,
+            body: std::fs::read_to_string(path).unwrap(),
+            wants_refresh: false,
+        };
+        let m = metrics::parse_metrics(&reply).unwrap().unwrap();
+        assert_eq!(
+            lines(&m),
+            [
+                "status\tOK",
+                "date\t2026-11-27\t2026-11-28\t2026-11-29",
+                "series\tlatest/stable\t1\t120\t124\t131",
+                "series\tlatest/edge\t1\t7\t-\t9",
+                "series\t1.0/stable\t0\t3\t2\t0",
+            ]
+        );
+    }
+}

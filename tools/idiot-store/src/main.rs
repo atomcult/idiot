@@ -10,7 +10,7 @@
 //! those timestamps; `repair` strips base64 padding snapd can't read from a
 //! credential file, in place, and prints only `ok`, `repaired` or `padded`.
 //! `permissions`, `account`, `store-snaps`, `store-members`, `info`,
-//! `channel-maps`, `releases` and `probe` are the
+//! `channel-maps`, `releases`, `probe` and `metrics` are the
 //! read-only queries behind `idiot store`, printing tab-separated lines.
 //! `assertion` fetches an assertion (and with `--chain` its prerequisites)
 //! and prints the stream, only once every assertion has been fetched.
@@ -83,6 +83,11 @@ enum Commands {
     /// Whether a snap revision can be downloaded, anonymously and with the
     /// credential (statuses only; nothing is downloaded)
     Probe(ProbeArgs),
+    /// One store metric of a snap (publishers and collaborators,
+    /// package_metrics): `status <OK|NO DATA|FAIL>`, `date <d1> … <dn>`,
+    /// `series <name> <released 1|0|-> <v1> … <vn>` (- for no value), or
+    /// `refused permission <p>|not-collaborator`; --json the metric object
+    Metrics(MetricsArgs),
     /// Fetch an assertion by type and primary-key headers (header=value;
     /// snap-name= resolves snap-id, with snap-revision= a revision's
     /// sha3-384) and print the stream; --chain adds its prerequisites
@@ -178,6 +183,28 @@ pub struct ChannelMapsArgs {
 pub struct ReleasesArgs {
     #[command(flatten)]
     cred: CredArgs,
+    snap: String,
+}
+
+#[derive(Args)]
+pub struct MetricsArgs {
+    #[command(flatten)]
+    cred: CredArgs,
+    /// The store's ID, for looking the snap up (default: the global store)
+    #[arg(long)]
+    store: Option<String>,
+    /// The store's metric name, e.g. installed_base_by_channel
+    #[arg(long)]
+    metric: String,
+    /// First day, YYYY-MM-DD
+    #[arg(long)]
+    from: String,
+    /// Last day, YYYY-MM-DD
+    #[arg(long)]
+    to: String,
+    /// Print the store's metric object instead of lines
+    #[arg(long)]
+    json: bool,
     snap: String,
 }
 
@@ -286,6 +313,7 @@ fn main() -> ExitCode {
         Commands::ChannelMaps(args) => cmd::query::run_channel_maps(args),
         Commands::Releases(args) => cmd::query::run_releases(args),
         Commands::Probe(args) => cmd::query::run_probe(args),
+        Commands::Metrics(args) => cmd::metrics::run(args),
         Commands::Assertion(args) => cmd::query::run_assertion(args),
         Commands::Download(args) => cmd::download::run(args),
     };

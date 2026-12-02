@@ -1,0 +1,15 @@
+{
+  "metrics": [
+    {
+      "status": "OK",
+      "snap_id": "SnapIdCeDummyXXXXXXXXXXXXXXXXXXX",
+      "metric_name": "installed_base_by_channel",
+      "buckets": ["2026-11-27", "2026-11-28", "2026-11-29"],
+      "series": [
+        {"name": "latest/stable", "values": [120, 124, 131], "currently_released": true},
+        {"name": "latest/edge", "values": [7, null, 9], "currently_released": true},
+        {"name": "1.0/stable", "values": [3, 2, 0], "currently_released": false}
+      ]
+    }
+  ]
+}

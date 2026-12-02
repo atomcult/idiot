@@ -3,6 +3,7 @@ pub mod credential;
 pub mod download;
 pub mod explore;
 pub mod login;
+pub mod metrics;
 pub mod query;
 pub mod whoami;
 
@@ -135,8 +136,9 @@ pub(crate) fn error_message(json: &Value) -> String {
     if let Some(msg) = json.get("message").and_then(Value::as_str) {
         return msg.to_string();
     }
-    json.get("error_list")
-        .and_then(Value::as_array)
+    ["error_list", "error-list"]
+        .iter()
+        .find_map(|k| json.get(k).and_then(Value::as_array))
         .and_then(|e| e.first())
         .and_then(|first| first.get("message"))
         .and_then(Value::as_str)

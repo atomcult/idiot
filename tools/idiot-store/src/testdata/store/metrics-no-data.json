@@ -1,0 +1,11 @@
+{
+  "metrics": [
+    {
+      "status": "NO DATA",
+      "snap_id": "SnapIdCeDummyXXXXXXXXXXXXXXXXXXX",
+      "metric_name": "installed_base_by_channel",
+      "buckets": [],
+      "series": []
+    }
+  ]
+}

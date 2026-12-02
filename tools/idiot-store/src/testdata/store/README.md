@@ -25,3 +25,9 @@ the store served it anonymously on 2026-11-27.
 `info-pc-kernel.json` is a real, anonymous response for the public
 `pc-kernel` snap (`/v2/snaps/info/pc-kernel?fields=download,revision,version,created-at,architectures,type`,
 recorded 2026-11-27), trimmed to its `24` track. It holds no account data.
+
+`metrics-channel.json`, `metrics-no-data.json` and
+`metrics-403-permission.json` are synthetic: the shape of
+`POST /dev/api/snaps/metrics` answers as snapcraft's `MetricsResponse`
+model reads them (status, snap_id, metric_name, buckets, series with
+nullable values and currently_released), with a made-up snap ID.
