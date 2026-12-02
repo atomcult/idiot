@@ -1,0 +1,128 @@
+#!/usr/bin/env sh
+# cmd/assertion/list - the validation sets or confdb schemas the account has published
+# idiot: host
+# Usage: idiot assertion list validation-set|confdb-schema [<name>] [--sequence all|latest|<N>] [--tsv | --json] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+
+USAGE='idiot assertion list validation-set|confdb-schema [<name>] [--sequence all|latest|<N>] [--tsv | --json] [--cred <name>]'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Lists the validation sets or confdb schemas your account has published"
+	say "in the store, as your credential sees them: a validation set's name,"
+	say "sequence, revision, timestamp and snap count, or a confdb schema's name,"
+	say "revision, timestamp and view count."
+	echo >&2
+	help_heading "Options:"
+	help_option "--sequence latest" "Each validation set's latest sequence (the default)"
+	help_option "--sequence all" "Every sequence"
+	help_option "--sequence <N>" "Only sequence N"
+	help_option "--tsv" "Tab-separated, the same columns, no heading"
+	help_option "--json" "The headers of each assertion, as the store serves them"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+main() {
+	kind=''
+	name=''
+	sequence=''
+	format=table
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--tsv) format=tsv ;;
+		--json) format=json ;;
+		--sequence | --cred)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			case "${1}" in
+			--sequence) sequence="${2}" ;;
+			--cred) cred="${2}" ;;
+			esac
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			if [ -z "${kind}" ]; then
+				kind="${1}"
+			elif [ -z "${name}" ]; then
+				name="${1}"
+			else
+				die "usage: ${USAGE}"
+			fi
+			;;
+		esac
+		shift
+	done
+	case "${kind}" in
+	validation-set | confdb-schema) ;;
+	'') die "usage: ${USAGE}" ;;
+	*) die "${kind}: the store lists only validation-set and confdb-schema" ;;
+	esac
+	case "${kind}:${sequence}" in
+	*:) ;;
+	confdb-schema:*) die "--sequence is for validation sets: a confdb schema has revisions only" ;;
+	*:latest | *:all) ;;
+	*:*[!0-9]* | *:0*) die "--sequence ${sequence}: all, latest or a sequence number" ;;
+	esac
+	query_cred "${cred}" ||
+		die "listing what an account published needs a credential: idiot auth use <name>, or pass --cred <name>"
+	helper="$(store_helper)" || exit 1
+	rc=0
+	json=''
+	[ "${format}" != json ] || json=--json
+	# shellcheck disable=SC2154 # query_file is set by query_cred (creds.sh)
+	out="$("${helper}" published ${query_file:+--file "${query_file}"} \
+		${name:+--name "${name}"} ${sequence:+--sequence "${sequence}"} ${json:+"${json}"} "${kind}")" || rc=$?
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	*) die "could not list the account's ${kind}s (idiot-store exit ${rc})" ;;
+	esac
+	case "${out}" in
+	refused"	"permission*)
+		die "$(permission_alternatives "listing ${kind}s" "$(printf '%s' "${out}" | cut -f3)" "assertion list ${kind}")"
+		;;
+	refused*) die "the store refused to list ${kind}s: $(printf '%s' "${out}" | cut -f3-)" ;;
+	esac
+	if [ "${format}" = json ]; then
+		printf '%s\n' "${out}"
+		exit 0
+	fi
+	# validation-set: account name seq rev time snaps; confdb-schema: account name rev time views
+	if [ "${kind}" = validation-set ]; then
+		rows="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "validation-set" { print $3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 }' |
+			sort -t "$(printf '\t')" -k1,1 -k2,2n)"
+		heading='name	sequence	revision	timestamp	snaps'
+	else
+		rows="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "confdb-schema" { print $3 "\t" $4 "\t" $5 "\t" $6 }' | sort)"
+		heading='name	revision	timestamp	views'
+	fi
+	if [ -z "${rows}" ]; then
+		at=''
+		case "${sequence}" in '' | all | latest) ;; *) at=" at sequence ${sequence}" ;; esac
+		say "the account has published no ${kind}${name:+ named ${name}}${at}"
+		exit 0
+	fi
+	if [ "${format}" = tsv ]; then
+		printf '%s\n' "${rows}"
+		exit 0
+	fi
+	stdout_colors
+	printf '%s\n%s\n' "${heading}" "${rows}" | awk -F '\t' -v b="${OUT_BOLD}" -v r="${OUT_RESET}" '
+		{ for (i = 1; i <= NF; i++) { cell[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } if (NF > nf) nf = NF; n = NR }
+		END {
+			for (l = 1; l <= n; l++) {
+				line = ""
+				for (i = 1; i <= nf; i++) line = line sprintf(i < nf ? "%-" w[i] "s  " : "%s", cell[l, i])
+				print (l == 1 ? b line r : line)
+			}
+		}'
+}
+main "$@"

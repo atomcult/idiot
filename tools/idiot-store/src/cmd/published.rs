@@ -31,8 +31,30 @@ fn refusal_line(r: Refusal) -> String {
 
 pub fn run_published(args: PublishedArgs) -> Result<(), Failure> {
     let kind = kind(&args.kind)?;
+    let only = match args.sequence.as_str() {
+        "latest" => None,
+        "all" => Some(None),
+        n if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) && !n.starts_with('0') => {
+            Some(Some(n.to_string()))
+        }
+        n => {
+            return Err(Failure::local(format!(
+                "--sequence {n}: latest, all or a sequence number"
+            )))
+        }
+    };
+    if kind == Kind::ConfdbSchema && only.is_some() {
+        return Err(Failure::local("--sequence is for validation sets"));
+    }
     let mut auth = auth(&args.cred)?;
-    match published::published(&mut auth, kind, args.name.as_deref(), args.all)? {
+    let answer =
+        published::published(&mut auth, kind, args.name.as_deref(), only.is_some())?.map(|list| {
+            match &only {
+                Some(Some(n)) => list.into_iter().filter(|p| p.sequence() == *n).collect(),
+                _ => list,
+            }
+        });
+    match answer {
         Ok(list) if args.json => {
             let headers: Vec<_> = list.into_iter().map(|p| p.headers).collect();
             let out = serde_json::to_string_pretty(&headers)

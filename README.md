@@ -419,6 +419,7 @@ $ idiot assertion edit kiosk.model             # ...or from a signed file (or - 
 $ idiot assertion new model --from-store canonical/ubuntu-core-26-amd64   # Canonical's snaps, your model
 $ idiot assertion check kiosk.json             # snapd's rules, offline
 $ idiot assertion sign kiosk.json -k brand-key # snap sign, then the signature checked
+$ idiot assertion list validation-set          # what your account has published (--sequence all)
 ```
 
 Drafts are the unsigned JSON `snap sign` takes, every scalar a string.
@@ -488,6 +489,12 @@ with `snap sign` (which asks for the passphrase: idiot only passes the
 key's name) and reports the result's signature as `assertion show
 --remote` sees it. It writes `kiosk.model` (or `<name>.assert`) beside
 the draft, or stdout with `-o -`.
+
+`assertion list validation-set` (or `confdb-schema`) lists what your
+account has published, from the store's own records: each validation
+set's latest sequence with its revision, timestamp and snap count
+(`--sequence all` for every one, `--sequence 3` for one), or each confdb
+schema's revision and view count. `--tsv` and `--json` are for scripts.
 
 ---
 

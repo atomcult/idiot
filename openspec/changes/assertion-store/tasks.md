@@ -25,7 +25,7 @@
   - With none published, stderr says so and the command exits 0.
   - Refusals use the missing-permission message the other store queries use.
   - Verify by hand with the user's credential, after asking them, on a real account, and check that `--tsv` has no escapes when piped through `cat -v`.
-- [ ] 2.2 Add `list` to `cmd/assertion/help` and the README's assertion section, and update `skills/using-idiot/references/commands.md` and SKILL.md's task table. Run `make check`, then commit `feat(assertion): list what the account has published`.
+- [x] 2.2 Add `list` to `cmd/assertion/help` and the README's assertion section, and update `skills/using-idiot/references/commands.md` and SKILL.md's task table. Run `make check`, then commit `feat(assertion): list what the account has published`.
 
 ## 3. idiot assertion push
 

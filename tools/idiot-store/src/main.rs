@@ -227,9 +227,10 @@ pub struct PublishedArgs {
     /// Only this name
     #[arg(long)]
     name: Option<String>,
-    /// Every sequence of each validation set, not only the latest
-    #[arg(long)]
-    all: bool,
+    /// Which sequences of each validation set: latest (the default), all,
+    /// or a number
+    #[arg(long, default_value = "latest")]
+    sequence: String,
     /// Print the headers as a JSON array instead of lines
     #[arg(long)]
     json: bool,

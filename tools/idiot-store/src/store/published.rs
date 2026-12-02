@@ -99,6 +99,11 @@ impl Published {
         }
     }
 
+    /// The sequence header as text (`-` without one).
+    pub fn sequence(&self) -> String {
+        text(&self.headers["sequence"])
+    }
+
     /// The `publish` line: `published <type> <account> <name> <sequence|->
     /// <revision>`.
     pub fn published_line(&self, kind: Kind) -> String {

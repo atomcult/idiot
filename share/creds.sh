@@ -321,6 +321,20 @@ creds_with_permission() {
     return 0
 }
 
+# Print that "$1" (e.g. "listing validation sets") needs permission $2 and
+# how to get it: the saved credentials that have it and `idiot <$3> --cred
+# <first>`, or how to create one with it.
+permission_alternatives() {
+    _pa="$(creds_with_permission "${2}" | paste -sd ' ' -)"
+    if [ -n "${_pa}" ]; then
+        printf '%s needs %s, which %s has: idiot %s --cred %s' \
+            "${1}" "${2}" "$(printf '%s' "${_pa}" | sed 's/ /, /g')" "${3}" "${_pa%% *}"
+    else
+        printf '%s needs a credential with %s: idiot auth add <name> --permissions %s,package_access' \
+            "${1}" "${2}" "${2}"
+    fi
+}
+
 # Store permissions idiot knows: name, then what it lets a credential do.
 # The first seven (package_*) are what `snapcraft export-login` grants by
 # default, and what `idiot auth add` grants unless told otherwise.
