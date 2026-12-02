@@ -193,6 +193,10 @@ main() {
 		validate_cred_name "${cred}"
 		require_cred "${cred}"
 	}
+	if [ -n "${vm_name}" ]; then
+		[ -z "${from}${from_store}" ] || die "--name and --from/--from-store can't both be given"
+		as_control_from_vm "${vm_name}"
+	fi
 	if [ -n "${from}${from_store}" ]; then
 		if [ -n "${from_store}" ]; then
 			as_source_fetch "${type}" "${from_store}"

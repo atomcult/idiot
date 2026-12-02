@@ -46,7 +46,8 @@ use std::io::{Read, Write};
 const USAGE: &str =
     "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema|confdb-control>
        idiot-helper draft read <file|->
-       idiot-helper draft check <file|->";
+       idiot-helper draft check <file|->
+       idiot-helper draft triples <file|->";
 
 const TYPES: &[&str] = &[
     "model",
@@ -65,6 +66,7 @@ pub fn run(args: &[String]) -> u8 {
             write(ty, &text)
         }),
         ["read", path] => read_input(path).and_then(|b| read(&b)),
+        ["triples", path] => read_input(path).and_then(|b| triples(&b)),
         ["check", path] => {
             return match read_input(path) {
                 Ok(b) => check_cmd(&b),
@@ -502,6 +504,44 @@ pub fn read(bytes: &[u8]) -> Res<String> {
         }
     }
     Ok(out)
+}
+
+/// A confdb-control's delegations (a draft or the signed assertion), one
+/// `<operator>\t<view>\t<authentication>` line each, sorted: what `idiot vm
+/// control` lists and compares.
+pub fn triples(bytes: &[u8]) -> Res<String> {
+    let o = parse_draft(bytes)?;
+    if draft_type(&o)? != "confdb-control" {
+        return Err((1, "not a confdb-control".into()));
+    }
+    let strs = |g: &Value, k: &str| -> Vec<String> {
+        g.get(k)
+            .and_then(Value::as_array)
+            .map(|a| {
+                a.iter()
+                    .filter_map(|v| v.as_str().map(String::from))
+                    .collect()
+            })
+            .unwrap_or_default()
+    };
+    let mut out: Vec<String> = Vec::new();
+    for g in o
+        .get("groups")
+        .and_then(Value::as_array)
+        .into_iter()
+        .flatten()
+    {
+        for op in strs(g, "operators") {
+            for v in strs(g, "views") {
+                for a in strs(g, "authentications") {
+                    out.push(format!("{op}\t{v}\t{a}\n"));
+                }
+            }
+        }
+    }
+    out.sort();
+    out.dedup();
+    Ok(out.concat())
 }
 
 // ---- check ---------------------------------------------------------------
@@ -1880,6 +1920,18 @@ mod tests {
                  "authentications": ["operator-key"]},
                 {"operators": ["aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY"], "views": ["my-brand/network/wifi-state"],
                  "authentications": ["operator-key", "store"]}]})
+    }
+
+    #[test]
+    fn confdb_control_triples() {
+        let t = triples(control().to_string().as_bytes()).unwrap();
+        assert_eq!(
+            t,
+            "aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY\tmy-brand/network/wifi-state\toperator-key\n\
+             aB3dE5fG7hJ9kL1mN3pQ5rS7tU9vW1xY\tmy-brand/network/wifi-state\tstore\n\
+             op-account\tmy-brand/network/wifi-setup\toperator-key\n"
+        );
+        assert!(triples(confdb().to_string().as_bytes()).is_err());
     }
 
     #[test]

@@ -635,6 +635,7 @@ do_run() {
 			help_command "ack" "Add signed assertions to a running VM"
 			help_command "remodel" "Remodel a running VM to a signed model"
 			help_command "validate" "Enforce, monitor or list a running VM's validation sets"
+			help_command "control" "Show or apply a running VM's confdb delegations"
 			help_command "logs" "Print a VM's journal, a snap's logs or the console log"
 			help_command "ssh" "SSH into a running VM"
 			help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
@@ -2035,6 +2036,185 @@ do_validate() {
 	esac
 }
 
+# ---- confdb delegations: vm control -----------------------------------------
+
+# Sets ctl_brand, ctl_model and ctl_serial from the VM's serial assertion;
+# dies when it has none yet.
+_control_device() {
+	_cd="$(_guest snap model --serial --assertion 2>/dev/null)" ||
+		die "VM '${name}' has no serial yet — snapd signs a confdb-control with the device key, which needs a serial (a model whose brand has a serial vault, or Canonical's)"
+	_cd_h() { printf '%s\n' "${_cd}" | awk -v k="${1}:" '/^$/ { exit } $1 == k { print $2; exit }'; }
+	ctl_brand="$(_cd_h brand-id)"
+	ctl_model="$(_cd_h model)"
+	ctl_serial="$(_cd_h serial)"
+	[ -n "${ctl_serial}" ] || die "VM '${name}' has no serial yet — snapd signs a confdb-control with the device key, which needs a serial"
+}
+
+# Writes the VM's current confdb-control (signed, as snap known gives it;
+# empty when there is none) to $1.
+_control_current() {
+	_guest snap known confdb-control >"${1}" 2>/dev/null || : >"${1}"
+}
+
+# Prints confdb-control file $1's delegations as triples (empty for an
+# empty file).
+_control_triples() {
+	[ -s "${1}" ] || return 0
+	"${ctl_h}" draft triples "${1}" || die "can't read the confdb-control in ${2:-${1}}"
+}
+
+# Sends one delegate or undelegate ($1) for operator $2, authentication $3
+# and views $4 (one per line) to the VM's snapd; dies with its message.
+_control_send() {
+	_cs_views="$(printf '%s\n' "${4}" | awk 'NF { printf "%s\"%s\"", (n++ ? "," : ""), $0 }')"
+	_cs_body="{\"action\":\"${1}\",\"operator-id\":\"${2}\",\"views\":[${_cs_views}],\"authentications\":[\"${3}\"]}"
+	_cs_out="$(printf '%s' "${_cs_body}" |
+		VM_SSH_EXTRA='-o BatchMode=yes -o ConnectTimeout=5' vm_ssh "${port}" "${lp_user}" \
+			sudo -n snap debug api -X POST -H 'Content-Type: application/json' /v2/confdb 2>&1)" ||
+		die "snapd refused to ${1} for ${2} in VM '${name}': ${_cs_out}"
+	case "${_cs_out}" in
+	*'"type": "error"'* | *'"type":"error"'*)
+		die "snapd refused to ${1} for ${2} in VM '${name}' (POST /v2/confdb): $(printf '%s' "${_cs_out}" | sed -n 's/.*"message": *"\([^"]*\)".*/\1/p' | head -n 1)"
+		;;
+	esac
+}
+
+do_control() {
+	name=''
+	json=0
+	yes=0
+	file=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot vm control <vm> [--json]"
+			say "       idiot vm control <vm> <file.json> [--yes]"
+			echo >&2
+			help_heading "Options:"
+			help_option "--json" "Print the delegations as a confdb-control draft"
+			help_option "--yes" "Apply without asking"
+			echo >&2
+			say "The VM's confdb delegations: one line per operator, view and"
+			say "authentication. Given a draft (${CYAN}idiot assertion new confdb-control${RESET}),"
+			say "delegates and undelegates through snapd's POST /v2/confdb on the VM"
+			say "until they match it, so that the device signs a new confdb-control."
+			say "The VM needs a serial, and ${BOLD}experimental.confdb${RESET} and"
+			say "${BOLD}experimental.remote-device-management${RESET} on: idiot never sets them."
+			exit 0
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name requires an argument"
+			name="${2}"
+			shift
+			;;
+		--json) json=1 ;;
+		--yes | -y) yes=1 ;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			if [ -z "${name}" ] && [ -z "${file}" ] && ! { [ -f "${1}" ] && [ $# -eq 1 ]; }; then
+				name="${1}"
+			elif [ -z "${file}" ]; then
+				file="${1}"
+			else
+				die "usage: idiot vm control <vm> [<file.json>] [--json] [--yes]"
+			fi
+			;;
+		esac
+		shift
+	done
+	[ -z "${file}" ] || [ "${json}" -eq 0 ] || die "--json prints the VM's delegations; with a file, vm control applies it"
+	ctl_h="$(helper idiot-helper)" || exit 1
+	if [ -n "${file}" ]; then
+		[ -f "${file}" ] || die "file not found: ${file}"
+		_ctl_type="$("${ctl_h}" draft read "${file}" 2>/dev/null | sed -n '1s/^t\t//p')"
+		[ "${_ctl_type}" = confdb-control ] || die "${file} isn't a confdb-control draft (write one with: idiot assertion new confdb-control)"
+		_ctl_chk="$("${ctl_h}" draft check "${file}" 2>/dev/null)" || {
+			printf '%s\n' "${_ctl_chk}" | awk -F '\t' '$1 == "error" { print "  ✗ " $2 " " $3 }' >&2
+			die "${file} has errors — fix them (idiot assertion edit ${file}); nothing changed"
+		}
+	fi
+	_vm_target
+	_control_device
+	ctl_work="$(mktemp -d)" || die "can't create a temporary directory"
+	trap 'rm -rf "${ctl_work:?}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	_control_current "${ctl_work}/current"
+
+	if [ -z "${file}" ]; then
+		if [ "${json}" -eq 0 ]; then
+			_control_triples "${ctl_work}/current" "VM ${name}"
+			return 0
+		fi
+		if [ -s "${ctl_work}/current" ]; then
+			"${ctl_h}" draft read "${ctl_work}/current" >"${ctl_work}/current.read" ||
+				die "can't read the confdb-control in VM ${name}"
+			"${ctl_h}" draft write confdb-control <"${ctl_work}/current.read"
+		else
+			printf 'h\tbrand-id\t%s\nh\tmodel\t%s\nh\tserial\t%s\n' "${ctl_brand}" "${ctl_model}" "${ctl_serial}" |
+				"${ctl_h}" draft write confdb-control
+		fi
+		return 0
+	fi
+
+	# the draft is for this device
+	"${ctl_h}" draft read "${file}" >"${ctl_work}/draft"
+	_cd_get() { awk -F '\t' -v k="${1}" '$1 == "h" && $2 == k { print $3; exit }' "${ctl_work}/draft"; }
+	for _k in brand-id:"${ctl_brand}" model:"${ctl_model}" serial:"${ctl_serial}"; do
+		_want="$(_cd_get "${_k%%:*}")"
+		[ "${_want}" = "${_k#*:}" ] ||
+			die "${file} is for ${_k%%:*} ${_want:-(none)}, and VM '${name}' has ${_k#*:} — nothing changed"
+	done
+	# snapd's features, which idiot never turns on
+	for _f in confdb remote-device-management; do
+		[ "$(_guest snap get system "experimental.${_f}" 2>/dev/null)" = true ] ||
+			die "experimental.${_f} isn't enabled in VM '${name}' — turn it on there: idiot vm ssh --name ${name} -- sudo snap set system experimental.${_f}=true"
+	done
+	_guest snap debug api --help >/dev/null 2>&1 ||
+		die "VM '${name}' has a snapd without snap debug api — vm control needs a newer snapd in the guest"
+	_guest_sudo control
+
+	_control_triples "${ctl_work}/current" "VM ${name}" | sort >"${ctl_work}/have"
+	_control_triples "${file}" | sort >"${ctl_work}/want"
+	comm -13 "${ctl_work}/have" "${ctl_work}/want" >"${ctl_work}/add"
+	comm -23 "${ctl_work}/have" "${ctl_work}/want" >"${ctl_work}/drop"
+	if [ ! -s "${ctl_work}/add" ] && [ ! -s "${ctl_work}/drop" ]; then
+		say "VM ${BOLD}${name}${RESET}'s delegations already match ${file}"
+		return 0
+	fi
+	[ ! -s "${ctl_work}/add" ] || {
+		say "Delegate in VM ${BOLD}${name}${RESET}:"
+		awk -F '\t' '{ printf "  + %s  %s  (%s)\n", $1, $2, $3 }' "${ctl_work}/add" >&2
+	}
+	[ ! -s "${ctl_work}/drop" ] || {
+		say "Undelegate in VM ${BOLD}${name}${RESET}:"
+		awk -F '\t' '{ printf "  - %s  %s  (%s)\n", $1, $2, $3 }' "${ctl_work}/drop" >&2
+	}
+	_confirm "vm control" "Apply these to VM ${BOLD}${name}${RESET}?" || {
+		say "Nothing changed"
+		return 0
+	}
+	# delegations first: stopped halfway, an operator keeps access a moment
+	# longer rather than losing what it should keep
+	for _kind in add drop; do
+		_action=delegate
+		[ "${_kind}" = add ] || _action=undelegate
+		awk -F '\t' '{ print $1 "\t" $3 }' "${ctl_work}/${_kind}" | sort -u |
+			while IFS="$(printf '\t')" read -r _op _auth; do
+				_views="$(awk -F '\t' -v o="${_op}" -v a="${_auth}" '$1 == o && $3 == a { print $2 }' "${ctl_work}/${_kind}")"
+				_control_send "${_action}" "${_op}" "${_auth}" "${_views}"
+			done || exit 1
+	done
+	_control_current "${ctl_work}/after"
+	_rev="$("${ctl_h}" draft read "${ctl_work}/after" 2>/dev/null | sed -n '2p' | cut -f 5)"
+	_control_triples "${ctl_work}/after" "VM ${name}" | sort >"${ctl_work}/now"
+	if cmp -s "${ctl_work}/now" "${ctl_work}/want"; then
+		say "VM ${BOLD}${name}${RESET} signed confdb-control revision ${_rev:-?}: its delegations match ${file}"
+	else
+		say "${YELLOW}warning:${RESET} VM ${BOLD}${name}${RESET}'s confdb-control (revision ${_rev:-?}) still differs from ${file} — see: idiot vm control ${name}"
+	fi
+}
+
 do_install() {
 	name=''
 	dangerous=0
@@ -2317,6 +2497,10 @@ main() {
 	ack)
 		shift
 		do_ack "$@"
+		;;
+	control)
+		shift
+		do_control "$@"
 		;;
 	remodel)
 		shift

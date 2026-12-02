@@ -18,8 +18,8 @@
 
 ## 2. `vm control`
 
-- [ ] 2.1 In `cmd/vm`, add `vm control <vm> [--json]`. Over ssh it runs `snap known confdb-control`, then prints one line per operator, view and authentication, or the draft with `--json` (through `idiot-helper draft read`). Verify: by hand on a VM, or the guest check in 2.4.
-- [ ] 2.2 Add `vm control <vm> <file.json> [--yes]`:
+- [x] 2.1 In `cmd/vm`, add `vm control <vm> [--json]`. Over ssh it runs `snap known confdb-control`, then prints one line per operator, view and authentication, or the draft with `--json` (through `idiot-helper draft read`). Verify: by hand on a VM, or the guest check in 2.4.
+- [x] 2.2 Add `vm control <vm> <file.json> [--yes]`:
   - check the device (`snap model --serial --assertion`) and the features (`snap get system experimental`), and that `snap debug api` exists;
   - compute the delegate and undelegate groups from the triples;
   - show them and confirm;
@@ -27,7 +27,7 @@
   - re-read and report the new revision.
 
   Verify: `make check`, and the guest check in 2.4.
-- [ ] 2.3 Add `assertion new confdb-control --name <vm>`, filling the device and the current groups from 2.1's reads. Verify: on a VM with a delegation, the draft matches `vm control <vm> --json`.
-- [ ] 2.4 Add a booted-guest bare-host check, alongside `vm-system-user`'s guest checks: enable both features on the guest, delegate one view, list it, remove it, list again. It runs only when the guest fixture has a serial. Verify: bare-host with the guest fixtures, or ask the user.
-- [ ] 2.5 Document `vm control` in the README and the skill. Note that it needs a VM with a serial and the two experimental features, and that idiot doesn't enable them. Verify: grep.
-- [ ] 2.6 Run `make check` until it passes, then commit: `feat(vm): show and apply confdb delegations with vm control`.
+- [x] 2.3 Add `assertion new confdb-control --name <vm>`, filling the device and the current groups from 2.1's reads. Verify: on a VM with a delegation, the draft matches `vm control <vm> --json`.
+- [x] 2.4 Add a booted-guest bare-host check, alongside `vm-system-user`'s guest checks: enable both features on the guest, delegate one view, list it, remove it, list again. It runs only when the guest fixture has a serial. Verify: bare-host with the guest fixtures, or ask the user.
+- [x] 2.5 Document `vm control` in the README and the skill. Note that it needs a VM with a serial and the two experimental features, and that idiot doesn't enable them. Verify: grep.
+- [x] 2.6 Run `make check` until it passes, then commit: `feat(vm): show and apply confdb delegations with vm control`.

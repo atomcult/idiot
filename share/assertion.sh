@@ -1387,6 +1387,20 @@ EOF
     as_put x groups "${_acd}"
 }
 
+# Start a confdb-control from VM $1: its device and current delegations,
+# as idiot vm control <vm> --json gives them.
+as_control_from_vm() {
+    _acv_h="$(helper idiot-helper)" || exit 1
+    "${IDIOT_ROOT}/cmd/vm" control --name "${1}" --json >"${work}/vm-control.json" ||
+        exit 1
+    "${_acv_h}" draft read "${work}/vm-control.json" >"${work}/vm-control.read" ||
+        die "can't read VM ${1}'s confdb-control"
+    # the device's own revision and time are not the draft's
+    awk -F '\t' '!($1 == "t" || $1 == "o") && !($1 == "h" && ($2 == "revision" || $2 == "timestamp"))' \
+        "${work}/vm-control.read" >>"${as_rec}"
+    say "${DIM}Starting from VM ${1}'s device and delegations${RESET}"
+}
+
 # A confdb-control's headers: the device it is for.
 as_control_headers() {
     as_header brand-id "Brand (account ID)" '' 1

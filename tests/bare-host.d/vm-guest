@@ -118,6 +118,29 @@ if [ -f "${dir}/kiosk-2.model" ]; then
 		fail "vm-guest: vm remodel: rc ${rc}, $(printf '%s' "${o}" | tail -n 3 | tr '\n' '|')"
 fi
 
+# confdb delegations, when the device has a serial (a brand with a serial
+# vault): turn the features on in the guest, delegate one view, list it,
+# remove it, list again
+if g snap model --serial >/dev/null 2>&1; then
+	g sudo -n snap set system experimental.confdb=true experimental.remote-device-management=true >/dev/null 2>&1
+	brand="$(g snap model --serial --assertion 2>/dev/null | awk '/^$/ { exit } $1 == "brand-id:" { print $2 }')"
+	idiot assertion new confdb-control --name guest --delegate "bare-op=${brand}/network/wifi-setup" \
+		--no-edit -o "${work}/control.json" </dev/null >/dev/null 2>&1
+	o="$(idiot vm control guest "${work}/control.json" --yes 2>&1)" && rc=0 || rc=$?
+	[ "${rc}" -eq 0 ] && idiot vm control guest 2>/dev/null | grep -q "^bare-op	${brand}/network/wifi-setup	operator-key$" &&
+		ok "vm-guest: vm control delegates a view, and lists it" ||
+		fail "vm-guest: vm control delegate: rc ${rc}, $(printf '%s' "${o}" | tail -n 2 | tr '\n' '|')"
+	g snap model --serial --assertion 2>/dev/null >"${work}/serial"
+	sh_h() { awk -v k="${1}:" '/^$/ { exit } $1 == k { print $2; exit }' "${work}/serial"; }
+	idiot assertion new confdb-control --set brand-id="$(sh_h brand-id)" --set model="$(sh_h model)" \
+		--set serial="$(sh_h serial)" --no-edit -o "${work}/none.json" </dev/null >/dev/null 2>&1
+	idiot vm control guest "${work}/none.json" --yes >/dev/null 2>&1
+	! idiot vm control guest 2>/dev/null | grep -q '^bare-op' &&
+		ok "vm-guest: vm control undelegates it again" || fail "vm-guest: vm control undelegate: $(idiot vm control guest 2>&1)"
+else
+	ok "vm-guest: vm control skipped (the guest has no serial)"
+fi
+
 o="$(idiot vm stop --timeout 120 guest 2>&1)"
 printf '%s' "${o}" | grep -q 'Stopped VM guest' && ok "vm-guest: vm stop" || fail "vm-guest: vm stop: ${o}"
 [ "$(sha256sum <"${dir}/core.img")" = "${sum}" ] && ok "vm-guest: the image is unchanged" ||
