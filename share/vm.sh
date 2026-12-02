@@ -5,7 +5,14 @@
 # Every VM has a state directory, ${IDIOT_VM_DIR}/<name> (a symlink when
 # the VM was created with --state-dir), holding vm.conf (key=value lines,
 # never sourced), its disk overlay, UEFI variables, TPM state, serial logs,
-# qemu.pid and qmp.sock.
+# qemu.pid and qmp.sock, and boot.pid while an idiot vm boot of it runs.
+#
+# A boot claims its VM and its ports: under ${IDIOT_VM_DIR}/.boot.lock (a
+# directory holding its owner's pid, taken over from a dead owner) it
+# checks the VM isn't running or being booted, picks its ports, records
+# them in vm.conf and writes boot.pid (its own pid), then unlocks. Until
+# that process exits (a detached boot: once qemu runs, which then holds
+# the VM) the VM counts as booting, and its recorded ports as taken.
 
 IDIOT_VM_DIR="${IDIOT_VM_DIR:-${IDIOT_DATA_HOME}/vm}"
 
@@ -93,6 +100,52 @@ vm_running() {
     vm_pid "${1}" >/dev/null
 }
 
+# Print the pid of the idiot vm boot that is starting VM $1 and succeed:
+# its boot.pid names a live process, not this one, running cmd/vm.
+vm_booting() {
+    _vb_file="$(vm_dir "${1}")/boot.pid"
+    [ -f "${_vb_file}" ] || return 1
+    _vb="$(tr -dc '0-9' <"${_vb_file}")"
+    [ -n "${_vb}" ] && [ "${_vb}" != "$$" ] && kill -0 "${_vb}" 2>/dev/null || return 1
+    tr '\0' ' ' <"/proc/${_vb}/cmdline" 2>/dev/null | grep -q 'cmd/vm' || return 1
+    printf '%s' "${_vb}"
+}
+
+# Take the boot lock (see the top of this file), waiting up to 30 s for
+# another boot to finish picking its ports; a dead owner's lock is taken
+# over.
+vm_boot_lock() {
+    mkdir -p "${IDIOT_VM_DIR}" || die "can't create ${IDIOT_VM_DIR}"
+    _vbl="${IDIOT_VM_DIR}/.boot.lock"
+    _vbl_n=0
+    until mkdir "${_vbl}" 2>/dev/null; do
+        _vbl_pid="$(tr -dc '0-9' <"${_vbl}/pid" 2>/dev/null)"
+        if [ -n "${_vbl_pid}" ] && ! kill -0 "${_vbl_pid}" 2>/dev/null; then
+            rm -rf "${_vbl:?}"
+            continue
+        fi
+        _vbl_n=$((_vbl_n + 1))
+        # a lock with no pid yet is being taken right now; one that stays
+        # without a pid is a stopped taker's
+        if [ -z "${_vbl_pid}" ] && [ "${_vbl_n}" -gt 20 ]; then
+            rm -rf "${_vbl:?}"
+            continue
+        fi
+        [ "${_vbl_n}" -le 300 ] ||
+            die "another idiot vm boot (pid ${_vbl_pid:-?}) is still picking its ports — try again, or remove ${_vbl}"
+        sleep 0.1
+    done
+    printf '%s\n' "$$" >"${_vbl}/pid"
+    vm_boot_locked=1
+}
+
+# Release the boot lock if this process holds it.
+vm_boot_unlock() {
+    [ "${vm_boot_locked:-0}" -eq 1 ] || return 0
+    rm -rf "${IDIOT_VM_DIR:?}/.boot.lock"
+    vm_boot_locked=0
+}
+
 # Print the names of all VMs, one per line.
 vm_names() {
     [ -d "${IDIOT_VM_DIR}" ] || return 0
@@ -145,11 +198,13 @@ vm_port_free() {
     "${_vpf_h}" port-free "${1}"
 }
 
-# Print the running VM other than $2 that forwards host port $1 (as its
-# ssh port or a --port forward) and succeed; fail when none does.
+# Print the VM other than $2, running or being booted, that forwards host
+# port $1 (as its ssh port or a --port forward) and succeed; fail when none
+# does.
 vm_port_holder() {
-    for _vph in $(vm_running_names); do
+    for _vph in $(vm_names); do
         [ "${_vph}" != "${2}" ] || continue
+        vm_running "${_vph}" || vm_booting "${_vph}" >/dev/null || continue
         for _vph_p in "$(vm_conf_get "${_vph}" ssh_port)" $(vm_conf_get "${_vph}" ports); do
             [ "${_vph_p%%:*}" != "${1}" ] || {
                 printf '%s' "${_vph}"

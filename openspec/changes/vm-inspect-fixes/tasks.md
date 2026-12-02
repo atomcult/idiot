@@ -27,14 +27,14 @@
 
 ## 3. Boot claims
 
-- [ ] 3.1 In `share/vm.sh`, add:
+- [x] 3.1 In `share/vm.sh`, add:
   - `vm_boot_lock` and `vm_boot_unlock` (a `.boot.lock` directory under `IDIOT_VM_DIR` with the owner's pid; a dead owner's lock is taken over);
   - `vm_booting <name>` (`boot.pid` names a live process running `cmd/vm`).
 
   Make `vm_port_holder` count VMs that are running or booting. Update the module's header comment. Verify: `make check`, and 3.3's checks.
-- [ ] 3.2 In `do_run`, take the lock before the "already running" check, and refuse a VM that is `vm_booting` (saying it is being booted). Under the lock, pick the ports, record `ssh_port` and `ports`, write `boot.pid`, then unlock. Remove `boot.pid` in `_cleanup`, and make sure every `die` before the unlock releases the lock. Verify: run `idiot vm boot --detach --name a blank.img & idiot vm boot --detach --name a blank.img` and check one fails saying `a` is being booted. Run the same with `--name a` and `--name b` and check the two ssh ports differ.
-- [ ] 3.3 Add both concurrent cases to `tests/bare-host.d/vm-second`, and check that no `.boot.lock` or live `boot.pid` is left after `vm stop`. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.4 Run `make check` until it passes, then commit: `fix(vm): claim a VM and its ports from the moment a boot picks them`.
+- [x] 3.2 In `do_run`, take the lock before the "already running" check, and refuse a VM that is `vm_booting` (saying it is being booted). Under the lock, pick the ports, record `ssh_port` and `ports`, write `boot.pid`, then unlock. Remove `boot.pid` in `_cleanup`, and make sure every `die` before the unlock releases the lock. Verify: run `idiot vm boot --detach --name a blank.img & idiot vm boot --detach --name a blank.img` and check one fails saying `a` is being booted. Run the same with `--name a` and `--name b` and check the two ssh ports differ.
+- [x] 3.3 Add both concurrent cases to `tests/bare-host.d/vm-second`, and check that no `.boot.lock` or live `boot.pid` is left after `vm stop`. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 3.4 Run `make check` until it passes, then commit: `fix(vm): claim a VM and its ports from the moment a boot picks them`.
 
 ## 4. `vm reset`, `vm delete` and `vm tpm`
 

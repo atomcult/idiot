@@ -359,21 +359,29 @@ _build_machine_flags() {
 	fi
 }
 
-# Stops the VM's swtpm (if started), unless a detached qemu runs on with
-# it (swtpm's --terminate ends it with qemu).
+# Releases the boot lock and this boot's claim on the VM (boot.pid), and
+# stops the VM's swtpm (if started) unless a detached qemu runs on with it
+# (swtpm's --terminate ends it with qemu).
 _cleanup() {
+	vm_boot_unlock
+	if [ -n "${name:-}" ] && [ "$(cat "$(vm_dir "${name}")/boot.pid" 2>/dev/null)" = "$$" ]; then
+		rm -f "$(vm_dir "${name}")/boot.pid"
+	fi
 	[ "${detached:-0}" -eq 0 ] || return 0
 	[ -z "${tpm_pidfile:-}" ] || vm_swtpm_stop "${tpm_pidfile%/*}"
 }
 
-# Uses the VM's state directory for its firmware, TPM and disk state.
-# Sets workdir and installs the cleanup trap.
-_setup_workdir() {
-	workdir="$(vm_dir "${name}")"
+# Installs the cleanup trap: from the boot lock on, every exit runs it.
+_set_traps() {
 	trap _cleanup EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+}
+
+# Uses the VM's state directory for its firmware, TPM and disk state.
+_setup_workdir() {
+	workdir="$(vm_dir "${name}")"
 }
 
 # Makes the VM's name refer to --state-dir $state_dir: a symlink from its
@@ -707,9 +715,15 @@ do_run() {
 
 	# the state directory and everything qemu, swtpm and idiot write there
 	umask 077
-	# before anything is written: a port that isn't free creates nothing
+	# claim the VM and its ports (released on exit, and once they are
+	# recorded); before anything is written: a port that isn't free
+	# creates nothing
+	_set_traps
+	vm_boot_lock
 	! vm_running "${name}" ||
 		die "VM '${name}' is running (ssh port $(vm_conf_get "${name}" ssh_port)) — connect with: idiot vm ssh --name ${name}"
+	! _booting="$(vm_booting "${name}")" ||
+		die "VM '${name}' is being booted by another idiot vm boot (pid ${_booting}) — wait for it, then: idiot vm ssh --name ${name}"
 	prev_port="$(vm_conf_get "${name}" ssh_port)"
 	_given_hosts=''
 	for _p in ${ports}; do
@@ -765,6 +779,9 @@ do_run() {
 	# recorded ones too: the host may have changed since
 	_check_size "${memory}" "${cpus}"
 	vm_conf_set "${name}" ports "${ports}"
+	vm_conf_set "${name}" ssh_port "${ssh_port}"
+	printf '%s\n' "$$" >"$(vm_dir "${name}")/boot.pid"
+	vm_boot_unlock
 	[ -f "${image}" ] || die "image not found: ${image} (VM '${name}' was created from it)"
 
 	vm_find_qemu "${arch}" ||
@@ -774,7 +791,6 @@ do_run() {
 	_setup_workdir
 	_check_socket_paths
 
-	vm_conf_set "${name}" ssh_port "${ssh_port}"
 	fwds="hostfwd=tcp::${ssh_port}-:22"
 	for _p in ${ports}; do
 		fwds="${fwds},hostfwd=tcp::${_p%%:*}-:${_p##*:}"

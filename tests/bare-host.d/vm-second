@@ -23,7 +23,7 @@ installed vm && installed tpm || {
 work="$(mktemp -d)"
 export IDIOT_VM_DIR="${work}/vm"
 cleanup() {
-	for n in a b c size cross i386; do
+	for n in a b c size cross i386 race race2; do
 		idiot vm stop --force "${n}" >/dev/null 2>&1
 	done
 	rm -rf "${work:?}"
@@ -104,6 +104,28 @@ out="$(idiot vm boot --detach --no-gfx --arch i386 --name i386 "${work}/two.img"
 	printf '%s' "${out}" | grep -q "i386 boots QEMU's BIOS" && row i386 | grep -q ' running ' &&
 	ok "vm-second: an i386 VM starts on QEMU's BIOS, saying so" || fail "vm-second: i386: ${out}"
 idiot vm stop --force i386 >/dev/null 2>&1
+
+# two boots at once: one VM boots once, two VMs get two ports
+idiot vm boot --detach --no-gfx --name race "${work}/two.img" </dev/null >"${work}/r1" 2>&1 &
+idiot vm boot --detach --no-gfx --name race "${work}/two.img" </dev/null >"${work}/r2" 2>&1 &
+wait
+[ "$(pgrep -fc "qemu-system.*${IDIOT_VM_DIR}/race/")" -eq 1 ] &&
+	cat "${work}/r1" "${work}/r2" | grep -qE "VM 'race' is (being booted|running)" &&
+	ok "vm-second: one VM booted twice at once runs once, the other boot refused" ||
+	fail "vm-second: race: $(pgrep -fc "qemu-system.*${IDIOT_VM_DIR}/race/") qemu, $(cat "${work}/r1" "${work}/r2" | tr '\n' '|')"
+idiot vm stop --force race >/dev/null 2>&1
+idiot vm boot --detach --no-gfx --name race "${work}/two.img" </dev/null >/dev/null 2>&1 &
+idiot vm boot --detach --no-gfx --name race2 "${work}/two.img" </dev/null >/dev/null 2>&1 &
+wait
+p1="$(row race | awk '{ print $4 }')"
+p2="$(row race2 | awk '{ print $4 }')"
+[ -n "${p1}" ] && [ -n "${p2}" ] && [ "${p1}" != "${p2}" ] &&
+	ok "vm-second: two VMs booted at once get different ssh ports" || fail "vm-second: ports at once: '${p1}' '${p2}'"
+idiot vm stop --force race >/dev/null 2>&1
+idiot vm stop --force race2 >/dev/null 2>&1
+[ ! -e "${IDIOT_VM_DIR}/.boot.lock" ] && [ ! -e "${IDIOT_VM_DIR}/race/boot.pid" ] && [ ! -e "${IDIOT_VM_DIR}/race2/boot.pid" ] &&
+	ok "vm-second: no boot lock or boot claim left after the boots" ||
+	fail "vm-second: left: $(find "${IDIOT_VM_DIR}" -maxdepth 2 -name "*boot*" | tr '\n' ' ')"
 
 # b recorded 18080:80 before: it moves up while a has 18080
 out="$(idiot vm boot --detach --no-gfx --name b "${work}/one.img" </dev/null 2>&1)" ||
