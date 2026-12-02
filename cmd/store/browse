@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # cmd/store/browse - explore the active store's snaps, channel maps and revisions
 # idiot: host
-# Usage: idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions]] [--cred <name>]
+# Usage: idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]
 
 . "$(dirname "${0}")/../../share/common.sh"
 include arch.sh
@@ -10,7 +10,7 @@ include stores.sh
 include fzf.sh
 
 TAB="$(printf '\t')"
-USAGE='idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions]] [--cred <name>]'
+USAGE='idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]'
 
 usage() {
 	help_heading "Usage:" "${USAGE}"
@@ -43,6 +43,8 @@ usage() {
 	help_option "--revisions" "With --tsv: one row per revision (snap, revision,"
 	help_option "" "version, arches, status, uploaded, channels, base,"
 	help_option "" "confinement, grade)"
+	help_option "--components" "With --tsv: one row per channel component (snap, channel,"
+	help_option "" "arch, snap revision, component, kind, revision, version)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 }
 
@@ -71,7 +73,7 @@ _check_arches() {
 _parse() {
 	f_arch='' f_channel='' f_version='' f_revision='' f_type='' f_base=''
 	f_conf='' f_since='' f_status='' f_unrel='' f_name='' f_publisher='' f_vis=''
-	names='' tsv=0 revisions=0 cred=''
+	names='' tsv=0 revisions=0 components=0 cred=''
 	while [ "$#" -gt 0 ]; do
 		case "${1}" in
 		--arch)
@@ -148,6 +150,7 @@ _parse() {
 			;;
 		--tsv) tsv=1 ;;
 		--revisions) revisions=1 ;;
+		--components) components=1 ;;
 		--cred)
 			_needs_value "${1}" "${2:-}"
 			cred="${2}"
@@ -173,6 +176,10 @@ _parse() {
 	fi
 	[ "${revisions}" -eq 0 ] || [ "${tsv}" -eq 1 ] ||
 		_usage_error "--revisions goes with --tsv (the explorer shows revisions when a snap is opened)"
+	[ "${components}" -eq 0 ] || [ "${revisions}" -eq 0 ] ||
+		_usage_error "--components and --revisions don't go together: components are listed per channel"
+	[ "${components}" -eq 0 ] || [ "${tsv}" -eq 1 ] ||
+		_usage_error "--components goes with --tsv (the explorer's previews show components)"
 }
 
 # Whether any filter on a snap's rows was given.
@@ -303,6 +310,14 @@ _channel_rows() {
 	awk -F '\t' -v OFS='\t' '
 		$1 == "snap" { pub = $4; vis = $5 }
 		$1 == "channel" { print $2, $3, $4, $5, $6, $7, $9, $10, $11, pub, vis }' "${dir}/map.${1}"
+}
+
+# Snap $1's component rows for the channel rows that pass the filters:
+# snap, channel, arch, snap revision, component, kind, revision, version.
+_component_rows() {
+	_channel_rows "${1}" | _filter channel | awk -F '\t' -v OFS='\t' '
+		FNR == NR { keep[$2, $3] = 1; next }
+		$1 == "component" && (($3, $4) in keep) { print $2, $3, $4, $5, $6, $7, $8, $9 }' - "${dir}/map.${1}"
 }
 
 # Snap $1's revision rows: snap, revision, version, arches, status,
@@ -519,6 +534,8 @@ _print_tsv() {
 		fi
 		if [ "${revisions}" -eq 1 ]; then
 			_revision_rows "${_pt}" | _filter revision | cut -f1-10
+		elif [ "${components}" -eq 1 ]; then
+			_component_rows "${_pt}"
 		else
 			_channel_rows "${_pt}" | _filter channel
 		fi
@@ -607,6 +624,7 @@ _preview_snap() {
 			printf "\n%spublisher%s %s  %s  %stype%s %s\n\n", d, r, pub, vis, d, r, type
 		}' ARGV_name="${1}" "${dir}/map.${1}" >&2
 	_rows_grid "${1}" >&2
+	_components_grid "${1}" >&2
 	if _row_filters; then
 		echo >&2
 		say "${DIM}(filtered)${RESET}"
@@ -636,6 +654,37 @@ _rows_grid() {
 				for (i = 1; i <= na; i++) {
 					c = cell[chans[n], arches[i]]; if (c == "") c = "-"
 					printf "  %s%-" (i < na ? aw[arches[i]] : 0) "s%s", (arches[i] == t ? b : ""), c, (arches[i] == t ? r : "")
+				}
+				printf "\n"
+			}
+		}'
+}
+
+# Snap $1's components as a grid for the target architecture: one row per
+# channel, one column per component ("revision version"). Nothing for a
+# snap without components.
+_components_grid() {
+	_component_rows "${1}" | awk -F '\t' -v t="$(_target)" -v d="${DIM}" -v r="${RESET}" '
+		$3 == t {
+			if (!($2 in seen_c)) { seen_c[$2] = 1; chans[++nc] = $2 }
+			if (!($5 in seen_k)) { seen_k[$5] = 1; comps[++nk] = $5 }
+			cell[$2, $5] = ($8 == "-" ? $7 : $7 " " $8)
+			if (length($2) > cw) cw = length($2)
+			if (length(cell[$2, $5]) > w[$5]) w[$5] = length(cell[$2, $5])
+		}
+		END {
+			if (nk == 0) exit
+			for (i = 1; i <= nk; i++) for (j = i + 1; j <= nk; j++) if (comps[j] < comps[i]) { x = comps[i]; comps[i] = comps[j]; comps[j] = x }
+			if (length("components") > cw) cw = length("components")
+			for (i = 1; i <= nk; i++) if (length(comps[i]) > w[comps[i]]) w[comps[i]] = length(comps[i])
+			printf "\n%s%-" cw "s", d, "components"
+			for (i = 1; i <= nk; i++) printf "  %-" (i < nk ? w[comps[i]] : 0) "s", comps[i]
+			printf "  (%s)%s\n", t, r
+			for (n = 1; n <= nc; n++) {
+				printf "%-" cw "s", chans[n]
+				for (i = 1; i <= nk; i++) {
+					c = cell[chans[n], comps[i]]; if (c == "") c = "-"
+					printf "  %-" (i < nk ? w[comps[i]] : 0) "s", c
 				}
 				printf "\n"
 			}
@@ -685,6 +734,19 @@ EOF
 	_pr_line sha3-384 "${_pr_sha}"
 	_pr_line created "${_pr_up}"
 	[ "${_pr_status}" = - ] || _pr_line status "${_pr_status}"
+	if [ "${3}" != - ]; then
+		# component snap ch arch snaprev name kind rev ver created size sha
+		_pr_comp="$(awk -F '\t' -v ch="${3}" -v a="${4}" '$1 == "component" && $3 == ch && $4 == a { print $6 "\t" $7 "\t" $8 "\t" $9 "\t" $11 }' "${dir}/map.${1}")"
+		if [ -n "${_pr_comp}" ]; then
+			echo >&2
+			say "${DIM}components:${RESET}"
+			printf '%s\n' "${_pr_comp}" | while IFS="${TAB}" read -r _pc_name _pc_kind _pc_rev _pc_ver _pc_size; do
+				printf '%s\t%s\t%s\t%s\t%s\n' "${_pc_name}" "${_pc_kind}" "${_pc_rev}" "${_pc_ver}" "$(_size "${_pc_size}")"
+			done | awk -F '\t' -v d="${DIM}" -v r="${RESET}" '
+				{ for (i = 1; i <= 5; i++) { c[NR, i] = $i; if (length($i) > w[i]) w[i] = length($i) } n = NR }
+				END { for (l = 1; l <= n; l++) printf "  %-" w[1] "s  %s%-" w[2] "s%s  %-" w[3] "s  %-" w[4] "s  %s\n", c[l, 1], d, c[l, 2], r, c[l, 3], c[l, 4], c[l, 5] }' >&2
+		fi
+	fi
 	_pr_refused="$(_refusal "${1}")"
 	if [ -n "${_pr_refused}" ]; then
 		echo >&2

@@ -616,7 +616,8 @@ $ idiot store metrics ce-dummy --metric country --tsv | sort -k3 -n | tail
 `idiot store browse` explores the store in fzf: the snaps `store snaps`
 lists (or the ones you name), each one's channel map in the preview, and,
 when you open a snap, its channel map and every revision (released or
-not, when your credential may read the history). Enter on a row prints
+not, when your credential may read the history), with each channel's
+components where the snap has them. Enter on a row prints
 snap, channel, architecture and revision; Escape goes back. Filters
 narrow the list and the rows, and `--tsv` prints the rows instead:
 
@@ -627,6 +628,7 @@ $ idiot store browse --version '1.4*' --tsv           # where is 1.4 released?
 $ idiot store browse --publisher alice --private      # alice's private snaps
 $ idiot store browse ce-dummy --unreleased --revisions --tsv
 $ idiot store browse hello core22 --tsv               # public snaps work without a credential
+$ idiot store browse pc-kernel --tsv --components --channel 26.04/stable   # one row per component
 ```
 
 `store snaps` lists a whole brand store only for its admins, with a

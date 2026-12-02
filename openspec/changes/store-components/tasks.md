@@ -26,11 +26,11 @@
 
 ## 4. Components in `idiot store browse`
 
-- [ ] 4.1 Add `_component_rows` and, in `_preview_snap`, a channel × component grid for the target architecture under the channel grid, shown only when the snap has components. Verify by running the preview entry point (`browse __preview snap …`) on a cached map built from the fixture: a snap with components shows the grid, and `ce-dummy` doesn't.
-- [ ] 4.2 In `_preview_row`, add a "components" block for channel rows (name, kind, revision, version, size). Verify the same way for a `latest/edge` row.
-- [ ] 4.3 Add `--tsv --components` (snap, channel, arch, snap revision, name, kind, revision, version) through the channel-row filters, and refuse it with `--revisions` before contacting the store. Verify in `tests/bare-host.d/store`, offline, that the combination is refused. Verify against the live store with the user that `--tsv` alone is unchanged.
-- [ ] 4.4 Update browse's help, the README's browse section and `references/commands.md`. Verify that the help lists the new TSV columns in order.
-- [ ] 4.5 Run `make check`, then commit: `feat(store): components in store browse`.
+- [x] 4.1 Add `_component_rows` and, in `_preview_snap`, a channel × component grid for the target architecture under the channel grid, shown only when the snap has components. Verify by running the preview entry point (`browse __preview snap …`) on a cached map built from the fixture: a snap with components shows the grid, and `ce-dummy` doesn't.
+- [x] 4.2 In `_preview_row`, add a "components" block for channel rows (name, kind, revision, version, size). Verify the same way for a `latest/edge` row.
+- [x] 4.3 Add `--tsv --components` (snap, channel, arch, snap revision, name, kind, revision, version) through the channel-row filters, and refuse it with `--revisions` before contacting the store. Verify in `tests/bare-host.d/store`, offline, that the combination is refused. Verify against the live store with the user that `--tsv` alone is unchanged.
+- [x] 4.4 Update browse's help, the README's browse section and `references/commands.md`. Verify that the help lists the new TSV columns in order.
+- [x] 4.5 Run `make check`, then commit: `feat(store): components in store browse`.
 
 ## 5. Integration
 
