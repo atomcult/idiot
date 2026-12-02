@@ -142,7 +142,7 @@ store, as the credential sees it.
 | `idiot pkg install ./file.deb` | A local package (unverified, `local` in `pkg list`, dependencies from Ubuntu, kept by upgrade). Static binaries go in `~/snap/idiot/common/bin`, found by `idiot run` |
 | `idiot pkg provides <command>` | The Ubuntu packages that ship a command (`rg` → ripgrep, `fdfind` → fd-find), offline |
 | `idiot pkg list` / `search <term>` / `show <pkg>` | Installed (TSV: name, version, asked\|dependency, source) / name and description search / details and what an install would fetch |
-| `idiot clean [containers \| snaps \| pkg] [-n] [--yes]` | Remove snapcraft build containers / unasserted snaps / idiot pkg's download cache (none: all three); `-n` lists what would go (confirm first) |
+| `idiot clean [containers \| snaps \| pkg \| eval \| complete] [-n] [--yes]` | Remove snapcraft build containers / sideloaded snaps (never the idiot snap it runs from) / idiot pkg's download cache / stale eval files (older than a day, the user's own) / Tab completion's cache (none: all five; e.g. `idiot clean eval`, which doctor suggests for stale eval files); `-n` lists what would go (confirm first) |
 | `idiot version [--short]` | Version |
 
 ## Development checkouts

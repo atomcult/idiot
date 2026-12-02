@@ -847,6 +847,18 @@ idiot: credential 'ci' expires in 3d — renew with: idiot auth add
 
 ## Troubleshooting
 
+`idiot clean` removes what piles up, after listing it and asking
+(`-n` only lists, `--yes` doesn't ask):
+
+```
+$ idiot clean containers                       # snapcraft's leftover LXD build containers
+$ idiot clean snaps                            # sideloaded (x<N>) snaps, never idiot itself
+$ idiot clean pkg                              # idiot pkg's download cache
+$ idiot clean eval                             # eval files interrupted commands left
+$ idiot clean complete                         # Tab completion's cache of snap names
+$ idiot clean -n                               # all five, listed
+```
+
 When something doesn't work, run `idiot doctor`. It checks the shell
 integration, the install, every tool idiot's commands use (and which copy
 they'd run: yours or a snap component's), KVM and the VM firmware,

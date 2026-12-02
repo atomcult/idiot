@@ -4,7 +4,8 @@
 # Real uses, each with an expected result: the bundled tool must find its
 # data (magic database, nmap's services and scripts, CA certificates, pci
 # IDs) and helpers (mtr-packet, gdb's python, the swtpm TCTI) inside the
-# component, and the wrappers in snap/local/wrap/ must work. Run as root.
+# component, and the wrappers in snap/local/wrap/ must work; clean snaps
+# leaves the sideloaded idiot out. Run as root.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -116,3 +117,10 @@ if installed tpm; then
 	expect "tpm: tpm2_pcrread through the swtpm TCTI (dlopen via RPATH)" 'sha256:' \
 		idiot run tpm2_pcrread --tcti=swtpm:host=localhost,port=2321 sha256:0
 fi
+
+# idiot clean snaps never offers idiot itself (sideloaded here, x<N>)
+out="$(idiot clean snaps -n 2>&1)"
+snap list idiot 2>/dev/null | awk 'NR == 2 { exit !($3 ~ /^x/) }' &&
+	! printf '%s\n' "${out}" | grep -qw idiot &&
+	ok "clean: snaps -n doesn't list the sideloaded idiot it runs from" ||
+	fail "clean snaps -n: ${out}"
