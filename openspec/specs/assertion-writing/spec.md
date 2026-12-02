@@ -496,7 +496,8 @@ refusing to overwrite an existing file. A system-user's file SHALL be mode
 0600. It SHALL then report the signed assertion's signature status on
 stderr, as `idiot assertion show --remote` determines it. For a validation
 set written to a file, it SHALL end with a line on stderr suggesting
-`idiot assertion push <file>`. It SHALL exit
+`idiot assertion push <file>`; for a model written to a file, with a line
+suggesting `idiot image build <file>`. It SHALL exit
 non-zero, writing nothing, when `check` finds an error or `snap sign`
 fails. It SHALL never read, copy, export or print a private key or
 passphrase, and SHALL leave the passphrase prompt to `snap sign`. It SHALL
@@ -529,6 +530,14 @@ be a host command.
 #### Scenario: Push suggested
 - **WHEN** the user signs the validation-set draft `base-set-4.json` and `base-set-4.assert` is written
 - **THEN** stderr ends with a line suggesting `idiot assertion push base-set-4.assert`
+
+#### Scenario: Image build suggested
+- **WHEN** the user signs the model draft `kiosk.json` and `kiosk.model` is written
+- **THEN** stderr ends with a line suggesting `idiot image build kiosk.model`
+
+#### Scenario: No suggestion on stdout
+- **WHEN** the user signs a model with `-o -`
+- **THEN** stderr has no `idiot image build` line
 
 ### Requirement: Editing an assertion from the store
 `idiot assertion edit model <brand-id>/<model>`, `idiot assertion edit
