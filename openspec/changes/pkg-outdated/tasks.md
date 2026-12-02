@@ -1,7 +1,7 @@
 ## 1. Security fixes recorded as such
 
-- [ ] 1.1 In `tools/idiot-helper/src/pkg.rs` `merge`, keep the `security` record when a name and version occur in several pockets. Update the doc comment. Verify: `cargo test -p idiot-helper` with a unit test merging the same version from `updates` and `security` (in either order) that gives `security`.
-- [ ] 1.2 Run `make check` until it passes, then commit: `fix(pkg): record a version in both update pockets as security`.
+- [x] 1.1 In `tools/idiot-helper/src/pkg.rs` `merge`, keep the `security` record when a name and version occur in several pockets. Update the doc comment. Verify: `cargo test -p idiot-helper` with a unit test merging the same version from `updates` and `security` (in either order) that gives `security`.
+- [x] 1.2 Run `make check` until it passes, then commit: `fix(pkg): record a version in both update pockets as security`.
 
 ## 2. `idiot pkg outdated` and `upgrade --dry-run`
 

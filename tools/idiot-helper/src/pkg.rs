@@ -306,6 +306,28 @@ fn newest(pkgs: Vec<Pkg>) -> BTreeMap<String, Pkg> {
     by
 }
 
+/// Every distinct (name, version) in merged order, keeping a `security`
+/// record over another pocket's: Ubuntu copies a security fix into
+/// `-updates` too, and it should still say where it came from.
+fn distinct_merged(pkgs: Vec<Pkg>) -> Vec<Pkg> {
+    let mut at: HashMap<(String, String), usize> = HashMap::new();
+    let mut out: Vec<Pkg> = Vec::new();
+    for p in pkgs {
+        match at.get(&(p.name.clone(), p.version.clone())) {
+            Some(&i) => {
+                if p.pocket == "security" {
+                    out[i] = p;
+                }
+            }
+            None => {
+                at.insert((p.name.clone(), p.version.clone()), out.len());
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
 /// Every distinct (name, version), in no particular order.
 fn distinct(pkgs: Vec<Pkg>) -> Vec<Pkg> {
     let mut seen = BTreeSet::new();
@@ -915,6 +937,8 @@ pub fn strip(args: &[String]) -> u8 {
 }
 
 /// pkg-merge <release index> <pocket>=<component>=<Packages[.xz]>...
+/// Every version of every package, newest first; a version in several
+/// pockets is recorded once, as `security` when that is one of them.
 pub fn merge(args: &[String]) -> u8 {
     let u = "pkg-merge <release index> <pocket>=<component>=<Packages[.xz]>...";
     let Some((release, rest)) = args.split_first() else {
@@ -945,7 +969,7 @@ pub fn merge(args: &[String]) -> u8 {
     }
     // every version: the resolver picks among them (a base package's
     // exact pin may need an older one)
-    let mut all = distinct(all);
+    let mut all = distinct_merged(all);
     all.sort_by(|a, b| {
         a.name
             .cmp(&b.name)
@@ -1737,6 +1761,25 @@ mod tests {
             pocket: "release".into(),
             ..Pkg::default()
         }
+    }
+
+    #[test]
+    fn security_wins_a_tie() {
+        let at = |pocket: &str| Pkg {
+            pocket: pocket.into(),
+            ..p("libevent", "2.1.12-10ubuntu0.2", "")
+        };
+        for order in [["updates", "security"], ["security", "updates"]] {
+            let got = distinct_merged(vec![
+                p("libevent", "2.1.12-10", ""),
+                at(order[0]),
+                at(order[1]),
+            ]);
+            assert_eq!(got.len(), 2);
+            assert_eq!(got[1].pocket, "security");
+        }
+        let got = distinct_merged(vec![at("updates"), at("release")]);
+        assert_eq!(got[0].pocket, "updates");
     }
 
     fn uni(pkgs: Vec<Pkg>, base: &[(&str, &str)]) -> Universe {
