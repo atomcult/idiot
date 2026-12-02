@@ -13,6 +13,11 @@
 #   sector-size         the partition table's sector size
 #   label               the first recovery system's label
 #   model               its model assertion
+#   systems.tsv         label, brand-id, model, revision, grade, timestamp per
+#                       recovery system under the seed's systems/
+#   modeenv.tsv         key, value: modeenv's mode, recovery_system,
+#                       current_recovery_systems, good_recovery_systems
+#                       (when ubuntu-data is readable)
 #   model-headers.tsv   header, value: the model's one-line headers, plus
 #                       the gadget and kernel it names
 #   model-snaps.tsv     name, type, default channel, presence per snap in
@@ -23,6 +28,32 @@
 #                       encrypted
 #   preseeded           yes or no
 #   state.json          snapd's state, when ubuntu-data is readable
+
+# The model assertion on stdin as one line: label $1, then its brand-id,
+# model, revision (0 when absent), grade and timestamp, tab-separated
+# (headers end at the first blank line).
+model_identity() {
+    awk -v l="${1}" '
+        /^$/ { exit }
+        /^[a-z-]+: / { i = index($0, ":"); h[substr($0, 1, i - 1)] = substr($0, i + 2) }
+        END { print l "\t" h["brand-id"] "\t" h["model"] "\t" (h["revision"] == "" ? 0 : h["revision"]) "\t" h["grade"] "\t" h["timestamp"] }'
+}
+
+# The four modeenv keys the Systems view reads, from modeenv on stdin, as
+# key<TAB>value lines.
+modeenv_keys() {
+    awk -F= '$1 == "mode" || $1 == "recovery_system" || $1 == "current_recovery_systems" || $1 == "good_recovery_systems" {
+        print $1 "\t" substr($0, length($1) + 2) }'
+}
+
+# Print the systems file idiot-helper's --systems reads for work directory
+# $1 (from image_load): a seed was read, its systems, modeenv.
+image_systems() {
+    printf 'source\tseed\n'
+    awk '{ print "seed\t" $0 }' "${1}/systems.tsv" 2>/dev/null
+    awk '{ print "modeenv\t" $0 }' "${1}/modeenv.tsv" 2>/dev/null
+    return 0
+}
 
 # Run sfdisk once on image $1 and record its partitions in $2: the sector
 # size (512 without a table) and one line per partition, in table order.
@@ -75,8 +106,16 @@ image_offset() {
 # snaps from image $1 (ubuntu-seed at offset $3) in $2.
 image_read_model() {
     mdir -b -i "${1}@@${3}" '::/systems' 2>/dev/null |
-        head -1 | sed 's|.*/\(.*\)/$|\1|; s|\r||' >"${2}/label"
+        sed 's|.*/\(.*\)/$|\1|; s|\r||' | grep -v '^$' >"${2}/labels" || :
+    head -n 1 "${2}/labels" >"${2}/label"
     _irm_label="$(cat "${2}/label")"
+    # every recovery system: its model's identity headers
+    : >"${2}/systems.tsv"
+    while IFS= read -r _irm_l; do
+        mcopy -i "${1}@@${3}" "::/systems/${_irm_l}/model" - 2>/dev/null |
+            model_identity "${_irm_l}" >>"${2}/systems.tsv"
+    done <"${2}/labels"
+    rm -f "${2}/labels"
     : >"${2}/model"
     [ -z "${_irm_label}" ] ||
         mcopy -i "${1}@@${3}" "::/systems/${_irm_label}/model" - \
@@ -150,9 +189,9 @@ image_read_data() {
         printf 'encrypted\n' >"${2}/first-boot"
         return 0
     fi
-    _ird_mode="$(debugfs -R 'cat /system-data/var/lib/snapd/modeenv' \
-        "${1}?offset=${_ird_off}" 2>/dev/null |
-        awk -F= '/^mode=/ { print $2; exit }')"
+    debugfs -R 'cat /system-data/var/lib/snapd/modeenv' \
+        "${1}?offset=${_ird_off}" 2>/dev/null | modeenv_keys >"${2}/modeenv.tsv"
+    _ird_mode="$(awk -F '\t' '$1 == "mode" { print $2; exit }' "${2}/modeenv.tsv")"
     if [ "${_ird_mode}" = run ]; then
         printf 'complete\n' >"${2}/first-boot"
     elif [ -n "${_ird_mode}" ]; then

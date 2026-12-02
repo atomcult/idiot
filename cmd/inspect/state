@@ -41,6 +41,20 @@ _redact_from() {
 	redacted="$(sed 's/^redacted //' "${work}/count")"
 }
 
+# The shell snippet that prints a Core system's systems-file lines from
+# its own filesystem: the seed's systems (each model's identity headers)
+# and modeenv's four keys. Needs no root: both are world-readable on
+# Core. Run here (--local) or in a VM over ssh.
+# shellcheck disable=SC2016 # expanded by the shell that runs it, not here
+SYSTEMS_SNIPPET='printf "source\tseed\n"
+for m in /var/lib/snapd/seed/systems/*/model; do
+	[ -r "$m" ] || continue
+	l="${m%/model}"; l="${l##*/}"
+	awk -v l="$l" "/^\$/ { exit } /^[a-z-]+: / { i = index(\$0, \":\"); h[substr(\$0, 1, i - 1)] = substr(\$0, i + 2) } END { print \"seed\t\" l \"\t\" h[\"brand-id\"] \"\t\" h[\"model\"] \"\t\" (h[\"revision\"] == \"\" ? 0 : h[\"revision\"]) \"\t\" h[\"grade\"] \"\t\" h[\"timestamp\"] }" "$m"
+done
+[ -r /var/lib/snapd/modeenv ] && awk -F= "\$1 == \"mode\" || \$1 == \"recovery_system\" || \$1 == \"current_recovery_systems\" || \$1 == \"good_recovery_systems\" { print \"modeenv\t\" \$1 \"\t\" substr(\$0, length(\$1) + 2) }" /var/lib/snapd/modeenv
+exit 0'
+
 # Prints file $1's kind from its first bytes: json, qcow2 or image.
 _kind() {
 	if [ "$(head -c 4 "${1}" | od -An -tx1 | tr -d ' \n')" = 514649fb ]; then
@@ -66,6 +80,7 @@ _from_image() {
 	[ -s "${work}/image/state.json" ] ||
 		die "${2:-${1}} has no snapd state yet — it hasn't completed its first boot"
 	_redact "${work}/image/state.json" "${dest}"
+	image_systems "${work}/image" >"${work}/systems"
 	rm -rf "${work:?}/image"
 }
 
@@ -90,6 +105,7 @@ _from_qcow2() {
 # Reads this machine's snapd state into ${dest}.
 _from_local() {
 	source_label="this machine"
+	sh -c "${SYSTEMS_SNIPPET}" >"${work}/systems" 2>/dev/null || :
 	if [ "$(id -u)" -eq 0 ]; then
 		[ -f "${SNAPD_STATE}" ] || die "no snapd state on this machine (${SNAPD_STATE})"
 		_redact "${SNAPD_STATE}" "${dest}"
@@ -129,6 +145,10 @@ _from_vm() {
 	fi
 	pipe_fail="can't read ${SNAPD_STATE} in VM '${name}'"
 	_redact_from _guest sudo -n cat "${SNAPD_STATE}"
+	# the seed's systems and modeenv, without sudo (an old guest without
+	# systems/ gives none)
+	_guest sh -c "$(shell_quote "${SYSTEMS_SNIPPET}")" >"${work}/systems" 2>/dev/null ||
+		printf 'source\tseed\n' >"${work}/systems"
 }
 
 # Reads the state from the source given into ${dest}.
@@ -155,7 +175,7 @@ _read_source() {
 # A terminal it can't use (too small, TERM=dumb) fails saying why.
 _explore() {
 	_ex_rc=0
-	"${helper}" ui state "${state}" ${view:+--view "${view}"} \
+	"${helper}" ui state "${state}" ${view:+--view "${view}"} --systems "${work}/systems" \
 		--source "${source_label}" --redacted "${redacted}" 2>"${work}/ui.err" || _ex_rc=$?
 	case "${_ex_rc}" in
 	0) ;;
@@ -188,8 +208,9 @@ main() {
 			help_heading "Options:"
 			help_option "--name <vm>" "Read an idiot vm VM's state (running or stopped)"
 			help_option "--local" "Read this machine's state (through sudo)"
-			help_option "--view <view>" "Open on snaps, connections, changes or tree"
-			help_option "--json" "Print the redacted state on stdout"
+			help_option "--view <view>" "Open on snaps, connections, changes, systems or tree"
+			help_option "--json" "Print the redacted state on stdout (with --view systems:"
+			help_option "" "the recovery systems, as a JSON array)"
 			help_option "-o <file>" "Save the redacted state to <file> (mode 0600)"
 			help_option "--force" "Overwrite the -o file"
 			echo >&2
@@ -198,7 +219,7 @@ main() {
 			say "other secrets are always redacted before anything is shown or saved."
 			echo >&2
 			help_heading "Explorer keys:"
-			help_option "1-4  Tab" "Snaps, Connections, Changes, Tree"
+			help_option "1-5  Tab" "Snaps, Connections, Changes, Systems, Tree"
 			help_option "Enter  Backspace" "Open (tasks, the tree at an item), back"
 			help_option "/" "Filter as you type (Esc clears it)"
 			help_option "?  q" "All the keys, quit"
@@ -212,8 +233,8 @@ main() {
 		--local) from_local=1 ;;
 		--view)
 			case "${2:-}" in
-			snaps | connections | changes | tree) view="${2}" ;;
-			*) die "--view takes snaps, connections, changes or tree" ;;
+			snaps | connections | changes | systems | tree) view="${2}" ;;
+			*) die "--view takes snaps, connections, changes, systems or tree" ;;
 			esac
 			shift
 			;;
@@ -238,7 +259,9 @@ main() {
 	[ "${from_local}" -eq 0 ] || _n=$((_n + 1))
 	[ "${_n}" -eq 1 ] || die "${USAGE}"
 	{ [ "${json}" -eq 1 ] && [ -n "${out}" ]; } && die "${USAGE}"
-	{ [ "${json}" -eq 1 ] || [ -n "${out}" ]; } && [ -n "${view}" ] && die "${USAGE}"
+	# --json with --view only for systems (the merged rows); -o never
+	[ -z "${out}" ] || [ -z "${view}" ] || die "${USAGE}"
+	{ [ "${json}" -eq 1 ] && [ -n "${view}" ] && [ "${view}" != systems ]; } && die "${USAGE}"
 
 	# before reading anything: a script that forgot --json fails here, not
 	# after sudo or ssh
@@ -259,6 +282,9 @@ main() {
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
 	trap 'exit 129' HUP
+	# a state file or stdin has no seed; the image, VM and --local
+	# sources replace this with what they read
+	printf 'source\tstate-only\n' >"${work}/systems"
 
 	if [ -n "${out}" ]; then
 		dest="${out}"
@@ -267,7 +293,12 @@ main() {
 	elif [ "${json}" -eq 1 ]; then
 		dest="${work}/state.json"
 		_read_source
-		cat "${dest}"
+		if [ "${view}" = systems ]; then
+			"${helper}" snapd-state --systems "${work}/systems" --json-systems "${dest}" ||
+				die "couldn't list the recovery systems"
+		else
+			cat "${dest}"
+		fi
 	else
 		dest="${work}/state.json"
 		state="${dest}"

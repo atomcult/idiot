@@ -21,6 +21,25 @@ model_text() {
 		END { if (b != "" && m != "") printf "%s/%s", b, m }' "${work}/model-headers.tsv"
 }
 
+# Prints the seed's recovery systems: label, brand-id/model, revision,
+# marked from modeenv (left off when ubuntu-data can't be read).
+print_recovery_systems() {
+	[ -s "${work}/systems.tsv" ] || return 0
+	say "${BOLD}Recovery systems:${RESET}"
+	_prs_from="$(awk -F '\t' '$1 == "recovery_system" { print $2 }' "${work}/modeenv.tsv" 2>/dev/null)"
+	_prs_rec="$(awk -F '\t' '$1 == "current_recovery_systems" { print $2 }' "${work}/modeenv.tsv" 2>/dev/null)"
+	awk -F '\t' -v from="${_prs_from}" -v rec=",${_prs_rec}," -v c="${CYAN}" -v d="${DIM}" -v r="${RESET}" '
+		{ n++; l[n] = $1; m[n] = $2 "/" $3; v[n] = $4; if (length($1) > lw) lw = length($1); if (length(m[n]) > mw) mw = length(m[n]) }
+		END {
+			for (i = 1; i <= n; i++) {
+				marks = ""
+				if (l[i] == from) marks = "installed from"
+				if (index(rec, "," l[i] ",")) marks = marks (marks == "" ? "" : ", ") "recovery"
+				printf "  %s%-" lw "s%s  %-" mw "s  %srevision %s%s%s\n", c, l[i], r, m[i], d, v[i], r, (marks == "" ? "" : "  " marks)
+			}
+		}' "${work}/systems.tsv" >&2
+}
+
 # Prints the default channel the model gives snap $1
 model_channel() {
 	awk -F '\t' -v n="${1}" '$1 == n { print $3; exit }' "${work}/model-snaps.tsv"
@@ -114,6 +133,7 @@ main() {
 
 	model=$(model_text)
 	say "${BOLD}Model:${RESET}       ${model:-${YELLOW}unknown${RESET}}"
+	print_recovery_systems
 	say "${BOLD}Pre-seeded:${RESET}  $(cat "${work}/preseeded")"
 	say "${BOLD}First boot:${RESET}  $(first_boot_text "$(cat "${work}/first-boot")")"
 	echo >&2

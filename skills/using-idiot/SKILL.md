@@ -114,6 +114,7 @@ command reference.
 | Fetch what a channel has | `idiot assertion fetch snap-revision <snap> [<channel>]` (default stable, the target arch) |
 | Is an assertion valid | `idiot assertion show pc.model` (exit 1 on a bad signature) |
 | What snapd did (changes, kept revisions) | `idiot inspect state --name a` (or a state.json, an image, `--local`; secrets always redacted; `--json` for scripts) |
+| Which recovery system is current | `idiot inspect state --view systems --json --name a` (or an image; a state file alone can't see the seed) |
 | Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (a full-screen sheet on a terminal; agents: `--set`/`--snap`/`--no-edit` without a terminal, or `IDIOT_UI=plain`) |
 | Which keys can sign | `idiot auth keys --tsv` (`ready`: here and registered to the account; register one: the user runs `idiot auth keys register <key>`) |
 | Publish a signed validation set | `idiot assertion push base-set-4.assert --yes` (after the user agrees; `new`, `sign`, `push` needs no snapcraft) |

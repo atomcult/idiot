@@ -29,13 +29,13 @@
 
 ## 2. Reading the seed and modeenv in sh
 
-- [ ] 2.1 In `share/image.sh`:
+- [x] 2.1 In `share/image.sh`:
   - `image_read_model` keeps every label under `systems/` and writes `systems.tsv` (label, brand-id, model, revision, grade, timestamp from each model's headers), keeping `label` and `model` as the first system's;
   - `image_read_data` also records `modeenv.tsv` (`mode`, `recovery_system`, `current_recovery_systems`, `good_recovery_systems`) from the modeenv it already reads;
   - update the file's header comment.
 
   Verify by loading bare-host's synthetic image locally with two labels and checking both files.
-- [ ] 2.2 In `cmd/inspect/state`:
+- [x] 2.2 In `cmd/inspect/state`:
   - write the `systems` file in the work directory for each source (the image path from `image_load`'s files before the image dir is removed);
   - for a running VM, one `_guest sh -c` without sudo that prints the `seed` and `modeenv` lines;
   - `--local` reads `/var/lib/snapd/seed/systems` and `/var/lib/snapd/modeenv` when present;
@@ -45,8 +45,8 @@
   - update the help (`--view` values, keys 1–5).
 
   Verify with `idiot inspect state --view systems --json` on a synthetic booted image and on a state file (state-only), `--view changes --json` failing, and the explorer opening on Systems with `--view systems`.
-- [ ] 2.3 In `cmd/inspect/image`, print `Recovery systems:` after the model: one line per `systems.tsv` row with `<brand-id>/<model>` and the revision, marked `installed from` and `recovery` from `modeenv.tsv`, with no marks when modeenv is unreadable (encrypted). Verify on a fresh synthetic image (one system, no marks) and a booted one with two systems.
-- [ ] 2.4 Update the README (`inspect state` lines and the explorer's tabs, `inspect image`), `skills/using-idiot/references/commands.md` (both rows) and `SKILL.md` (the Tasks table's `inspect state` row: recovery systems, `--view systems --json`). Run `make check`, then commit `feat(inspect): recovery systems in inspect state and inspect image`.
+- [x] 2.3 In `cmd/inspect/image`, print `Recovery systems:` after the model: one line per `systems.tsv` row with `<brand-id>/<model>` and the revision, marked `installed from` and `recovery` from `modeenv.tsv`, with no marks when modeenv is unreadable (encrypted). Verify on a fresh synthetic image (one system, no marks) and a booted one with two systems.
+- [x] 2.4 Update the README (`inspect state` lines and the explorer's tabs, `inspect image`), `skills/using-idiot/references/commands.md` (both rows) and `SKILL.md` (the Tasks table's `inspect state` row: recovery systems, `--view systems --json`). Run `make check`, then commit `feat(inspect): recovery systems in inspect state and inspect image`.
 
 ## 3. Tests
 

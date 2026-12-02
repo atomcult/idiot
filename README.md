@@ -354,11 +354,15 @@ $ idiot inspect state core.img                 # explore snapd's state: snaps, c
 $ idiot inspect state --name a                 # an idiot vm VM's, running or stopped (--local: this machine's)
 $ idiot inspect state --local --view changes    # this machine's changes, their tasks and logs
 $ idiot inspect state --json st.json | jq .data.snaps
+$ idiot inspect state --view systems --json --name a   # recovery systems: current, default, seeded
 ```
 
 `inspect state` opens a full-screen explorer of snapd's `state.json`:
 tabs for each snap's kept revisions, how interfaces were connected, every
-change with its tasks and their logs, and the raw tree, which folds.
+change with its tasks and their logs, the recovery systems (merged with
+the seed's `systems/` and modeenv when the source has them: which is
+current, default and recovery-capable, which were never seeded from, and
+the actions snapd would offer), and the raw tree, which folds.
 Enter opens a change's tasks or the tree at an item, Backspace goes back
 to the row you left, `/` filters as you type, `?` lists the keys and `q`
 quits. It works at 80×24 over a serial console, follows `NO_COLOR`, and
@@ -366,7 +370,9 @@ on a terminal smaller than 60×16 says to use `--json` instead. Secrets (macaroo
 discharges, cookies, passwords, URL credentials, anything named like a
 key or token) are always redacted first, in every view and in `--json`
 and `-o` (mode 0600). `inspect image` shows what an image's seed says,
-and on a booted image names the `inspect state` command for the rest.
+its recovery systems included (marked `installed from` and `recovery`
+when ubuntu-data is readable), and on a booted image names the `inspect
+state` command for the rest.
 | idiot assertion show -
 ```
 
