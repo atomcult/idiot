@@ -1,0 +1,151 @@
+#!/usr/bin/env sh
+# cmd/store/search - search the snaps the active store shows
+# idiot: host
+# Usage: idiot store search <term> [--category <c>] [--arch <arch>] [--all-risks] [--private] [--tsv | --json | --pick] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include arch.sh
+include creds.sh
+include stores.sh
+include fzf.sh
+
+USAGE='idiot store search <term> [--category <c>] [--arch <arch>] [--all-risks] [--private] [--tsv | --json | --pick] [--cred <name>]'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Searches the snaps the active store shows (the global catalogue and, in"
+	say "a brand store, its own snaps) as your credential sees them, anonymously"
+	say "without one. The store's ranking is kept. To explore the results:"
+	say "idiot store browse --search <term>."
+	echo >&2
+	help_heading "Options:"
+	help_option "--category <c>" "Only this store category (e.g. development)"
+	help_option "--arch <arch>" "For this architecture (default: UBUNTU_STORE_ARCH, else the host's)"
+	help_option "--all-risks" "Every risk, not only stable"
+	help_option "--private" "Only your private snaps (needs a credential)"
+	help_option "--tsv" "Tab-separated: name, snap ID, publisher, verified|-, version,"
+	help_option "" "channel, summary"
+	help_option "--json" "A JSON array of objects with those fields"
+	help_option "--pick" "Pick one in fzf and print its name"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+main() {
+	term=''
+	category=''
+	arch=''
+	all=0
+	private=0
+	mode=table
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--all-risks) all=1 ;;
+		--private) private=1 ;;
+		--tsv) mode=tsv ;;
+		--json) mode=json ;;
+		--pick) mode=pick ;;
+		--category | --arch | --cred)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			case "${1}" in
+			--category) category="${2}" ;;
+			--arch) arch="${2}" ;;
+			--cred) cred="${2}" ;;
+			esac
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${term}" ] || die "usage: ${USAGE} (quote a term with spaces)"
+			term="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${term}" ] || die "usage: ${USAGE}"
+	# the characters snapd refuses (the store treats them specially)
+	bad="$(printf '%s' "${term}" | tr -cd '=&|><!(){}[]^"~*?:\\/' | cut -c1)"
+	[ -z "${bad}" ] || die "the store doesn't accept '${bad}' in a search"
+	[ "${mode}" != pick ] || require fzf
+	has_cred=1
+	query_cred "${cred}" || has_cred=0
+	[ "${private}" -eq 0 ] || [ "${has_cred}" -eq 1 ] ||
+		die "--private searches your private snaps: it needs a credential (idiot auth use <name>, or --cred <name>)"
+	helper="$(store_helper)" || exit 1
+	arch="${arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
+	allf=''
+	[ "${all}" -eq 0 ] || allf=--all-risks
+	privf=''
+	[ "${private}" -eq 0 ] || privf=--private
+	errf="$(mktemp)" || die "can't create a temporary file"
+	trap 'rm -f "${errf:?}"' EXIT
+	rc=0
+	# shellcheck disable=SC2154 # query_file is set by query_cred (creds.sh)
+	out="$("${helper}" find ${query_file:+--file "${query_file}"} \
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} --arch "${arch}" \
+		${category:+--category "${category}"} \
+		${allf:+"${allf}"} ${privf:+"${privf}"} \
+		-- "${term}" 2>"${errf}")" || rc=$?
+	err="$(sed 's/^idiot-store: //' "${errf}" | head -n 1)"
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	*) die "the search failed: ${err:-idiot-store exit ${rc}}" ;;
+	esac
+	rows="$(printf '%s\n' "${out}" | awk -F '\t' -v OFS='\t' '$1 == "result" { print $2, $3, $4, $5, $6, $7, $8 }')"
+	if [ -z "${rows}" ]; then
+		say "nothing matched '${term}' in $(store_label "${UBUNTU_STORE_ID:-}")"
+		exit 0
+	fi
+	case "${mode}" in
+	tsv) printf '%s\n' "${rows}" ;;
+	json)
+		printf '%s\n' "${rows}" | awk -F '\t' '
+			function q(s) { gsub(/\\/, "\\\\", s); gsub(/"/, "\\\"", s); return "\"" s "\"" }
+			BEGIN { printf "[" }
+			{
+				printf "%s{\"name\":%s,\"snap-id\":%s,\"publisher\":%s,\"verified\":%s,\"version\":%s,\"channel\":%s,\"summary\":%s}",
+					(NR > 1 ? "," : ""), q($1), q($2), q($3), ($4 == "verified" ? "true" : "false"), q($5), q($6), q($7 == "-" ? "" : $7)
+			}
+			END { print "]" }'
+		;;
+	pick)
+		printf '%s\n' "${rows}" | awk -F '\t' -v OFS='\t' '{ print $1, $5, $3, $7 }' |
+			pick snap --delimiter='	' --with-nth=1,2,3,4 --prompt='snap> ' | cut -f1
+		;;
+	*)
+		width="$(tput cols 2>/dev/null || :)"
+		case "${width}" in '' | *[!0-9]*) width=100 ;; esac
+		[ -t 1 ] || width=100
+		stdout_colors
+		printf '%s\n' "${rows}" | awk -F '\t' -v W="${width}" -v g="${OUT_GREEN}" -v d="${OUT_DIM}" -v r="${OUT_RESET}" '
+			# the publisher column: its name, then " ✓" (two columns wide) when verified
+			{ n++; name[n] = $1; ver[n] = $5; pub[n] = $3; ok[n] = ($4 == "verified"); sum[n] = ($7 == "-" ? "" : $7)
+			  pl = length($3) + (ok[n] ? 2 : 0)
+			  if (length($1) > nw) nw = length($1); if (length($5) > vw) vw = length($5); if (pl > pw) pw = pl }
+			END {
+				# long names and versions are cut, so one odd result does not squeeze the rest
+				if (nw > 28) nw = 28
+				if (vw > 16) vw = 16
+				for (i = 1; i <= n; i++) {
+					if (length(name[i]) > nw) name[i] = substr(name[i], 1, nw - 1) "~"
+					if (length(ver[i]) > vw) ver[i] = substr(ver[i], 1, vw - 1) "~"
+				}
+				room = W - (nw + vw + pw + 6)
+				for (i = 1; i <= n; i++) {
+					s = sum[i]
+					if (room < 10) s = ""
+					else if (length(s) > room) s = substr(s, 1, room - 1) "~"
+					pad = pw - length(pub[i]) - (ok[i] ? 2 : 0)
+					printf "%-" nw "s  %-" vw "s  %s%s%" (pad > 0 ? pad : 1) "s  %s%s%s\n", name[i], ver[i], pub[i], (ok[i] ? g " ✓" r : ""), (pad > 0 ? "" : ""), d, s, r
+				}
+			}'
+		;;
+	esac
+}
+main "$@"

@@ -604,6 +604,7 @@ and the credential itself: expiry, `package_access`, and padding snapd
 can't read. It exits 0 when the snap can be downloaded.
 
 ```
+$ idiot store search hello               # what the active store finds (--tsv, --json, --pick)
 $ idiot store channels ce-dummy          # revisions per channel and arch (--tsv)
 $ idiot store channels idiot --components  # each channel's component revisions (snap+comp)
 $ idiot store list --account             # your stores and roles, the active one marked

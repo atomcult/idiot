@@ -48,7 +48,7 @@
 
 ## 2. idiot store search
 
-- [ ] 2.1 Add `cmd/store/search` (host command):
+- [x] 2.1 Add `cmd/store/search` (host command):
   - options: `--category`, `--arch`, `--all-risks`, `--private` (needs a
     credential), `--tsv`, `--json`, `--pick` and `--cred`;
   - refuse a bad term before any call, naming the character;
@@ -58,17 +58,17 @@
   Verify with `idiot store search hello`, `--tsv | cut -f1,5`, `--json
   | jq length`, `idiot store search 'foo*'` (fails, contacts nothing),
   and `--pick`.
-- [ ] 2.2 Add `search` to `cmd/store/help`, and update README, the Tasks
+- [x] 2.2 Add `search` to `cmd/store/help`, and update README, the Tasks
   table in `skills/using-idiot/SKILL.md` ("Find a snap") and
   `skills/using-idiot/references/commands.md`. Verify with `idiot store
   help` and by reading the docs.
-- [ ] 2.3 In `tests/bare-host.d/store`, check that:
+- [x] 2.3 In `tests/bare-host.d/store`, check that:
   - an anonymous `idiot store search hello --tsv` has a `hello` row with
     a version;
   - `idiot store search 'a*'` fails without network.
 
   Verify with a bare-host run of the store checks.
-- [ ] 2.4 Run `make check`, then commit `feat(store): idiot store
+- [x] 2.4 Run `make check`, then commit `feat(store): idiot store
   search`.
 
 ## 3. idiot store tracks

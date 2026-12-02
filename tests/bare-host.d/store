@@ -143,6 +143,17 @@ if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store browse he
 else
 	ok "store browse hello core22 --tsv: skipped (the store isn't reachable from here)"
 fi
+# store search: a bad term is refused offline; hello is found when the store is reachable
+out="$(idiot store search 'a*' 2>&1)"
+rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q "doesn't accept '\*'" &&
+	ok "store search 'a*': refused before the store" || fail "store search 'a*': rc=${rc} ${out}"
+if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store search hello --tsv 2>/dev/null)"; then
+	printf '%s\n' "${out}" | awk -F '\t' '$1 == "hello" && $5 != "" && $5 != "-" { f = 1 } END { exit !f }' &&
+		ok "store search hello --tsv: a hello row with a version" || fail "store search hello: $(printf '%s' "${out}" | head -n 2)"
+else
+	ok "store search hello --tsv: skipped (the store isn't reachable from here)"
+fi
 out="$(idiot store channels 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'usage: idiot store channels <snap>' &&
