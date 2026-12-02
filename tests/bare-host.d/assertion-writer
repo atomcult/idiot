@@ -323,6 +323,22 @@ out="$(UBUNTU_STORE_AUTH=not-a-credential idiot assertion push push-set.assert 2
 [ "${_rc}" -ne 0 ] && [ -z "${out}" ] && grep -q 're-run with --yes' "${work}/err" &&
 	ok "assertion push: no terminal and no --yes publishes nothing" ||
 	fail "assertion push (no tty): rc ${_rc}, $(tail -n 3 "${work}/err" | tr '\n' ' ')"
+# auth keys: the local keys without a credential, and register's refusals
+idiot auth keys --help 2>&1 | grep -q 'modify_account_key' &&
+	ok "auth keys --help" || fail "auth keys --help: $(idiot auth keys --help 2>&1 | head -n 2 | tr '\n' ' ')"
+out="$(SNAP_GNUPG_HOME="${work}/nokeys" idiot auth keys --tsv 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -eq 0 ] && [ -z "${out}" ] && grep -q 'no active credential' "${work}/err" &&
+	ok "auth keys: no keys, no credential: nothing listed, exit 0" ||
+	fail "auth keys (no keys): rc ${_rc}, out '${out}', $(head -n 2 "${work}/err" | tr '\n' ' ')"
+out="$(idiot auth keys --tsv 2>/dev/null </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -eq 0 ] && printf '%s\n' "${out}" | awk -F '\t' '$1 == "unregistered" && $2 == "bare-host" { f = 1 } END { exit !f }' &&
+	ok "auth keys: the throwaway key is unregistered" || fail "auth keys: rc ${_rc}, ${out}"
+out="$(idiot auth keys register bare-host 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -ne 0 ] && grep -q 're-run with --yes' "${work}/err" &&
+	ok "auth keys register: no terminal and no --yes refuses" || fail "auth keys register (no tty): rc ${_rc}, $(cat "${work}/err")"
+out="$(idiot auth keys register nope 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -ne 0 ] && grep -q 'snap create-key nope' "${work}/err" &&
+	ok "auth keys register: an unknown key" || fail "auth keys register nope: rc ${_rc}, $(cat "${work}/err")"
 idiot assertion help 2>&1 | grep -q '^ *list ' && idiot assertion help 2>&1 | grep -q '^ *push ' &&
 	ok "assertion help: lists list and push" || fail "assertion help: no list or push"
 
