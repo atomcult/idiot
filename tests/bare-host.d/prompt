@@ -5,7 +5,8 @@
 # Checks idiot prompt runs confined (nothing in the eval file, so no
 # handoff), works without the wrapper, isn't counted, and that the snap's
 # integration keeps IDIOT_PROMPT equal to it through store, arch and auth
-# changes, and unsets it when nothing is active.
+# changes, and unsets it when nothing is active; an older integration is
+# noted once per command, never by the prompt.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -42,4 +43,19 @@ idiot arch unset 2>/dev/null
 [ -z "${IDIOT_PROMPT+set}" ] && [ -z "$(idiot prompt)" ] &&
 	ok "prompt: IDIOT_PROMPT unset when nothing is active" ||
 	fail "prompt: after unset: IDIOT_PROMPT=[${IDIOT_PROMPT:-}] prompt=[$(idiot prompt)]"
+
+# an integration from another cmd/init: one note per command (a handoff
+# included), none from the prompt; none with the real id
+real_id="${IDIOT_INIT_ID:-}"
+IDIOT_INIT_ID=bare-old-id
+o="$(idiot run true 2>&1)"
+p="$(idiot prompt 2>&1)"
+IDIOT_INIT_ID="${real_id}"
+[ "$(printf '%s\n' "${o}" | grep -c 'from another version of idiot')" -eq 1 ] &&
+	! printf '%s' "${p}" | grep -q 'another version' &&
+	ok "prompt: an older integration is noted once by idiot run, never by the prompt" ||
+	fail "prompt: older integration: run [${o}] prompt [${p}]"
+o="$(idiot run true 2>&1)"
+[ -n "${real_id}" ] && ! printf '%s' "${o}" | grep -q 'another version' &&
+	ok "prompt: no note with the current integration" || fail "prompt: current integration (id '${real_id}'): ${o}"
 idiot store remove bare-prompt 2>/dev/null

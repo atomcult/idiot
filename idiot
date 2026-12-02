@@ -82,14 +82,18 @@ _increment_count() {
 	unset _ic _ic_file
 }
 
-# Count the command and, once a day, warn about the active credential's
-# expiry: only under the wrapper, with its eval file, so a command handed
+# Count the command, say when the shell's integration is from another
+# version, and once a day warn about the active credential's expiry: only
+# under the wrapper, with its eval file, so a command handed
 # off to the host (whose run has none) is counted once, by the confined
 # side. creds.sh is only read when a credential with a known expiry is
 # active, so other shells pay nothing. `auth use` gives its own notice.
 _counted() {
 	[ -n "${IDIOT_EVAL_FILE:-}" ] && [ -f "${IDIOT_EVAL_FILE}" ] &&
 		[ -w "${IDIOT_EVAL_FILE}" ] || return 0
+	# the shell's functions from another cmd/init (a checkout has no id)
+	[ -z "${IDIOT_OWN_INIT_ID}" ] || [ "${IDIOT_INIT_ID:-}" = "${IDIOT_OWN_INIT_ID}" ] ||
+		say "${YELLOW}This shell's idiot integration is from another version of idiot — run: $(init_hint)${RESET}"
 	_increment_count
 	[ -n "${IDIOT_CRED_EXPIRES:-}" ] || return 0
 	[ "${1}" != "auth use" ] || return 0

@@ -39,9 +39,11 @@ idiot init fish | source    # ~/.config/fish/config.fish
 
 Ubuntu Core ships bash only; zsh and fish aren't available there.
 
-After upgrading from a version that eval'd stdout, already-open shells need
-the line run again once; idiot says so. After a snap refresh nothing needs
-reloading.
+When an upgrade changes the integration, already-open shells need the line
+run again once: each command says "This shell's idiot integration is from
+another version of idiot" on stderr (its `IDIOT_INIT_ID` differs) and still
+runs. A snap refresh that doesn't change the integration needs nothing
+reloaded.
 
 ## Where state lives
 

@@ -7,10 +7,10 @@
 
 ## 2. The note on commands
 
-- [ ] 2.1 In `idiot`'s `_counted`, after the wrapper test, when the install has an id and `IDIOT_INIT_ID` differs (or is unset), `say` one line: the integration is from another version of idiot, run `<the init command for IDIOT_SHELL>`. Verify: from an install, `IDIOT_INIT_ID=x idiot store list` prints the note once on stderr and the list on stdout; `idiot prompt` and `idiot status` print no note; Tab completion still prints only words.
-- [ ] 2.2 Add to `tests/bare-host.d/prompt` (it loads the snap's integration): with `IDIOT_INIT_ID` changed, `idiot run true` prints the note exactly once and `idiot prompt` prints none; with the real id, no note. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.3 Update the README's line on upgrading ("idiot tells you when it's needed": now any change to the integration, not only the eval file), and the matching paragraph in `skills/using-idiot/references/classic-vs-core.md`. Verify: grep for `IDIOT_INIT_ID` or the note's wording in both.
-- [ ] 2.4 Run `make check` until it passes, then commit: `feat(dispatch): say when the shell's integration is from another version`.
+- [x] 2.1 In `idiot`'s `_counted`, after the wrapper test, when the install has an id and `IDIOT_INIT_ID` differs (or is unset), `say` one line: the integration is from another version of idiot, run `<the init command for IDIOT_SHELL>`. Verify: from an install, `IDIOT_INIT_ID=x idiot store list` prints the note once on stderr and the list on stdout; `idiot prompt` and `idiot status` print no note; Tab completion still prints only words.
+- [x] 2.2 Add to `tests/bare-host.d/prompt` (it loads the snap's integration): with `IDIOT_INIT_ID` changed, `idiot run true` prints the note exactly once and `idiot prompt` prints none; with the real id, no note. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 2.3 Update the README's line on upgrading ("idiot tells you when it's needed": now any change to the integration, not only the eval file), and the matching paragraph in `skills/using-idiot/references/classic-vs-core.md`. Verify: grep for `IDIOT_INIT_ID` or the note's wording in both.
+- [x] 2.4 Run `make check` until it passes, then commit: `feat(dispatch): say when the shell's integration is from another version`.
 
 ## 3. doctor's checks
 

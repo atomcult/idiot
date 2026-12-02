@@ -805,11 +805,14 @@ network or your files (`vm`, `run`, `inspect`, `auth add`, …) are handed
 back to your shell through the same file and run there, as you, from the
 snap's files; that's why the snap needs no interfaces. Your `PATH` and
 `LD_LIBRARY_PATH` are never changed: a tool bundled in the snap gets what it
-needs in its own process only. After a snap refresh nothing needs reloading.
+needs in its own process only. After a snap refresh nothing needs
+reloading, unless the integration itself changed.
 
-After upgrading from a version that eval'd stdout, reload the integration
-once in already-open shells (`eval "$(idiot init bash)"`); idiot tells you
-when it's needed.
+The integration records which version of it a shell loaded
+(`IDIOT_INIT_ID`). When an upgrade changes it, commands in already-open
+shells say "This shell's idiot integration is from another version of
+idiot" on stderr, with the line to run again (`eval "$(idiot init bash)"`),
+and carry on as usual; `idiot doctor` says so too.
 
 ---
 
