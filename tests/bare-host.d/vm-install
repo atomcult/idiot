@@ -7,7 +7,8 @@
 # idiot-store: its sha3-384 matches openssl's, its .assert verifies with
 # idiot assertion show and holds the assertions snap download writes, a
 # second run is cached, a truncated cache file is downloaded again, and
-# the cache directory is private.
+# the cache directory is private. It stops short of a guest: installing
+# into a booted VM (and ssh, scp, logs) is vm-guest's, with --boot-user.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"

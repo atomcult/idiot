@@ -45,6 +45,8 @@
 #            blank images: forwards, shared images, no swtpm left
 #   vm       (with --boot) an Ubuntu Core image boots with secure boot and
 #            a TPM from the vm and tpm components, and vm stop powers it down
+#   vm-guest (with --boot-user) a booted guest with a system user: vm ssh,
+#            scp, install, logs and inspect state --name
 # Prints one ok/FAIL line per check; exits 1 if any failed.
 #
 # The container is created on --remote (default: local), never on the
@@ -69,6 +71,11 @@ usage() {
 		                     download Ubuntu Core 26 for the remote's arch);
 		                     needs the vm and tpm components
 		  --boot-secs <n>    how long the boot may take (default: 900)
+		  --boot-user <dir>  also boot <dir>/core.img with --user <dir>/user.assert
+		                     and run ssh, scp, install, logs and inspect state
+		                     in the guest (make <dir> with
+		                     tests/bare-host-user-fixture); needs the vm,
+		                     tpm and core components
 		  --kvm              pass /dev/kvm into the container (speeds up --boot)
 		  --keep             keep the container afterwards
 	EOF
@@ -80,13 +87,14 @@ image=ubuntu-minimal:26.04
 storage=default
 network=lxdbr0
 boot=''
+boot_user=''
 boot_secs=900
 kvm=0
 keep=0
 while [ "$#" -gt 0 ]; do
 	case "${1}" in
 	-h | --help) usage 0 ;;
-	--remote | --image | --storage | --network | --boot | --boot-secs)
+	--remote | --image | --storage | --network | --boot | --boot-secs | --boot-user)
 		[ "$#" -ge 2 ] || usage
 		case "${1}" in
 		--remote) remote="${2}" ;;
@@ -95,6 +103,7 @@ while [ "$#" -gt 0 ]; do
 		--network) network="${2}" ;;
 		--boot) boot="${2}" ;;
 		--boot-secs) boot_secs="${2}" ;;
+		--boot-user) boot_user="${2}" ;;
 		esac
 		shift
 		;;
@@ -250,6 +259,21 @@ if [ -n "${boot}" ]; then
 	fi
 	say "vm (up to ${boot_secs}s)"
 	on bash "${d}/vm" /root/core.img "${boot_secs}" | tee -a "${log}"
+fi
+
+if [ -n "${boot_user}" ]; then
+	for f in core.img user.assert id_ed25519; do
+		[ -f "${boot_user}/${f}" ] || {
+			say "--boot-user: ${boot_user}/${f} is missing (make it with tests/bare-host-user-fixture)"
+			exit 1
+		}
+	done
+	on mkdir -p /root/boot-user
+	for f in core.img user.assert id_ed25519 id_ed25519.pub; do
+		[ ! -f "${boot_user}/${f}" ] || lxc file push -q "${boot_user}/${f}" "${target}/root/boot-user/${f}"
+	done
+	say "vm-guest (up to ${boot_secs}s)"
+	on bash "${d}/vm-guest" /root/boot-user "${boot_secs}" | tee -a "${log}"
 fi
 
 passed="$(grep -c '^ok ' "${log}" || :)"

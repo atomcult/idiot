@@ -1,0 +1,61 @@
+#!/bin/bash
+# tests/bare-host-user-fixture - the image and system user tests/bare-host
+# --boot-user boots
+#
+# Usage: tests/bare-host-user-fixture <model.assert> <key> [<dir>]
+# Run on your own machine (it signs): builds <dir>/core.img (default dir:
+# ./bare-host-user) from the signed model with ubuntu-image, makes a
+# throwaway ssh key pair <dir>/id_ed25519, and writes <dir>/user.assert: a
+# system-user idiot-test for the model's brand and model with that public
+# key, signed --chain with your snap key <key> (snap sign asks for its
+# passphrase). It never copies your own ssh keys or credentials. Then:
+#   tests/bare-host --kvm --boot-user <dir> idiot_*.snap idiot+*.comp
+
+set -eu
+
+[ "$#" -ge 2 ] || {
+	echo "usage: tests/bare-host-user-fixture <model.assert> <key> [<dir>]" >&2
+	exit 2
+}
+model="$(cd "$(dirname "${1}")" && pwd)/$(basename "${1}")"
+key="${2}"
+dir="${3:-./bare-host-user}"
+[ -f "${model}" ] || {
+	echo "model not found: ${model}" >&2
+	exit 1
+}
+mkdir -p "${dir}"
+dir="$(cd "${dir}" && pwd)"
+eval "$(idiot init bash)"
+
+# header <name>: one header of the model
+header() { awk -v k="${1}:" '/^$/ { exit } $1 == k { print $2; exit }' "${model}"; }
+brand="$(header brand-id)"
+name="$(header model)"
+[ -n "${brand}" ] && [ -n "${name}" ] || {
+	echo "${model}: no brand-id or model header" >&2
+	exit 1
+}
+
+echo "building ${dir}/core.img from ${brand}/${name} (ubuntu-image)" >&2
+rm -rf "${dir}/img"
+ubuntu-image snap "${model}" -O "${dir}/img"
+img="$(find "${dir}/img" -maxdepth 1 -name '*.img' | head -n 1)"
+[ -n "${img}" ] || {
+	echo "ubuntu-image wrote no .img in ${dir}/img" >&2
+	exit 1
+}
+mv "${img}" "${dir}/core.img"
+rm -rf "${dir}/img"
+
+rm -f "${dir}/id_ed25519" "${dir}/id_ed25519.pub"
+ssh-keygen -q -t ed25519 -N '' -C idiot-bare-host -f "${dir}/id_ed25519"
+
+rm -f "${dir}/user.json" "${dir}/user.assert"
+idiot assertion new system-user --no-edit \
+	--set brand-id="${brand}" --set username=idiot-test --set name="idiot bare-host" \
+	--set email=idiot-test@example.invalid --add models="${name}" \
+	--add ssh-keys="$(cat "${dir}/id_ed25519.pub")" -o "${dir}/user.json" </dev/null
+idiot assertion sign "${dir}/user.json" -k "${key}" --chain -o "${dir}/user.assert"
+rm -f "${dir}/user.json"
+echo "wrote ${dir}: core.img, id_ed25519, user.assert" >&2

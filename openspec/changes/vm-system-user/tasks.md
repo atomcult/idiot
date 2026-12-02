@@ -53,14 +53,14 @@
 
 ## 4. Booted-guest bare-host checks
 
-- [ ] 4.1 Add `tests/bare-host-user-fixture <model.assert> <key>` (run by the user on their own machine, since it signs). It needs a model that `ubuntu-image` can build. Into a directory, it writes:
+- [x] 4.1 Add `tests/bare-host-user-fixture <model.assert> <key>` (run by the user on their own machine, since it signs). It needs a model that `ubuntu-image` can build. Into a directory, it writes:
   - `core.img`, built with `ubuntu-image snap`, or with `idiot image build` once `image-build` lands;
   - a throwaway `id_ed25519` pair;
   - `user.assert`: a system-user `idiot-test` for the model's brand and model, with that public key, signed `--chain` with `<key>`.
 
   It never copies the user's own keys or credentials. Verify: run it and `idiot assertion show <dir>/user.assert` (asks the user).
-- [ ] 4.2 Add `--boot-user <dir>` to `tests/bare-host`. It pushes the directory to the container and runs `tests/bare-host.d/vm-guest`. Verify: `tests/bare-host --help` lists it.
-- [ ] 4.3 Add `tests/bare-host.d/vm-guest <dir> [<seconds>]` (as root; idiot+vm, idiot+tpm, idiot+core). It boots `--detach --user` and waits for `vm ssh -- true` with the fixture's key. Then:
+- [x] 4.2 Add `--boot-user <dir>` to `tests/bare-host`. It pushes the directory to the container and runs `tests/bare-host.d/vm-guest`. Verify: `tests/bare-host --help` lists it.
+- [x] 4.3 Add `tests/bare-host.d/vm-guest <dir> [<seconds>]` (as root; idiot+vm, idiot+tpm, idiot+core). It boots `--detach --user` and waits for `vm ssh -- true` with the fixture's key. Then:
   - `vm ssh -- id -un` prints `idiot-test`, and `sudo -n true` works;
   - `vm scp` copies a file in and back unchanged;
   - `vm install` installs a local `.snap` (a minimal one packed with `snap pack` in the container, `--dangerous`) and `hello-world` from the store, and `snap list` in the guest shows both;
@@ -68,5 +68,5 @@
   - `inspect state --name <vm> --json` prints JSON with the installed snaps.
 
   It stops the VM with `vm stop`. Verify: bare-host in a `local:` container with `--boot-user`, or ask the user.
-- [ ] 4.4 Remove the "stops before ssh" gap from `tests/bare-host.d/vm-install`'s header and point to `vm-guest`. Verify: read the header.
-- [ ] 4.5 Run `make check` until it passes, then commit: `test(vm): ssh, scp, install, logs and inspect state against a booted guest`.
+- [x] 4.4 Remove the "stops before ssh" gap from `tests/bare-host.d/vm-install`'s header and point to `vm-guest`. Verify: read the header.
+- [x] 4.5 Run `make check` until it passes, then commit: `test(vm): ssh, scp, install, logs and inspect state against a booted guest`.
