@@ -1942,7 +1942,9 @@ do_remodel() {
 	change="$(printf '%s' "${change}" | tr -dc '0-9')"
 	say "Remodelling VM ${BOLD}${name}${RESET} to ${BOLD}${_rm_brand}/${_rm_model}${RESET} revision ${_rm_rev} ${DIM}(change ${change})${RESET}"
 	_follow_change "${change}" "${timeout}"
-	_rm_now="$(_guest snap model 2>/dev/null | awk '$1 == "brand-id" || $1 == "brand" { b = $2 } $1 == "model" { m = $2 } $1 == "revision" { r = $2 } END { print b "/" m " revision " (r == "" ? 0 : r) }')"
+	# the raw assertion: plain snap model shows no revision
+	_rm_now="$(_guest snap model --assertion 2>/dev/null | awk '/^$/ { exit } $1 == "brand-id:" { b = $2 } $1 == "model:" { m = $2 } $1 == "revision:" { r = $2 } END { if (m != "") print b "/" m " revision " (r == "" ? 0 : r) }')"
+	[ -n "${_rm_now}" ] || _rm_now="(couldn't read its model)"
 	say "VM ${BOLD}${name}${RESET} is now ${BOLD}${_rm_now}${RESET}"
 }
 

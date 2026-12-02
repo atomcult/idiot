@@ -113,7 +113,7 @@ if [ -f "${dir}/kiosk-2.model" ]; then
 	want="$(awk '/^$/ { exit } $1 == "revision:" { print $2 }' "${dir}/kiosk-2.model")"
 	o="$(idiot vm remodel --name guest --timeout "${secs}" "${dir}/kiosk-2.model" 2>&1)" && rc=0 || rc=$?
 	[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q "revision ${want}" &&
-		g snap model 2>/dev/null | grep -q "^revision: *${want}" && g snap list hello-world >/dev/null 2>&1 &&
+		g snap model --assertion 2>/dev/null | grep -q "^revision: *${want}$" && g snap list hello-world >/dev/null 2>&1 &&
 		ok "vm-guest: vm remodel to revision ${want}, followed to the end" ||
 		fail "vm-guest: vm remodel: rc ${rc}, $(printf '%s' "${o}" | tail -n 3 | tr '\n' '|')"
 fi
