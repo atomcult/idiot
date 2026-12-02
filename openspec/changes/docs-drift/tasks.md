@@ -2,10 +2,10 @@
 
 ## 1. README: missing commands
 
-- [ ] 1.1 Add README sections for `idiot model` (add, list, pick, remove, update), `idiot kernel`, `idiot example` (with `--subdir` and `update`), `idiot arch` (set, status, unset), `idiot lp` and `idiot clean` (every target it has when this lands), each a few `$ idiot …  # what` lines written from the command's `--help`. Verify: each example line matches its `--help` usage, and `grep -c` finds each command name in README.md.
-- [ ] 1.2 Add the missing subcommands to their sections: `auth remove`, `auth unset`, `auth import` (Credentials and stores), `store add`, `store remove` (Checking a store or Credentials and stores), `pkg refresh`, `pkg show` (Ubuntu packages on the fly), `vm scp`, `vm vars`, `vm tpm` (VMs). Verify: grep finds each; each line matches `--help`.
-- [ ] 1.3 Check the README's table of contents or intro list, if any, names the new sections. Verify: read through.
-- [ ] 1.4 Run `make check` until it passes, then commit: `docs(readme): cover model, kernel, example, arch, lp, clean and missing subcommands`.
+- [x] 1.1 Add README sections for `idiot model` (add, list, pick, remove, update), `idiot kernel`, `idiot example` (with `--subdir` and `update`), `idiot arch` (set, status, unset), `idiot lp` and `idiot clean` (every target it has when this lands), each a few `$ idiot …  # what` lines written from the command's `--help`. Verify: each example line matches its `--help` usage, and `grep -c` finds each command name in README.md.
+- [x] 1.2 Add the missing subcommands to their sections: `auth remove`, `auth unset`, `auth import` (Credentials and stores), `store add`, `store remove` (Checking a store or Credentials and stores), `pkg refresh`, `pkg show` (Ubuntu packages on the fly), `vm scp`, `vm vars`, `vm tpm` (VMs). Verify: grep finds each; each line matches `--help`.
+- [x] 1.3 Check the README's table of contents or intro list, if any, names the new sections. Verify: read through.
+- [x] 1.4 Run `make check` until it passes, then commit: `docs(readme): cover model, kernel, example, arch, lp, clean and missing subcommands`.
 
 ## 2. Skill, layout and config
 

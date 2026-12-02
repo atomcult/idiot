@@ -89,7 +89,9 @@ packages from Ubuntu's 26.04 (resolute) archive into `~/snap/idiot/common/pkg`, 
 run host-side. There's no apt on Ubuntu Core, and this needs none:
 
 ```sh
+idiot pkg refresh                        # fetch the newest -updates/-security indexes
 idiot pkg search ripgrep
+idiot pkg show ripgrep                   # version, pocket, what an install downloads
 idiot pkg provides rg                    # which package has a command: ripgrep
 idiot pkg install ripgrep bat tmux vim   # lists what it fetches first
 idiot run rg TODO src/                   # or idiot run --shell
@@ -334,6 +336,9 @@ $ idiot vm console web               # type into a detached VM's console; Ctrl-]
 $ idiot vm logs --console -f --name gadget   # its serial console (--previous: last boot)
 $ idiot vm reset gadget             # discard disk, UEFI vars, TPM, snapshots: freshly flashed
 $ idiot vm delete gadget            # forget it (the image is untouched)
+$ idiot vm scp ./gadget.snap vm:/home/user/   # vm: is the guest
+$ idiot vm vars --name gadget       # its UEFI variables: PK, KEK, db, dbx
+$ idiot vm tpm --name gadget        # swtpm on a stopped VM's TPM, for tpm2-tools
 ```
 
 `idiot vm ssh`, `scp`, `vars` and `logs` take `--name <name>`; `tpm` takes
@@ -686,6 +691,52 @@ before changing anything.
 
 ---
 
+## Repositories and targets
+
+Model assertions to start from, kept in git repositories (Canonical's
+built in, your own added by name) and cloned under
+`~/.local/share/idiot/models` (`~/snap/idiot/common/models` under the snap):
+
+```
+$ idiot model update                     # clone or pull every repo (or one: update <name>)
+$ idiot model list                       # each repo, ✓ once cloned
+$ idiot model add customers git@example.com:me/customer-models.git
+$ idiot model pick --signed              # fzf over *.model; copies it here (-o <file>, -o -)
+$ idiot model remove customers           # forget a repo you added, and its clone
+```
+
+`model pick --unsigned` picks drafts (`*.json`) instead, and `--force`
+overwrites a file that is already there.
+
+An Ubuntu kernel's source from Launchpad (`main-next`, else `master-next`;
+Launchpad has no shallow clones), and example snaps and gadgets from
+GitHub:
+
+```
+$ idiot kernel noble raspi               # into ./linux-raspi-noble (--dest <dir>)
+$ idiot kernel noble --branch            # pick the branch in fzf (--series, --flavour too)
+$ idiot example list                     # built-in and saved examples, ✓ once mirrored
+$ idiot example pc-gadget --branch       # clone one (pick the branch in fzf)
+$ idiot example iot-example-snaps --subdir --bare   # just one snap's directory, no .git
+$ idiot example add my-snap canonical/my-snap       # save a <user>/<repo> or URL by name
+$ idiot example update                   # refresh the local mirrors
+$ idiot example drop --all               # delete the mirrors (remove forgets a saved one)
+```
+
+Two settings commands read, set in your shell like the store and
+credential:
+
+```
+$ idiot arch set arm64                   # UBUNTU_STORE_ARCH (no argument: pick in fzf)
+$ idiot arch status
+$ idiot arch unset                       # back to the host's architecture
+$ idiot lp set yourname                  # your Launchpad username (vm ssh, scp, install)
+$ idiot lp status
+$ idiot lp unset
+```
+
+---
+
 ## Profiles
 
 Save the whole setup once and switch it with one command:
@@ -713,6 +764,17 @@ settings the active profile records and forgets it, leaving the rest.
 ---
 
 ## Credentials and stores
+
+```
+$ idiot auth add work                    # log in and save it as 'work'
+$ idiot auth use work                    # make it active in this shell
+$ idiot auth import ci ci.login          # save a file from snapcraft export-login
+$ idiot auth unset                       # no active credential
+$ idiot auth remove old                  # delete a saved credential
+$ idiot store add staging abc123xyz      # save a store ID by name
+$ idiot store use staging
+$ idiot store remove staging
+```
 
 A credential belongs to the store you were using when you added it:
 `idiot auth add ci` with `staging` active pairs `ci` with `staging`. From
