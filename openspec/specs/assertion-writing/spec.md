@@ -9,7 +9,7 @@ checked and edited, then signed with `snap sign` and the user's key.
 ## Requirements
 
 ### Requirement: Writing an assertion
-`idiot assertion new <model|system-user|validation-set|confdb-schema> [--set
+`idiot assertion new <model|system-user|validation-set|confdb-schema|confdb-control> [--set
 <header>=<value>]... [--add <header>=<value>]... [--snap
 <name>[=<channel>]]... [--arch <arch>] [--cred <name>] [--no-edit] [-o
 <file>|-o -]` SHALL write an unsigned assertion of that type as a JSON
@@ -32,7 +32,8 @@ default to a file in the current directory:
 - `<model>.json` for a model;
 - `<username>.json` for a system-user;
 - `<name>-<sequence>.json` for a validation set;
-- `<name>.json` for a confdb schema.
+- `<name>.json` for a confdb schema;
+- `<serial>-control.json` for a confdb control.
 
 It SHALL refuse to overwrite an existing file and SHALL say on stderr where
 it wrote. Cancelling the sheet, a prompt or a picker SHALL write nothing
@@ -955,3 +956,38 @@ with the rules above after every change.
 #### Scenario: Views at a glance
 - **WHEN** the user opens a confdb-schema draft with views `wifi-setup` (3 rules) and `wifi-state` (1 rule) in the sheet
 - **THEN** the sheet shows both view rows with their rule counts, and the storage row lists the storage's top-level entries
+
+### Requirement: Confdb control drafts
+A confdb-control draft SHALL hold `brand-id`, `model` and `serial` (the
+device it is for) and `groups`: a list of delegations, each with
+`operators` (account IDs), `views` (`<account>/<confdb-schema>/<view>`)
+and `authentications` (`operator-key`, `store`, or both). It has no
+`authority-id`: the device signs it with its own key.
+
+`idiot assertion new confdb-control --name <vm>` SHALL take `brand-id`,
+`model` and `serial` from the VM's serial assertion and start from the
+groups the VM's current confdb-control holds, if any. Without `--name`
+they SHALL be given with `--set`, and `--delegate
+<operator>=<view>[,<view>…][:<authentication>[,…]]` SHALL add a group
+(authentication `operator-key` by default).
+
+`idiot assertion check` SHALL check that `brand-id` and each operator are
+account IDs, `serial` is set, every group has non-empty `operators`,
+`views` and `authentications`, each view has the
+`<account>/<confdb-schema>/<view>` form with valid names, and each
+authentication is `operator-key` or `store`.
+
+`idiot assertion sign` SHALL refuse a confdb-control draft, saying that
+the device signs it and pointing at `idiot vm control <vm> <file>`.
+
+#### Scenario: Started from a VM
+- **WHEN** VM `a` has serial `abc123` of `my-brand/kiosk` and its confdb-control delegates `my-brand/network/wifi-setup` to `op-account`, and the user runs `idiot assertion new confdb-control --name a --no-edit -o -`
+- **THEN** stdout holds a draft with `"brand-id": "my-brand"`, `"model": "kiosk"`, `"serial": "abc123"` and one group with that operator and view
+
+#### Scenario: A malformed view
+- **WHEN** a group's views include `network/wifi-setup`
+- **THEN** `check` names the group and says a view is `<account>/<confdb-schema>/<view>`, and exits 1
+
+#### Scenario: Not signed here
+- **WHEN** the user runs `idiot assertion sign abc123-control.json`
+- **THEN** the command fails saying the device signs a confdb-control and pointing at `idiot vm control`, and runs nothing
