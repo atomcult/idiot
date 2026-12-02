@@ -50,6 +50,7 @@
   Run `make check`, then commit `test(bare-host): assertion list and push refusals`.
 - [ ] 4.2 Have the user build the snap and run `tests/bare-host` (24.04 and 26.04). Fix any failures.
 - [ ] 4.3 With the user's go-ahead and their credential: list their account's validation sets, push a fresh sequence of a test set, and check `list` shows it and `assertion fetch validation-set <acct>/<name>` serves it.
+  - Skipped on 2026-12-02 at the user's request: no live push (publishing is permanent). The push path was checked against a stub store with a throwaway key instead.
 
 ## 5. Before archiving
 
