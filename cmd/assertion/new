@@ -16,6 +16,16 @@ USAGE="usage: idiot assertion new <model|system-user|validation-set|confdb-schem
 usage() {
 	help_heading "Usage:" "idiot assertion new <model|system-user|validation-set|confdb-schema|confdb-control> [options]"
 	echo >&2
+	say "Writes an unsigned assertion of that type: the JSON draft snap sign"
+	say "takes. Without -o it goes here, named <model>.json, <username>.json,"
+	say "<name>.json (confdb schema), <serial>-control.json or"
+	say "<name>-<sequence>.json (validation set)."
+	echo >&2
+	say "On a terminal the whole draft opens in a sheet, with defaults from your"
+	say "credential, the active store and the target architecture, checked against"
+	say "snapd's rules as you edit. Each snap's ID, type and channel (model) or"
+	say "revision (validation set) is filled in from the store when writing."
+	echo >&2
 	help_heading "Options:"
 	help_option "--set <header>=<value>" "Give a header (never asked)"
 	help_option "--add <header>=<value>" "Add to a list header (models, ssh-keys, serials…)"
@@ -32,11 +42,6 @@ usage() {
 	help_option "--name <vm>" "Confdb control: the device and its delegations from this VM"
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
-	echo >&2
-	say "On a terminal the whole draft opens in a sheet, with defaults from your"
-	say "credential, the active store and the target architecture, checked against"
-	say "snapd's rules as you edit. Each snap's ID, type and channel (model) or"
-	say "revision (validation set) is filled in from the store when writing."
 	echo >&2
 	help_heading "Sheet keys:"
 	help_option "Enter" "Edit the value, or pick from its choices"

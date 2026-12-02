@@ -6,16 +6,19 @@
 main() {
 	help_heading "Usage:" "idiot assertion <subcommand> [args...]"
 	echo >&2
+	say "Fetches, writes, checks, signs and publishes snapd assertions."
+	echo >&2
 	help_heading "Subcommands:"
 	help_command "fetch" "Fetch an assertion from the store (and what it needs)"
 	help_command "show" "Summarise and verify assertions"
 	echo >&2
-	help_command "new" "Write an unsigned model, system-user or validation-set"
+	help_command "new" "Write an unsigned model, system-user, validation-set,"
+	say "                confdb-schema or confdb-control"
 	help_command "edit" "Edit an unsigned assertion (bump its revision, refresh snaps)"
 	help_command "check" "Check an unsigned assertion against snapd's rules"
 	help_command "sign" "Sign an unsigned assertion with snap sign"
 	echo >&2
-	help_command "list" "The validation sets or confdb schemas your account published"
+	help_command "list" "List validation sets or confdb schemas your account published"
 	help_command "push" "Publish a signed validation set or confdb schema"
 	echo >&2
 	say "Drafts are the JSON snap sign takes. Snap IDs, types and revisions"

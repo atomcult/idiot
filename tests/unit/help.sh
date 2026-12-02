@@ -5,7 +5,7 @@
 # and checks each --help on stderr: Usage first; a description before the
 # first section (a group may start with Subcommands); option rows only
 # under Options: or Filters:; Environment and Examples after Options and
-# Subcommands; a group's usage ends <subcommand> [args...]. Commands in
+# Subcommands, with no prose after them; a group's usage ends <subcommand> [args...]. Commands in
 # KNOWN are reported as known while help-consistency fixes them.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -46,6 +46,7 @@ _help_problem() {
     }
     state == "gap" { state = "body" }
     /^$/ { h = ""; next }
+    late && /^[^ ]/ { print "prose after Environment or Examples: " $0; bad = 1; exit }
     /^  -/ && h != "Options" && h != "Filters" { print "an option outside Options: " $0; bad = 1; exit }
     END { if (!bad && (state == "usage" || state == "gap")) print "no description" }
     '

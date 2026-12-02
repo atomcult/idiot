@@ -9,6 +9,10 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot model add <name> <url>"
+		echo >&2
+		say "Registers a model repo of your own: <name> to call it by, <url> to"
+		say "clone it from (a built-in repo's name can't be used). idiot model"
+		say "update <name> clones it."
 		exit 0
 		;;
 	esac

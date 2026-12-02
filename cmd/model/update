@@ -34,6 +34,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot model update [<name>]"
+		echo >&2
+		say "Clones a model repo, or pulls it if it is already cloned. Without a"
+		say "name: every model repo, built-in and yours."
 		exit 0
 		;;
 	esac

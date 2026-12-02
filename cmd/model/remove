@@ -10,6 +10,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot model remove [<name>]"
+		echo >&2
+		say "Removes one of your model repos and deletes its clone (built-in repos"
+		say "can't be removed). Without a name: pick one in fzf."
 		exit 0
 		;;
 	esac

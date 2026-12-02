@@ -19,6 +19,14 @@ usage() {
 	say "       idiot assertion edit validation-set <account-id>/<name>[=<sequence>] [options]"
 	say "       idiot assertion edit confdb-schema <account-id>/<name> [options]"
 	echo >&2
+	say "Edits a model, system-user, validation-set or confdb-schema: a draft, a"
+	say "signed assertion, or one fetched from the store. Opens the draft sheet"
+	say "as idiot assertion new does, with the assertion's values: a model's"
+	say "revision already raised by one (the file's shown beside it), a"
+	say "validation set's next revision or a new sequence to choose, and the"
+	say "timestamp moved on. Fields idiot doesn't know (modes, components…) are"
+	say "kept as they are. With --no-edit or IDIOT_UI=plain it asks line by line."
+	echo >&2
 	help_heading "Options:"
 	help_option "--refresh" "Look every snap's ID (and type, or revision) up again"
 	help_option "--snap <name>[=<channel>][,optional]" "Update a snap from that channel, or add it; ,required too"
@@ -28,12 +36,6 @@ usage() {
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
 	help_option "-o <file>" "Write here instead of back to <file.json> (- for stdout)"
-	echo >&2
-	say "Opens the draft sheet as idiot assertion new does, with the assertion's"
-	say "values: a model's revision already raised by one (the file's shown beside"
-	say "it), a validation set's next revision or a new sequence to choose, and the"
-	say "timestamp moved on. Fields idiot doesn't know (modes, components…) are kept"
-	say "as they are. With --no-edit or IDIOT_UI=plain it asks line by line."
 	echo >&2
 	say "The input can be a JSON draft or a signed assertion (a .model, or a"
 	say "stream such as idiot assertion fetch --chain --raw gives); with a type"

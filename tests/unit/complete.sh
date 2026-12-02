@@ -34,6 +34,12 @@ cpl "" store browse --name ''
 cpl "" vm boot --ssh-port ''
 cpl ":files" assertion new model -o ''
 
+mkdir -p "${IDIOT_DATA_HOME}/examples" && printf 'https://example.com/x\n' >"${IDIOT_DATA_HOME}/examples/unit-ex"
+cpl "pc-gadget pi-gadget" example p
+cpl "unit-ex update" example u
+cpl "unit-ex" example remove ''
+rm -rf "${IDIOT_DATA_HOME:?}/examples"
+
 mkdir -p "${IDIOT_DATA_HOME}/vm/unit-vm" && : >"${IDIOT_DATA_HOME}/vm/unit-vm/vm.conf"
 cpl "unit-vm" inspect state --name unit-
 rm -rf "${IDIOT_DATA_HOME:?}/vm/unit-vm"

@@ -8,6 +8,9 @@ main() {
 	case "${1:-}" in
 	-h | --help | help)
 		help_heading "Usage:" "idiot model list"
+		echo >&2
+		say "Lists the built-in model repos and yours, each with its URL, ✓ before"
+		say "the URL once it is cloned."
 		exit 0
 		;;
 	esac

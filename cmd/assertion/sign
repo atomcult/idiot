@@ -12,17 +12,19 @@ include keys.sh
 USAGE="usage: idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]"
 
 usage() {
-	help_heading "Usage:" "idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]"
+	help_heading "Usage:" "idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>]"
+	echo >&2
+	say "Signs an unsigned assertion: checks the draft, checks in the store which"
+	say "account the key is registered to, signs with snap sign (which asks for"
+	say "the key's passphrase) and reports the signed assertion's signature"
+	say "status. Without -k: pick a key in fzf (without a terminal: the key named"
+	say "default). Without -o it writes beside the draft, as .model or .assert."
+	say "idiot only passes the key's name to snap sign: it never reads the key."
 	echo >&2
 	help_heading "Options:"
 	help_option "-k <key>" "The snap key to sign with (default: pick one; without a terminal: default)"
 	help_option "--chain" "Append the account and account-key assertions (snap sign --chain)"
 	help_option "-o <file>" "Write here (- for stdout; default: beside it, .model or .assert)"
-	echo >&2
-	say "Checks the draft, checks in the store which account the key is"
-	say "registered to, signs with snap sign (which asks for the key's"
-	say "passphrase) and reports the signed assertion's signature status."
-	say "idiot only passes the key's name to snap sign: it never reads the key."
 }
 
 _cleanup() {

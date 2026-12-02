@@ -2,23 +2,21 @@
 # cmd/model/help - usage for the model subcommand group
 
 . "$(dirname "${0}")/../../share/common.sh"
-include models.sh
 
 main() {
-	help_heading "Usage:" "idiot model <subcommand>"
+	help_heading "Usage:" "idiot model <subcommand> [args...]"
+	echo >&2
+	say "Git repositories of model assertions: built-in ones and your own, cloned"
+	say "locally so you can copy a model out of them."
 	echo >&2
 	help_heading "Subcommands:"
-	help_command "list" "List configured model repos"
-	help_command "add" "Register a user model repo"
-	help_command "remove" "Remove a user model repo and its clone"
+	help_command "list" "List the model repos, built-in and yours"
+	help_command "add" "Register a model repo of your own"
+	help_command "remove" "Remove one of your model repos and its clone"
 	help_command "pick" "Copy a model assertion out of the repos (fzf)"
-	help_command "update" "Clone or pull model repositories"
+	help_command "update" "Clone or pull the model repos"
 	echo >&2
-	help_heading "Built-in:"
-	model_list_section "${IDIOT_DATA_DIR}/models"
-	echo >&2
-	help_heading "User:"
-	model_list_section "${IDIOT_MODEL_REPOS_DIR}"
+	say "The repos and which are cloned: idiot model list."
 	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_MODELS_DIR" "Parent directory for cloned repos"

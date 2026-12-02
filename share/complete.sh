@@ -149,6 +149,14 @@ complete_values() {
     "store use:#1" | "store remove:#1")
         _cp_names "${IDIOT_STORES_DIR:-${IDIOT_DATA_HOME}/stores}"
         ;;
+    # examples: the built-in and saved names (and example's own subcommands,
+    # since the table wins over the help for a first word)
+    "example:#1" | "example clone:#1" | "example update:#1" | "example drop:#1")
+        [ "${1}" != example ] || printf '%s\n' clone list add remove drop update
+        _cp_names "${IDIOT_DATA_DIR:-${IDIOT_ROOT}/share}/examples"
+        _cp_names "${IDIOT_EXAMPLES_DIR:-${IDIOT_DATA_HOME}/examples}"
+        ;;
+    "example remove:#1") _cp_names "${IDIOT_EXAMPLES_DIR:-${IDIOT_DATA_HOME}/examples}" ;;
     "profile use:#1" | "profile remove:#1")
         _cp_names "${IDIOT_PROFILES_DIR:-${IDIOT_DATA_HOME}/profiles}"
         ;;

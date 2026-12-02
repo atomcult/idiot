@@ -19,12 +19,16 @@ main() {
 	while [ $# -gt 0 ]; do
 		case "${1}" in
 		help | -h | --help)
-			help_heading "Usage:" "idiot model pick [--signed|--unsigned] [--force] [-o <file>|-o -] [<dir>]"
+			help_heading "Usage:" "idiot model pick [--signed|--unsigned] [--force] [-o <file>] [<dir>]"
+			echo >&2
+			say "Picks a model assertion from the cloned model repos in fzf and copies"
+			say "it into <dir>, or to -o. Without <dir> or -o: into the current"
+			say "directory, under its own name."
 			echo >&2
 			help_heading "Options:"
 			help_option "--signed" "Only show signed model assertions (*.model)"
 			help_option "--unsigned" "Only show unsigned model assertions (*.json)"
-			help_option "-o <file>" "Write to file; use - for stdout"
+			help_option "-o <file>" "Write to <file> (- for stdout)"
 			help_option "--force" "Overwrite a file that is already there"
 			exit 0
 			;;
