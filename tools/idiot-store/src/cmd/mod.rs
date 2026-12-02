@@ -17,6 +17,12 @@ pub struct Failure {
 }
 
 impl Failure {
+    /// A snap the store doesn't show (to this credential): exit 4, as
+    /// `StoreError::NotFound`, so a caller can tell it from a store error.
+    pub fn not_found(snap: &str) -> Self {
+        StoreError::NotFound(format!("{snap}: not found in this store")).into()
+    }
+
     /// A usage or local error (exit 1).
     pub fn local(message: impl fmt::Display) -> Self {
         Failure {

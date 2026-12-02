@@ -228,6 +228,25 @@ n="$(idiot store check hello --cred st-old 2>/dev/null | wc -c)"
 
 rm -f "${auth}"/st-old "${auth}"/.expires.st-old "${auth}"/st-push "${auth}"/st-pad "${auth}"/st-junk
 
+# a store that can't be reached is a store error, not "doesn't show"
+# (a proxy to a closed port for that one command; exported in a subshell,
+# since a prefix assignment on the idiot function doesn't reach the host side)
+for args in "channels hello" "tracks hello" "browse --search hello --tsv"; do
+	# shellcheck disable=SC2086 # the arguments are split on purpose
+	out="$(
+		export https_proxy=http://127.0.0.1:9 HTTPS_PROXY=http://127.0.0.1:9
+		idiot store ${args} 2>&1
+	)"
+	rc=$?
+	[ "${rc}" -ne 0 ] && ! printf '%s' "${out}" | grep -q "doesn't show" && printf '%s' "${out}" | grep -qi 'network\|connect\|proxy' &&
+		ok "store ${args}: an unreachable store is a network error" || fail "store ${args} unreachable: rc=${rc} ${out}"
+done
+if getent hosts api.snapcraft.io >/dev/null 2>&1; then
+	out="$(idiot store tracks zzz-no-such-snap-bh 2>&1)"
+	printf '%s' "${out}" | grep -q "doesn't show zzz-no-such-snap-bh to you" &&
+		ok "store tracks: a snap the store doesn't have is \"doesn't show\"" || fail "store tracks unknown: ${out}"
+fi
+
 # store add: an invalid name and an existing one are refused, writing nothing
 stores="${HOME}/snap/idiot/common/stores"
 out="$(idiot store add ../x someid 2>&1)"

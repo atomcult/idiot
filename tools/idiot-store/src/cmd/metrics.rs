@@ -18,10 +18,7 @@ pub fn run(args: MetricsArgs) -> Result<(), Failure> {
         .ok_or_else(|| Failure::local("UBUNTU_STORE_AUTH is not set (or use --file)"))?;
     let mut auth = Auth::new(&cred);
     let Some(info) = query::info(Some(&mut auth), &args.snap, args.store.as_deref())? else {
-        return Err(Failure {
-            code: 3,
-            message: format!("{}: not found in this store", args.snap),
-        });
+        return Err(Failure::not_found(&args.snap));
     };
     match metrics::metrics(&mut auth, &info.id, &args.metric, &args.from, &args.to)? {
         Ok(m) if args.json => {

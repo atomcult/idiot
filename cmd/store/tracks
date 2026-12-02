@@ -52,15 +52,20 @@ main() {
 	[ -n "${snap}" ] || die "usage: ${USAGE}"
 	query_cred "${cred}" || :
 	helper="$(store_helper)" || exit 1
+	errf="$(mktemp)" || die "can't create a temporary file"
+	trap 'rm -f "${errf:?}"' EXIT
 	rc=0
 	# shellcheck disable=SC2154 # query_file is set by query_cred (creds.sh)
 	out="$("${helper}" tracks ${query_file:+--file "${query_file}"} \
-		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>/dev/null)" || rc=$?
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>"${errf}")" || rc=$?
 	case "${rc}" in
 	0) ;;
 	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
-	3) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
-	*) die "could not read ${snap}'s tracks (idiot-store exit ${rc})" ;;
+	4) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
+	*)
+		err="$(sed 's/^idiot-store: //' "${errf}" | head -n 1)"
+		die "could not read ${snap}'s tracks: ${err:-idiot-store exit ${rc}}"
+		;;
 	esac
 	printf '%s\n' "${snap}" | snapcache_add_snaps || :
 	# source dashboard | source public <why…>

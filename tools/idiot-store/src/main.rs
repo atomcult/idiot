@@ -30,7 +30,7 @@
 //!
 //! Exit status: 0 ok, 1 usage or local error, 2 authentication failed or
 //! credential rejected, 3 network or store error, 4 not found (or hidden
-//! from this credential; `assertion` only).
+//! from this credential: `assertion`, `info`, `tracks` and `metrics`).
 
 use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;

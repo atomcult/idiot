@@ -103,13 +103,20 @@ main() {
 	query_cred "${cred}" || :
 	helper="$(store_helper)" || exit 1
 	target="${only:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}"
+	errf="$(mktemp)" || die "can't create a temporary file"
+	trap 'rm -f "${errf:?}"' EXIT
 	rc=0
 	lines="$("${helper}" info --components ${query_file:+--file "${query_file}"} \
-		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>/dev/null)" || rc=$?
-	if [ "${rc}" -ne 0 ]; then
-		[ "${rc}" -eq 3 ] || die "could not get ${snap}'s channel map (idiot-store exit ${rc})"
-		die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}"
-	fi
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${snap}" 2>"${errf}")" || rc=$?
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	4) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
+	*)
+		err="$(sed 's/^idiot-store: //' "${errf}" | head -n 1)"
+		die "could not get ${snap}'s channel map: ${err:-idiot-store exit ${rc}}"
+		;;
+	esac
 	printf '%s\n' "${lines}" | awk -F '\t' '$1 == "channel" { print $2 }' | snapcache_set_channels "${snap}" || :
 	names="$(printf '%s\n' "${lines}" | awk -F '\t' '$1 == "component" { print $5 }' | sort -u | paste -sd ' ' -)"
 	if [ "${comps}" -eq 1 ]; then

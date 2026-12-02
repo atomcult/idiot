@@ -218,12 +218,7 @@ main() {
 	case "${rc}" in
 	0) ;;
 	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
-	3)
-		if grep -q 'not found in this store' "${err}"; then
-			die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}"
-		fi
-		die "could not get ${snap}'s metrics: $(sed 's/^idiot-store: //' "${err}" | head -n 1)"
-		;;
+	4) die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}" ;;
 	*) die "could not get ${snap}'s metrics: $(sed 's/^idiot-store: //' "${err}" | head -n 1)" ;;
 	esac
 	case "${lines}" in

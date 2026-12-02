@@ -264,7 +264,9 @@ as_lookup() {
         >"${_al_f}" 2>"${work}/info.err" || _al_rc=$?
     [ "${_al_rc}" -eq 0 ] && return 0
     rm -f "${_al_f}"
-    if grep -q 'not found in this store' "${work}/info.err"; then
+    # idiot-store exits 4 for a snap the store doesn't show (to this
+    # credential); anything else is a store or network problem
+    if [ "${_al_rc}" -eq 4 ]; then
         : >"${_al_f}.none"
         return 4
     fi

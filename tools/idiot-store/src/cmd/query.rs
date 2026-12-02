@@ -192,10 +192,7 @@ pub fn run_info(args: InfoArgs) -> Result<(), Failure> {
             }
             Ok(())
         }
-        None => Err(Failure {
-            code: 3,
-            message: format!("{}: not found in this store", args.snap),
-        }),
+        None => Err(Failure::not_found(&args.snap)),
     }
 }
 
@@ -429,10 +426,7 @@ pub fn run_tracks(args: InfoArgs) -> Result<(), Failure> {
     let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
     let Some((source, t)) = tracks::tracks(auth.as_mut(), &args.snap, args.store.as_deref())?
     else {
-        return Err(Failure {
-            code: 3,
-            message: format!("{}: not found in this store", args.snap),
-        });
+        return Err(Failure::not_found(&args.snap));
     };
     match source {
         tracks::Source::Dashboard => println!("source\tdashboard"),
@@ -486,6 +480,13 @@ mod tests {
     fn fixture(name: &str) -> String {
         let path = format!("{}/src/testdata/store/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn not_found_is_exit_4() {
+        let f = Failure::not_found("hello");
+        assert_eq!(f.code, 4);
+        assert_eq!(f.message, "hello: not found in this store");
     }
 
     #[test]

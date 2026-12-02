@@ -447,11 +447,14 @@ _list() {
 		_ls_rc=0
 		_ls_out="$("${helper}" find ${query_file:+--file "${query_file}"} \
 			${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} \
-			--arch "$(_search_arch)" -- "${search}" 2>/dev/null)" || _ls_rc=$?
+			--arch "$(_search_arch)" -- "${search}" 2>"${dir}/search.err")" || _ls_rc=$?
 		case "${_ls_rc}" in
 		0) ;;
 		2) die "the store rejected the credential — check it: idiot auth status" ;;
-		*) die "the search failed (idiot-store exit ${_ls_rc})" ;;
+		*)
+			_ls_err="$(sed 's/^idiot-store: //' "${dir}/search.err" | head -n 1)"
+			die "the search failed: ${_ls_err:-idiot-store exit ${_ls_rc}}"
+			;;
 		esac
 		names="$(printf '%s\n' "${_ls_out}" | awk -F '\t' '$1 == "result" { printf " %s", $2 }')"
 		[ -n "${names}" ] || {
