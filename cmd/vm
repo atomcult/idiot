@@ -89,9 +89,10 @@ do_console() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm console [--name <name> | <name>]"
 			echo >&2
-			say "Attach the terminal to the serial console of a VM booted with --detach:"
-			say "type into it and see its output. ${BOLD}Ctrl-]${RESET} detaches and leaves the VM"
-			say "running. One attachment at a time; the console log keeps being written."
+			say "Attaches the terminal to the serial console of a VM booted with"
+			say "--detach: type into it and see its output. ${BOLD}Ctrl-]${RESET} detaches and"
+			say "leaves the VM running. One attachment at a time; the console log keeps"
+			say "being written."
 			say "(If idiot is killed while attached, run reset to fix the terminal.)"
 			exit 0
 			;;
@@ -148,13 +149,14 @@ do_ssh() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm ssh [--name <name> | --port <port>] [ssh-args...]"
 			echo >&2
+			say "Opens an SSH session to a running VM, passing ssh-args to ssh. Logs"
+			say "in as the VM's system user (from ${CYAN}idiot vm boot --user${RESET}), else as"
+			say "your Launchpad user (${CYAN}idiot lp set <username>${RESET}); with --port, as"
+			say "the Launchpad user."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to connect to (default: the running one)"
 			help_option "--port <port>" "Connect to this host port instead"
-			echo >&2
-			say "Logs in as the VM's system user (from ${CYAN}idiot vm boot --user${RESET}), else"
-			say "as your Launchpad user (${CYAN}idiot lp set <username>${RESET}); with --port, as"
-			say "the Launchpad user."
 			exit 0
 			;;
 		--)
@@ -190,13 +192,14 @@ do_scp() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm scp [--name <name> | --port <port>] <src> <dst>"
 			echo >&2
+			say "Copies files to or from a running VM with scp: ${BOLD}vm:${RESET} names the guest"
+			say "host. Logs in as the VM's system user (from ${CYAN}idiot vm boot --user${RESET}),"
+			say "else as your Launchpad user (${CYAN}idiot lp set${RESET}); with --port, as the"
+			say "Launchpad user."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to copy to/from (default: the running one)"
 			help_option "--port <port>" "Connect to this host port instead"
-			echo >&2
-			say "Use ${BOLD}vm:${RESET} as an alias for the guest host. Logs in as the VM's"
-			say "system user (from ${CYAN}idiot vm boot --user${RESET}), else as your Launchpad user"
-			say "(${CYAN}idiot lp set${RESET}); with --port, as the Launchpad user."
 			echo >&2
 			help_heading "Examples:"
 			say "  ${CYAN}idiot vm scp${RESET} ./gadget.snap ${BOLD}vm${RESET}:/home/user/"
@@ -293,12 +296,13 @@ do_vars() {
 do_tpm() {
 	case "${1:-}" in
 	-h | --help | help)
-		help_heading "Usage:" "idiot vm tpm --name <name> | <state-dir>"
+		help_heading "Usage:" "idiot vm tpm (--name <name> | <state-dir>)"
 		echo >&2
 		say "Starts an swtpm instance against a stopped VM's TPM state for offline"
-		say "inspection with tpm2-tools. Runs until interrupted."
+		say "inspection with tpm2-tools. Runs until interrupted. Takes the VM by"
+		say "name or its state directory: one of the two is required."
 		echo >&2
-		say "Example:"
+		help_heading "Examples:"
 		say "  ${DIM}# in one terminal:${RESET}"
 		say "  ${CYAN}idiot vm tpm${RESET} --name gadget"
 		say "  ${DIM}# in another:${RESET}"
@@ -625,6 +629,9 @@ do_run() {
 			say "       idiot vm [options] <image>   (the same, shorter)"
 			say "       idiot vm <subcommand> [args...]"
 			echo >&2
+			say "Boots Ubuntu Core images in QEMU VMs that keep their state between"
+			say "runs, and works with the running ones: snaps, assertions, logs, ssh."
+			echo >&2
 			help_heading "Subcommands:"
 			help_command "boot" "Boot a VM from an image, or again by --name"
 			help_command "list" "List VMs"
@@ -641,7 +648,7 @@ do_run() {
 			help_command "ssh" "SSH into a running VM"
 			help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
 			help_command "scp" "Copy files to/from a running VM"
-			help_command "vars" "Inspect a VM's UEFI SB variables"
+			help_command "vars" "Inspect a VM's UEFI secure boot variables"
 			help_command "tpm" "Inspect a VM's TPM state with tpm2-tools"
 			echo >&2
 			help_heading "Options:"
@@ -674,6 +681,9 @@ do_run() {
 			say "model without console-conf can be logged into: snapd creates it only"
 			say "on a device with no users yet (not after console-conf or an earlier"
 			say "--user made one). vm ssh, scp, install and logs then log in as it."
+			echo >&2
+			help_heading "Environment:"
+			help_env "IDIOT_VM_DIR" "Where VMs keep their state (one directory each)"
 			exit 0
 			;;
 		--)
@@ -1034,12 +1044,12 @@ do_stop() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm stop [--timeout <seconds>] [--force] [<name>]"
 			echo >&2
+			say "Presses the VM's power button and waits for the guest to shut down;"
+			say "then makes qemu quit. Without a name: the only running VM."
+			echo >&2
 			help_heading "Options:"
 			help_option "--timeout <seconds>" "Wait this long for the guest (default: 60)"
 			help_option "--force" "Quit qemu without asking the guest"
-			echo >&2
-			say "Presses the VM's power button and waits for the guest to shut down;"
-			say "then makes qemu quit. Without a name: the only running VM."
 			exit 0
 			;;
 		--timeout)
@@ -1117,7 +1127,10 @@ do_reset() {
 			echo >&2
 			say "Discards a stopped VM's disk overlay, UEFI variables, TPM state, serial"
 			say "logs and snapshots, so that it next boots as a freshly flashed device."
-			say "When it has snapshots, asks first (--yes skips the question)."
+			say "When it has snapshots, asks first."
+			echo >&2
+			help_heading "Options:"
+			help_option "--yes" "Don't ask for confirmation"
 			exit 0
 			;;
 		--yes | -y) yes=1 ;;
@@ -1160,7 +1173,11 @@ do_delete() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm delete [--yes] <name>"
 			echo >&2
-			say "Removes a stopped VM and its state. The image is not touched."
+			say "Removes a stopped VM and its state, after asking. The image is not"
+			say "touched."
+			echo >&2
+			help_heading "Options:"
+			help_option "--yes" "Don't ask for confirmation"
 			exit 0
 			;;
 		--yes | -y) yes=1 ;;
@@ -1275,14 +1292,14 @@ _snapshot_create() {
 	-h | --help | help)
 		help_heading "Usage:" "${_u}"
 		echo >&2
-		help_heading "Options:"
-		help_option "--name <vm>" "VM to snapshot (default: the only VM)"
-		echo >&2
 		say "Saves a stopped VM's disk, UEFI variables and TPM state under a name,"
 		say "to restore later. The disk snapshot lives inside the VM's overlay and"
 		say "costs only what the guest changes afterwards; the image is not touched."
 		say "A VM stopped with ${CYAN}idiot vm stop --force${RESET} gives a crash-consistent"
 		say "snapshot, as its next boot would be."
+		echo >&2
+		help_heading "Options:"
+		help_option "--name <vm>" "VM to snapshot (default: the only VM)"
 		exit 0
 		;;
 	esac
@@ -1353,12 +1370,12 @@ _snapshot_list() {
 	-h | --help | help)
 		help_heading "Usage:" "${_u}"
 		echo >&2
-		help_heading "Options:"
-		help_option "--name <vm>" "VM whose snapshots to list (default: the only VM)"
-		echo >&2
 		say "Prints a VM's snapshots, oldest first: name, when it was taken, whether"
 		say "it holds UEFI variables and TPM state, and ${BOLD}broken${RESET} when a part of"
 		say "it is missing. Works on a running VM too."
+		echo >&2
+		help_heading "Options:"
+		help_option "--name <vm>" "VM whose snapshots to list (default: the only VM)"
 		exit 0
 		;;
 	esac
@@ -1401,15 +1418,15 @@ _snapshot_restore() {
 	-h | --help | help)
 		help_heading "Usage:" "${_u}"
 		echo >&2
-		help_heading "Options:"
-		help_option "--name <vm>" "VM to restore (default: the only VM)"
-		help_option "--yes" "Don't ask for confirmation"
-		echo >&2
 		say "Puts a stopped VM's disk, UEFI variables and TPM state back to what"
 		say "they were when the snapshot was taken, discarding what changed since;"
 		say "a part the VM didn't have then is removed. The snapshot is kept, and"
 		say "the VM's settings, ssh port and serial logs stay as they are. A"
 		say "snapshot of a VM stopped with ${CYAN}idiot vm stop --force${RESET} is crash-consistent."
+		echo >&2
+		help_heading "Options:"
+		help_option "--name <vm>" "VM to restore (default: the only VM)"
+		help_option "--yes" "Don't ask for confirmation"
 		exit 0
 		;;
 	esac
@@ -1476,12 +1493,12 @@ _snapshot_delete() {
 	-h | --help | help)
 		help_heading "Usage:" "${_u}"
 		echo >&2
+		say "Removes every part of a stopped VM's snapshot that exists, broken"
+		say "snapshots included. The VM's current state is left as it is."
+		echo >&2
 		help_heading "Options:"
 		help_option "--name <vm>" "VM whose snapshot to delete (default: the only VM)"
 		help_option "--yes" "Don't ask for confirmation"
-		echo >&2
-		say "Removes every part of a stopped VM's snapshot that exists, broken"
-		say "snapshots included. The VM's current state is left as it is."
 		exit 0
 		;;
 	esac
@@ -1516,16 +1533,17 @@ _snapshot_delete() {
 do_snapshot() {
 	case "${1:-}" in
 	'' | -h | --help | help)
-		help_heading "Usage:" "idiot vm snapshot <subcommand> [--name <vm>] [<snapshot>]"
+		help_heading "Usage:" "idiot vm snapshot <subcommand> [args...]"
+		echo >&2
+		say "Saves and restores a stopped VM's state. A snapshot is the VM's disk,"
+		say "UEFI variables and TPM state, taken together. Each subcommand takes"
+		say "${BOLD}--name <vm>${RESET}; without it: the only VM."
 		echo >&2
 		help_heading "Subcommands:"
 		help_command "create" "Save a stopped VM's state under a name"
 		help_command "list" "List a VM's snapshots"
 		help_command "restore" "Put a stopped VM back to a snapshot"
 		help_command "delete" "Remove a snapshot"
-		echo >&2
-		say "A snapshot is a stopped VM's disk, UEFI variables and TPM state, taken"
-		say "together. Without --name: the only VM."
 		exit 0
 		;;
 	create)
@@ -1797,12 +1815,12 @@ do_ack() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm ack [--name <name>] <file>..."
 			echo >&2
+			say "Copies signed assertion files (one each, or streams as"
+			say "${CYAN}idiot assertion sign --chain${RESET} writes them) into a running VM and"
+			say "adds them to its assertion database with snap ack, in order."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to add them to (default: the running one)"
-			echo >&2
-			say "Copies signed assertion files (one each, or streams as"
-			say "${CYAN}idiot assertion sign --chain${RESET} writes them) into the VM and adds"
-			say "them to its assertion database with snap ack, in order."
 			exit 0
 			;;
 		--name)
@@ -1860,14 +1878,16 @@ do_remodel() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm remodel [--name <name>] [--offline] [--timeout <seconds>] <file.model> [<file>.snap...]"
 			echo >&2
+			say "Remodels a running VM to a signed model: copies the model (a --chain"
+			say "stream works) and any snaps, with the ${BOLD}<file>.assert${RESET} beside each,"
+			say "into the VM, acks it and runs snap remodel, following the change"
+			say "through the guest's reboots."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to remodel (default: the running one)"
 			help_option "--offline" "Remodel without the store (implied by local snaps)"
 			help_option "--timeout <seconds>" "Wait this long for each reboot (default: 300)"
 			echo >&2
-			say "Copies the signed model (a --chain stream works) and any snaps, with"
-			say "the ${BOLD}<file>.assert${RESET} beside each, into the VM, acks it and runs"
-			say "snap remodel, following the change through the guest's reboots."
 			say "Whether the remodel is allowed is snapd's to decide. After it, see the"
 			say "recovery systems with: ${CYAN}idiot inspect state --view systems --name <vm>${RESET}"
 			exit 0
@@ -1960,6 +1980,10 @@ do_validate() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm validate [--name <name>] [--enforce | --monitor | --forget] [--refresh] [<file> | <account>/<name>[=<seq>]]"
 			echo >&2
+			say "Enforces, monitors or forgets a validation set in a running VM. With no"
+			say "mode and no set, prints the guest's validation sets (snap validate's"
+			say "table) on stdout."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM (default: the running one)"
 			help_option "--enforce" "Enforce the set"
@@ -1968,8 +1992,7 @@ do_validate() {
 			help_option "--refresh" "With --enforce: install or refresh snaps to satisfy it"
 			echo >&2
 			say "A signed validation-set file is acked first and named by its own"
-			say "account-id, name and sequence. With no mode and no set, prints the"
-			say "guest's validation sets (snap validate's table) on stdout."
+			say "account-id, name and sequence."
 			exit 0
 			;;
 		--name)
@@ -2091,16 +2114,16 @@ do_control() {
 			help_heading "Usage:" "idiot vm control <vm> [--json]"
 			say "       idiot vm control <vm> <file.json> [--yes]"
 			echo >&2
-			help_heading "Options:"
-			help_option "--json" "Print the delegations as a confdb-control draft"
-			help_option "--yes" "Apply without asking"
-			echo >&2
-			say "The VM's confdb delegations: one line per operator, view and"
-			say "authentication. Given a draft (${CYAN}idiot assertion new confdb-control${RESET}),"
+			say "Prints a running VM's confdb delegations: one line per operator, view"
+			say "and authentication. Given a draft (${CYAN}idiot assertion new confdb-control${RESET}),"
 			say "delegates and undelegates through snapd's POST /v2/confdb on the VM"
 			say "until they match it, so that the device signs a new confdb-control."
 			say "The VM needs a serial, and ${BOLD}experimental.confdb${RESET} and"
 			say "${BOLD}experimental.remote-device-management${RESET} on: idiot never sets them."
+			echo >&2
+			help_heading "Options:"
+			help_option "--json" "Print the delegations as a confdb-control draft"
+			help_option "--yes" "Apply without asking"
 			exit 0
 			;;
 		--name)
@@ -2231,6 +2254,10 @@ do_install() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm install [--name <name>] [options] <snap>..."
 			echo >&2
+			say "Copies the snaps into a running VM, installs them with snapd in one"
+			say "change and follows it, through the guest rebooting for a kernel,"
+			say "gadget or base."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to install into (default: the running one)"
 			help_option "--channel <channel>" "Channel for store snaps without =<channel> (default: stable)"
@@ -2246,8 +2273,6 @@ do_install() {
 			say "credential (or anonymously), verified, and cached in"
 			say "${DIM}${IDIOT_CACHE_DIR}/snaps${RESET} with their assertions."
 			echo >&2
-			say "Copies the snaps into the VM, installs them with snapd in one change and"
-			say "follows it, through the guest rebooting for a kernel, gadget or base."
 			say "With a ${BOLD}<file>.assert${RESET} next to every snap (as snap download"
 			say "leaves them, and store snaps always have) they install as asserted"
 			say "revisions, else all with --dangerous."
@@ -2424,17 +2449,17 @@ do_logs() {
 			help_heading "Usage:" "idiot vm logs [--name <name>] [<snap>[.<app>]] [-f] [-n <lines>]"
 			say "       idiot vm logs --console [--name <name>] [-f] [--previous]"
 			echo >&2
+			say "Prints a snap's service logs (snap logs), or without a snap the guest's"
+			say "whole journal for the current boot, on stdout. --console prints what"
+			say "the guest wrote to its serial console, from the firmware on; without a"
+			say "name it reads the only running VM, or the only VM."
+			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM to read (default: the running one)"
 			help_option "-f, --follow" "Keep printing new entries"
 			help_option "-n <lines>" "Only the last <lines> (default: 10 for a snap)"
 			help_option "--console" "The serial console log instead (running or stopped VM)"
 			help_option "--previous" "With --console: the previous boot's"
-			echo >&2
-			say "A snap's service logs (snap logs), or without a snap the guest's whole"
-			say "journal for the current boot, on stdout. --console prints what the"
-			say "guest wrote to its serial console, from the firmware on; without a"
-			say "name it reads the only running VM, or the only VM."
 			exit 0
 			;;
 		--console) console=1 ;;
