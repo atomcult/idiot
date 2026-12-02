@@ -7,6 +7,7 @@
 include arch.sh
 include creds.sh
 include stores.sh
+include snapcache.sh
 
 usage() {
 	help_heading "Usage:" "idiot store channels <snap> [--arch <arch>] [--components] [--tsv] [--cred <name>]"
@@ -109,6 +110,7 @@ main() {
 		[ "${rc}" -eq 3 ] || die "could not get ${snap}'s channel map (idiot-store exit ${rc})"
 		die "$(store_label "${UBUNTU_STORE_ID:-}") doesn't show ${snap} to you — find out why: idiot store check ${snap}"
 	fi
+	printf '%s\n' "${lines}" | awk -F '\t' '$1 == "channel" { print $2 }' | snapcache_set_channels "${snap}" || :
 	names="$(printf '%s\n' "${lines}" | awk -F '\t' '$1 == "component" { print $5 }' | sort -u | paste -sd ' ' -)"
 	if [ "${comps}" -eq 1 ]; then
 		_components

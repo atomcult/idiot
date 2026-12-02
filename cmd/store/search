@@ -7,6 +7,7 @@
 include arch.sh
 include creds.sh
 include stores.sh
+include snapcache.sh
 include fzf.sh
 
 USAGE='idiot store search <term> [--category <c>] [--arch <arch>] [--all-risks] [--private] [--tsv | --json | --pick] [--cred <name>]'
@@ -98,6 +99,7 @@ main() {
 	*) die "the search failed: ${err:-idiot-store exit ${rc}}" ;;
 	esac
 	rows="$(printf '%s\n' "${out}" | awk -F '\t' -v OFS='\t' '$1 == "result" { print $2, $3, $4, $5, $6, $7, $8 }')"
+	printf '%s\n' "${rows}" | cut -f1 | snapcache_add_snaps || :
 	if [ -z "${rows}" ]; then
 		say "nothing matched '${term}' in $(store_label "${UBUNTU_STORE_ID:-}")"
 		exit 0

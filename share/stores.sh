@@ -152,6 +152,7 @@ store_snap_list() {
                 store_snap_rows="$(printf '%s\n' "${_ssl_f}" | awk -F '\t' -v OFS='\t' '$1 == "snap" {
                     print $2, $3, $4, ($6 == "" ? "-" : $6), ($7 == "" ? "-" : $7), ($8 == "" ? "-" : $8) }')"
                 store_snap_partial=''
+                _store_snap_record
                 return 0
                 ;;
             esac
@@ -161,6 +162,13 @@ store_snap_list() {
     fi
     # snap <name> <store display name> <private|public> <publisher>
     store_snap_rows="$(printf '%s\n' "${_ssl_a}" | awk -F '\t' -v OFS='\t' -v s="${_ssl_d}" '$1 == "snap" && $3 == s { print $2, $5, $4, "-", "-", "-" }')"
+    _store_snap_record
+}
+
+# Record store_snap_rows' names for completion (snapcache.sh).
+_store_snap_record() {
+    include snapcache.sh
+    printf '%s\n' "${store_snap_rows}" | cut -f1 | snapcache_add_snaps || :
 }
 
 # Say on stderr why store_snap_list's list is partial and what the full one

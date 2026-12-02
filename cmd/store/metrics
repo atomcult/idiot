@@ -6,6 +6,7 @@
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include stores.sh
+include snapcache.sh
 
 USAGE='idiot store metrics <snap> [--metric <name>] [--weekly] [--from <date>] [--to <date>] [--tsv | --json] [--cred <name>]'
 METRICS='channel version os country arch device-change'
@@ -228,6 +229,7 @@ main() {
 	case "${lines}" in
 	refused*) _refused "$(printf '%s\n' "${lines}" | head -n 1 | cut -f2-)" ;;
 	esac
+	printf '%s\n' "${snap}" | snapcache_add_snaps || :
 	if [ "${format}" = json ]; then
 		status="$(printf '%s\n' "${lines}" | sed -n 's/^  "status": "\(.*\)",\{0,1\}$/\1/p' | head -n 1)"
 	else

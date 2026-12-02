@@ -7,6 +7,7 @@
 include arch.sh
 include creds.sh
 include stores.sh
+include snapcache.sh
 
 usage() {
 	help_heading "Usage:" "idiot store check <snap> [<component>] [--channel <channel>] [--arch <arch>] [--cred <name>]"
@@ -252,6 +253,9 @@ main() {
 	field() { printf '%s\n' "${probe}" | awk -F '\t' -v a="${1}" -v b="${2}" '$1 == a && $2 == b { print $3; exit }'; }
 	info_anon="$(field info anon)"
 	info_auth="$(field info auth)"
+	if [ "${info_anon}" = 200 ] || [ "${info_auth}" = 200 ]; then
+		printf '%s\n' "${snap}" | snapcache_add_snaps || :
+	fi
 	if [ "${info_anon}" = 200 ]; then
 		_ok "${snap} is visible to anyone"
 	elif [ "${info_auth}" = 200 ]; then
@@ -270,13 +274,13 @@ main() {
 		;;
 	*)
 		_bad "no ${arch} revision in ${channel}"
-		others="$("${helper}" info ${fileargs:+--file "${query_file}"} ${store:+--store "${store}"} "${snap}" 2>/dev/null |
-			awk -F '\t' -v a="${arch}" '$1 == "channel" && $3 == a { print $2 }' | paste -sd ' ' -)"
+		map="$("${helper}" info ${fileargs:+--file "${query_file}"} ${store:+--store "${store}"} "${snap}" 2>/dev/null)" &&
+			printf '%s\n' "${map}" | awk -F '\t' '$1 == "channel" { print $2 }' | snapcache_set_channels "${snap}" || :
+		others="$(printf '%s\n' "${map}" | awk -F '\t' -v a="${arch}" '$1 == "channel" && $3 == a { print $2 }' | paste -sd ' ' -)"
 		if [ -n "${others}" ]; then
 			_conclude 1 "${snap} isn't released for ${arch} in ${channel}; ${arch} revisions are in: ${others}"
 		fi
-		arches="$("${helper}" info ${fileargs:+--file "${query_file}"} ${store:+--store "${store}"} "${snap}" 2>/dev/null |
-			awk -F '\t' '$1 == "channel" { print $3 }' | sort -u | paste -sd ' ' -)"
+		arches="$(printf '%s\n' "${map}" | awk -F '\t' '$1 == "channel" { print $3 }' | sort -u | paste -sd ' ' -)"
 		_conclude 1 "${snap} has no ${arch} revision in any open channel (it has: ${arches:-none})"
 		;;
 	esac

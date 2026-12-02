@@ -7,12 +7,12 @@
 
 ## 2. Recording from the store commands
 
-- [ ] 2.1 `store_snap_list` (`share/stores.sh`) records field 1 of `store_snap_rows` (covers `store snaps` and `store browse`'s list)
-- [ ] 2.2 `cmd/store/search` records the `result` names after a successful search
-- [ ] 2.3 `cmd/store/channels`, `cmd/store/check` and `cmd/store/browse` record each channel map they read (`snapcache_set_channels`), only on success
-- [ ] 2.4 `cmd/store/tracks` and `cmd/store/metrics` record the snap on a successful answer
-- [ ] 2.5 Check by hand with a read-only `IDIOT_CACHE_DIR`: stdout, stderr and exit status are unchanged
-- [ ] 2.6 `make check`; commit `feat(store): record snap names and channels for completion`
+- [x] 2.1 `store_snap_list` (`share/stores.sh`) records field 1 of `store_snap_rows` (covers `store snaps` and `store browse`'s list)
+- [x] 2.2 `cmd/store/search` records the `result` names after a successful search
+- [x] 2.3 `cmd/store/channels`, `cmd/store/check` and `cmd/store/browse` record each channel map they read (`snapcache_set_channels`), only on success
+- [x] 2.4 `cmd/store/tracks` and `cmd/store/metrics` record the snap on a successful answer
+- [x] 2.5 Check by hand with a read-only `IDIOT_CACHE_DIR`: stdout, stderr and exit status are unchanged
+- [x] 2.6 `make check`; commit `feat(store): record snap names and channels for completion`
 
 ## 3. Completing from the cache
 
