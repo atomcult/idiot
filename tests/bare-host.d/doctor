@@ -86,6 +86,15 @@ rc=$?
 [ "${rc}" -eq 1 ] && printf '%s\n' "${out}" | grep -q '✗ shell integration not loaded — run: eval "$(idiot init bash)"  or: idiot init fish | source' &&
 	ok "doctor: no integration: ✗ with the command to load it" || fail "doctor: none: rc=${rc} $(printf '%s' "${out}" | head -3 | tr '\n' '|')"
 
+# the integration's id: no note with the shell's own, ! with another
+out="$(idiot doctor 2>&1)"
+! printf '%s\n' "${out}" | grep -q 'integration is from another version' &&
+	ok "doctor: the integration's id is current" || fail "doctor: id flagged with the real IDIOT_INIT_ID (${IDIOT_INIT_ID:-unset})"
+out="$(IDIOT_INIT_ID=bare-old-id idiot doctor 2>&1)"
+printf '%s\n' "${out}" | grep -q "! this shell's integration is from another version of idiot — run: eval \"\$(idiot init bash)\"" &&
+	ok "doctor: an integration from another version is !" ||
+	fail "doctor: other id: $(printf '%s\n' "${out}" | sed -n '/^Shell/,/^$/p' | tr '\n' '|')"
+
 # two installs, data left in the source install's directory, stale eval files
 mkdir -p "${HOME}/.local/bin" "${HOME}/.local/share/idiot/auth" "${HOME}/.local/share/idiot/stores"
 printf '#!/bin/sh\n' >"${HOME}/.local/bin/idiot"
@@ -115,6 +124,11 @@ printf '%s\n' "${out}" | head -1 | grep -qx 'unset unset unset' &&
 	printf '%s\n' "${out}" | grep -q '✓ source *~/idiot-src' &&
 	ok "doctor: a source integration after the snap's uses the source install" ||
 	fail "doctor: source after snap: $(printf '%s\n' "${out}" | grep -E '^unset|IDIOT|source|snap' | head -4 | tr '\n' '|')"
+# the copy run directly in this shell, which loaded the snap's integration
+out="$("${src}/idiot" doctor 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -eq 1 ] && printf '%s\n' "${out}" | grep -q "✗ this shell loaded the snap's integration, but this idiot is a source install" &&
+	ok "doctor: a source install in a shell with the snap's integration is ✗" ||
+	fail "doctor: source install, snap integration: rc ${rc}, $(printf '%s\n' "${out}" | sed -n '/^Shell/,/^$/p' | tr '\n' '|')"
 rm -rf "${src:?}"
 
 # a credential with padding snapd can't read: flagged, unchanged, then repaired by a login

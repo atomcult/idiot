@@ -14,7 +14,7 @@
 
 ## 3. doctor's checks
 
-- [ ] 3.1 In `cmd/doctor`'s `check_integration`, add the `!` line when `IDIOT_INIT_ID` is unset or differs from `init_id` (with `_init_hint`), and the `✗` line when `IDIOT_SNAP` is set, `SNAP` unset and `IDIOT_ROOT` isn't under `/snap/` (hint: load this install's integration). Verify: from a checkout, `IDIOT_INIT_ID=x` gives the `!` line and exit 0 otherwise healthy; `IDIOT_SNAP=/snap/idiot/current ./idiot doctor` gives the `✗` line and exit 1.
-- [ ] 3.2 Add to `tests/bare-host.d/doctor`: the integration line is `✓` with the real id and `!` with `IDIOT_INIT_ID` changed; and, using the copied source tree from `shell-integration-fixes` task 2.2, the copy's doctor run in a snap-loaded shell gives the `✗` snap-integration line. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 3.3 Mention both checks in the README's doctor section. Verify: grep.
-- [ ] 3.4 Run `make check` until it passes, then commit: `feat(doctor): check the integration's id and origin`.
+- [x] 3.1 In `cmd/doctor`'s `check_integration`, add the `!` line when `IDIOT_INIT_ID` is unset or differs from `init_id` (with `_init_hint`), and the `✗` line when `IDIOT_SNAP` is set, `SNAP` unset and `IDIOT_ROOT` isn't under `/snap/` (hint: load this install's integration). Verify: from a checkout, `IDIOT_INIT_ID=x` gives the `!` line and exit 0 otherwise healthy; `IDIOT_SNAP=/snap/idiot/current ./idiot doctor` gives the `✗` line and exit 1.
+- [x] 3.2 Add to `tests/bare-host.d/doctor`: the integration line is `✓` with the real id and `!` with `IDIOT_INIT_ID` changed; and, using the copied source tree from `shell-integration-fixes` task 2.2, the copy's doctor run in a snap-loaded shell gives the `✗` snap-integration line. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 3.3 Mention both checks in the README's doctor section. Verify: grep.
+- [x] 3.4 Run `make check` until it passes, then commit: `feat(doctor): check the integration's id and origin`.

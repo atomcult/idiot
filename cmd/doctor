@@ -139,6 +139,16 @@ check_integration() {
 		else
 			_fail "shell integration (${IDIOT_SHELL}) is out of date" "$(_init_hint)"
 		fi
+	elif [ -n "${IDIOT_SNAP:-}" ] && ! _snap_root; then
+		# a source install run in a shell that loaded the snap's
+		# integration: it would use the snap's state and tools
+		_ii_bin="$(_tilde "${IDIOT_LAUNCHER:-${IDIOT_ROOT}/idiot}")"
+		case "${IDIOT_SHELL:-}" in
+		fish) _ii_load="${_ii_bin} init fish | source" ;;
+		*) _ii_load="eval \"\$(${_ii_bin} init ${IDIOT_SHELL:-bash})\"" ;;
+		esac
+		_fail "this shell loaded the snap's integration, but this idiot is a source install ($(_tilde "${IDIOT_ROOT}"))" \
+			"load this install's: ${_ii_load}"
 	elif [ -n "${IDIOT_SNAP:-}" ]; then
 		if [ -d "${IDIOT_SNAP}" ]; then
 			_ok 'shell integration' "${IDIOT_SHELL:-loaded}, from the snap"
@@ -159,7 +169,20 @@ check_integration() {
 	else
 		_fail "shell integration (${IDIOT_SHELL}) is out of date" "$(_init_hint)"
 	fi
+	# the shell's functions from another cmd/init
+	if [ -n "${IDIOT_SHELL:-}" ] && [ "${IDIOT_INIT_ID:-}" != "$(init_id)" ]; then
+		_warn "this shell's integration is from another version of idiot" "$(_init_hint)"
+	fi
 	_end
+}
+
+# True when this idiot runs from the snap (confined, or its host side).
+_snap_root() {
+	[ -n "${SNAP:-}" ] && return 0
+	case "${IDIOT_ROOT}" in
+	/snap/*) return 0 ;;
+	esac
+	return 1
 }
 
 # Install -------------------------------------------------------------------
@@ -170,7 +193,7 @@ check_install() {
 	[ ! -f "${IDIOT_ROOT}/share/version" ] || _ci_version="$(cat "${IDIOT_ROOT}/share/version")"
 	if [ -n "${SNAP:-}" ]; then
 		_ok 'snap' "$(snap_instance), revision ${SNAP_REVISION:-?}, ${_ci_version}"
-	elif [ -n "${IDIOT_SNAP:-}" ]; then
+	elif [ -n "${IDIOT_SNAP:-}" ] && _snap_root; then
 		_ci_rev="$(readlink "${IDIOT_SNAP}" 2>/dev/null || :)"
 		_ok 'snap' "$(snap_instance), revision ${_ci_rev##*/}, ${_ci_version}"
 		for _ci_src in "${HOME}/.local/bin/idiot" "${HOME}/.local/lib/idiot"; do

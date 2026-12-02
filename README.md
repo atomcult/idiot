@@ -786,7 +786,10 @@ Packages
 `✓` is fine, `!` is worth knowing (something some commands need is
 missing), `✗` is broken, and makes it exit 1. `idiot doctor --quiet` prints
 only the `!` and `✗` lines, and nothing when all is well. It runs without
-the shell integration too, to tell you that's what's missing.
+the shell integration too, to tell you that's what's missing. It also says
+(`!`) when a shell's integration is from another version of idiot, and
+(`✗`) when a source install runs in a shell that loaded the snap's
+integration.
 
 ---
 
