@@ -63,7 +63,18 @@ fetched Ubuntu index SHALL be used only after its `InRelease` file verifies
 against the Ubuntu archive keyring the snap ships; a source's only after
 its `InRelease` verifies against that source's own key, signed by the key
 whose fingerprint was recorded when the source was added. Ubuntu's keyring
-SHALL NOT verify a source, nor a source's key Ubuntu or another source. In
+SHALL NOT verify a source, nor a source's key Ubuntu or another source. A
+signature SHALL count only when gpgv reports it good; one that is expired,
+or made by an expired or revoked key, SHALL NOT count, even though gpgv
+reports it cryptographically valid. When an `InRelease` has several
+signatures, a source's SHALL count when one good signature is by the
+recorded key. A verified `InRelease` SHALL be used only when it is for the
+suite asked for: Ubuntu's `Suite` SHALL be that suite (for example
+`resolute-updates`); a source's `Suite` or `Codename` SHALL be the
+source's suite, and one that has neither field is accepted. A newly
+fetched `InRelease` with a `Valid-Until` date that has passed SHALL NOT be
+used (a copy verified earlier stays usable). Any of these failing SHALL
+be handled like a signature that doesn't verify. In
 each case the index's SHA256 SHALL match the one in that `InRelease`. When
 that `InRelease` says `Acquire-By-Hash: yes`, idiot SHALL fetch each index
 by that SHA256 (from the suite's `by-hash/SHA256/` directory beside it), so
@@ -81,6 +92,22 @@ release pocket and whatever indexes it last verified.
 #### Scenario: Signature fails
 - **WHEN** a fetched `resolute-updates` `InRelease` doesn't verify against the Ubuntu archive keyring
 - **THEN** idiot discards it, says the updates index could not be verified, and resolves without it
+
+#### Scenario: Another suite's InRelease
+- **WHEN** the archive (or something between it and the device) serves a correctly signed `resolute-proposed` `InRelease`, newer than the last verified one, in place of `resolute-updates`'
+- **THEN** idiot sets it aside, says it is for `resolute-proposed`, not `resolute-updates`, and keeps the last verified `resolute-updates` index
+
+#### Scenario: A source's suite by codename
+- **WHEN** a source added with suite `stable` serves an `InRelease` with `Codename: stable` and no `Suite`
+- **THEN** idiot uses it
+
+#### Scenario: Expired signing key
+- **WHEN** a source's `InRelease` is signed only by its recorded key, and that key has expired
+- **THEN** idiot sets the new index aside, says it didn't verify, and keeps the source's last verified index
+
+#### Scenario: Past its Valid-Until
+- **WHEN** a source's `InRelease` has a `Valid-Until` date that has passed
+- **THEN** idiot sets it aside, says it has expired, and keeps the source's last verified index
 
 #### Scenario: Tampered download
 - **WHEN** a downloaded `.deb`'s SHA256 differs from its index entry
@@ -358,3 +385,32 @@ same package name SHALL replace it.
 #### Scenario: Upgrade leaves it
 - **WHEN** a local package is installed and the user runs `idiot pkg upgrade`
 - **THEN** the local package keeps its version, and its Ubuntu dependencies are upgraded
+
+### Requirement: One change at a time
+Commands that change idiot pkg's packages, sources or indexes (`install`,
+`upgrade`, `remove`, `refresh`, `source add`, `source remove`) SHALL hold
+a lock for as long as they run, and a second such command SHALL fail at
+once, naming the pid of the one running, and change nothing. The lock
+SHALL be released when the command that holds it ends, however it ends,
+so a killed command never leaves a lock behind. The lock SHALL need the
+host's `flock`; when it can't be found the command SHALL fail naming it.
+Commands that only read (`list`, `search`, `show`, `provides`) SHALL NOT
+take the lock and SHALL NOT change anything a running command uses: a
+local `.deb` given to `pkg show` SHALL NOT change what a running
+`pkg install` installs.
+
+#### Scenario: Two installs at once
+- **WHEN** `idiot pkg install vim` is downloading and the user runs `idiot pkg install tmux` in another terminal
+- **THEN** the second fails at once saying another idiot pkg command is running and naming its pid, and the first carries on
+
+#### Scenario: Both start together
+- **WHEN** two `idiot pkg install` commands start within the same instant
+- **THEN** exactly one of them runs, and the other fails saying another idiot pkg command is running
+
+#### Scenario: A killed command
+- **WHEN** an `idiot pkg upgrade` is killed with SIGKILL and the user runs `idiot pkg install tmux`
+- **THEN** the install takes the lock and runs, with no message about a lock left behind
+
+#### Scenario: Show during a local install
+- **WHEN** `idiot pkg install ./hello-tool_1.0_amd64.deb` is running and the user runs `idiot pkg show ./other_2.0_amd64.deb`
+- **THEN** the install installs hello-tool, and show describes other
