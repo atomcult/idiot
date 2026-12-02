@@ -79,6 +79,21 @@ cached account (from `idiot auth status`) and hasn't expired, the writer
 SHALL take the account ID from the cache without asking the store;
 otherwise it SHALL ask the store.
 
+The writer SHALL offer the saved credentials' accounts for `brand-id`
+(model, system-user) and `account-id` (validation set): in the draft sheet
+as a menu (see "The draft sheet"), and in plain mode on a terminal, when
+more than one credential is saved, as a picker that also accepts a typed
+account ID, with the active credential's account first. Expired
+credentials SHALL NOT be offered. When the account picked belongs to a
+saved credential other than the one in use, the writer SHALL use that
+credential for its store lookups from then on, say so on stderr, look up
+again when writing the snaps already looked up, and warn when that
+credential is paired with a different store from the active one.
+
+When `brand-id` changes and `authority-id` was equal to it and wasn't
+given (`--set`, or read from the file being edited), `authority-id` SHALL
+change with it.
+
 #### Scenario: Brand from the credential
 - **WHEN** the active credential belongs to account `abcDEF123` and the user runs `idiot assertion new model`
 - **THEN** the `authority-id` and `brand-id` prompts both default to `abcDEF123`
@@ -94,6 +109,14 @@ otherwise it SHALL ask the store.
 #### Scenario: Cached account
 - **WHEN** the active credential `work` has a cached account `abcDEF123`, hasn't expired, and the user runs `idiot assertion new model`
 - **THEN** `brand-id` defaults to `abcDEF123` without a `whoami` request to the store
+
+#### Scenario: Another saved login as the brand
+- **WHEN** credentials `work` (account `abcDEF123`, active) and `acme` (account `xyzACME99`) are saved, and the user picks `xyzACME99` for `brand-id` in a model's sheet
+- **THEN** `brand-id` and `authority-id` are both `xyzACME99`, stderr says the store lookups use `acme`, and the snaps are looked up with `acme` when writing
+
+#### Scenario: Authority given separately
+- **WHEN** the user runs `idiot assertion new model --set authority-id=canonical` and then picks another account for `brand-id`
+- **THEN** `authority-id` stays `canonical`
 
 ### Requirement: Snaps from the store
 For each snap in a model or validation set, the writer SHALL take the name
@@ -629,7 +652,13 @@ selected. A header with fixed choices SHALL offer them in a menu instead:
 - whether a model is Ubuntu Core or classic;
 - a validation set's next revision or new sequence;
 - a system-user's models (the saved models of its brand);
-- a system-user's ssh keys (the public keys in `~/.ssh`).
+- a system-user's ssh keys (the public keys in `~/.ssh`);
+- `brand-id`, `authority-id` and a validation set's `account-id`: the
+  saved credentials' accounts (`<account id>  <credential>  <store>`),
+  loaded in the background like the snaps menu, accepting a typed account
+  ID. A credential whose account isn't cached yet SHALL be looked up
+  while the menu is open; an expired one SHALL be shown dim and can't be
+  chosen.
 
 In the snaps table:
 - `a` SHALL add a snap, offering the snaps the credential sees in the

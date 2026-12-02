@@ -20,6 +20,17 @@ belongs to: the saved store's name when one has its ID, else the store ID,
 any store or with no recorded pairing. It SHALL print nothing when there
 are none.
 
+`idiot auth list --tsv` SHALL instead print one line per saved credential
+on stdout, with tab-separated fields: the name, the account ID from the
+cached account status (empty when none is cached), the paired store ID
+(empty for the global store, `*` for any store or no recorded pairing),
+and the expiry as Unix time (empty when unknown). It SHALL NOT contact the
+store, unless `--fetch` is also given: then, for each credential with no
+cached account that hasn't expired, one at a time, it SHALL ask the store
+for the account, cache it as `idiot auth status` does, and print it. A
+credential the store rejects SHALL be printed with an empty account ID.
+No credential SHALL ever be printed.
+
 #### Scenario: Listing credentials
 - **WHEN** credentials `work` and `personal` are saved and the user runs `idiot auth list`
 - **THEN** both names are printed on stderr, one per line, each with its expiry and its store
@@ -35,6 +46,14 @@ are none.
 #### Scenario: Custom directory
 - **WHEN** `IDIOT_AUTH_DIR` is set
 - **THEN** credentials are read from and written to that directory
+
+#### Scenario: Listing for scripts
+- **WHEN** credential `work` has a cached account `abcDEF123`, is paired with the global store and expires at 1798761600, and the user runs `idiot auth list --tsv`
+- **THEN** stdout has the line `work<TAB>abcDEF123<TAB><TAB>1798761600`, and nothing is printed on stderr
+
+#### Scenario: Fetching missing accounts
+- **WHEN** credential `ci` has no cached account and the user runs `idiot auth list --tsv --fetch`
+- **THEN** the store is asked for `ci`'s account once, the answer is cached, and `ci`'s line has the account ID
 
 ### Requirement: Creating a credential
 `idiot auth add <name>` SHALL create a new store credential without
