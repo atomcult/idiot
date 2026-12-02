@@ -1,6 +1,6 @@
 ## 1. Check snapd's behaviour
 
-- [ ] 1.1 Confirm the design's snapd facts on every base idiot boots:
+- [x] 1.1 Confirm the design's snapd facts on every base idiot boots:
   - `66-snapd-autoimport.rules` and `snapd.autoimport-device@.service` are the same in the core20, core22, core24 and core26 snaps (`/snap/core*/current/usr/lib/udev/rules.d/`, or from `snap download`);
   - qemu's `usb-storage,removable=on` on `qemu-xhci` shows `removable` = 1 in the guest on amd64 and arm64 (look at `/sys/block/sd*/removable` in a booted guest, or ask the user).
 

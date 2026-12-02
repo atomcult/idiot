@@ -4,12 +4,19 @@
 
 What snapd does, read from snapd's source (`~/work/snapd`, Nov 2026) and
 the core26 snap:
-- **The udev rule** (`66-snapd-autoimport.rules`) acts only on block
-  devices with `removable` = 1 (or their partitions) that carry a
-  filesystem. For each one it starts
-  `snapd.autoimport-device@<dev>.service`.
-- **That service** runs only in run mode, after `snapd.seeded.service`.
-  It runs `snap auto-import --mount=/dev/<dev>`.
+- **How a drive present at boot is read** (checked in task 1.1 against
+  the core20, core22, core24 and core26 snaps and snapd's source,
+  Dec 2026): `snapd.autoimport.service` (`After=snapd.seeded.service`,
+  wanted by `multi-user.target`, on Core only) runs `snap auto-import`
+  with no `--mount`. That coldplug run tries every block device whose
+  `/sys/block/<dev>/removable` is 1, and its partitions
+  (`removableBlockDevices`). The bases' udev rule
+  (`66-snapd-autoimport.rules`) also asks for a
+  `snapd.autoimport-device@<dev>.service`, for a drive plugged in later.
+  No base or snapd ships that unit, so idiot relies on the coldplug run
+  only. The rule itself differs: core20 and core22 take any block device
+  with a filesystem, while core24 and core26 take only removable ones.
+  Either way the drive must be removable for the coldplug run.
 - **`snap auto-import`** mounts the device `-t ext4,vfat -o ro` and acks
   `auto-import.assert` from its root as a stream. When the daemon isn't
   up yet, it queues the file and imports it later. When anything was
@@ -92,9 +99,16 @@ only checks the things the guest would otherwise skip silently.
 
 ## Risks / Trade-offs
 
-- [Auto-import's timing or the udev rule differ on older bases (core20,
-  core22)] → Task 1.1 checks for the same rule in core20, core22 and
-  core24. The help names core20+ only after that check.
+- [Auto-import's timing or the udev rule differ between bases] → Checked
+  (task 1.1): the coldplug `snapd.autoimport.service` that reads a drive
+  present at boot is the same on core20, core22, core24 and core26. The
+  udev rules differ (core24+ want removable devices) but aren't what
+  imports a drive attached from the start. That
+  `usb-storage,removable=on` on `qemu-xhci` shows `removable` = 1 in the
+  guest follows from qemu setting the SCSI removable bit; it is
+  confirmed only by `tests/bare-host.d/vm-guest` on a booted guest (not
+  run yet).
+
 - [The user's ssh key isn't in the assertion] → a warning before the boot.
   `vm ssh`'s error already names the user and port.
 - [A model with console-conf: console-conf still offers itself on the

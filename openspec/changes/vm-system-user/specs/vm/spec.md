@@ -19,7 +19,7 @@ the user again on its next first boot.
 Before qemu starts, idiot SHALL refuse the file, naming the reason, when:
 - it holds no signed system-user, or more than one, or is an unsigned
   JSON draft (the error names `idiot assertion sign`);
-- the model of the VM's image (its first recovery system's) has a
+- the model of the VM's image (its current recovery system's) has a
   `brand-id` other than the system-user's `brand-id`;
 - the system-user's `authority-id` is neither the brand nor in the
   model's `system-user-authority` list (`system-user-authority: "*"`
