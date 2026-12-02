@@ -40,7 +40,7 @@
 
 ## 4. bare-host
 
-- [ ] 4.1 In `tests/bare-host.d/assertion-writer`, add checks that need no credential or network:
+- [x] 4.1 In `tests/bare-host.d/assertion-writer`, add checks that need no credential or network:
   - `assertion push` on an unsigned draft fails naming `assertion sign`;
   - `push` on Canonical's bundled-key-signed model from the fixtures fails naming the two types;
   - `push` with no terminal and without `--yes` on a signed validation set fails asking for `--yes` (sign one there with a throwaway `snap create-key` key, as the sign checks already do);

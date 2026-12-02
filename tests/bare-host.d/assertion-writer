@@ -291,4 +291,39 @@ fails "sign: an invalid draft isn't signed" 'nothing signed' sign bad.json -k ba
 	fail "assertion sign: ran for an invalid draft"
 SNAP_GNUPG_HOME="${work}/nokeys" fails "sign: no keys" 'snap create-key' sign dmodel.json -o x.model
 
+# list and push: refusals that need no credential or network
+fails "push: an unsigned draft" 'sign it first: idiot assertion sign vs-comp.json' push vs-comp.json
+fails "push: a model" 'publishes validation sets and confdb schemas' push gadget-x.model
+fails "list: no credential" 'idiot auth use <name>, or pass --cred' list validation-set
+fails "list: another type" 'lists only validation-set and confdb-schema' list model
+cat >push-set.json <<'JSON'
+{
+  "type": "validation-set",
+  "authority-id": "abcDEF123",
+  "series": "16",
+  "account-id": "abcDEF123",
+  "name": "push-set",
+  "sequence": "1",
+  "timestamp": "2026-11-27T10:00:00Z",
+  "snaps": [
+    {
+      "name": "app",
+      "id": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+      "presence": "required"
+    }
+  ]
+}
+JSON
+idiot assertion sign push-set.json -k bare-host 2>"${work}/err" </dev/null
+grep -q 'Publish it with: idiot assertion push push-set.assert' "${work}/err" &&
+	ok "assertion sign: suggests idiot assertion push for a validation set" ||
+	fail "assertion sign: no push suggestion: $(tail -n 2 "${work}/err" | tr '\n' ' ')"
+# a credential the store never sees (it can't be decoded): only the terminal is missing
+out="$(UBUNTU_STORE_AUTH=not-a-credential idiot assertion push push-set.assert 2>"${work}/err" </dev/null)" && _rc=0 || _rc=$?
+[ "${_rc}" -ne 0 ] && [ -z "${out}" ] && grep -q 're-run with --yes' "${work}/err" &&
+	ok "assertion push: no terminal and no --yes publishes nothing" ||
+	fail "assertion push (no tty): rc ${_rc}, $(tail -n 3 "${work}/err" | tr '\n' ' ')"
+idiot assertion help 2>&1 | grep -q '^ *list ' && idiot assertion help 2>&1 | grep -q '^ *push ' &&
+	ok "assertion help: lists list and push" || fail "assertion help: no list or push"
+
 rm -rf "${work}"

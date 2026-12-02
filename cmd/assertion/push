@@ -157,7 +157,8 @@ main() {
 		die "publishing needs a credential: idiot auth use <name>, or pass --cred <name>"
 	store="$(store_helper)" || exit 1
 	# what the store has now under that name
-	now="$("${store}" published ${query_file:+--file "${query_file}"} --name "${name}" "${kind}" 2>/dev/null)" || now=''
+	asked=1
+	now="$("${store}" published ${query_file:+--file "${query_file}"} --name "${name}" "${kind}" 2>/dev/null)" || asked=0
 	case "${now}" in
 	refused"	"permission*)
 		die "$(permission_alternatives "publishing a ${kind}" "$(printf '%s' "${now}" | cut -f3)" "assertion push ${file}")"
@@ -173,6 +174,7 @@ main() {
 	case "${now}" in
 	refused*) latest="(couldn't ask: $(printf '%s' "${now}" | cut -f3-))" ;;
 	esac
+	[ "${asked}" -eq 1 ] || latest="(couldn't ask the store)"
 	echo >&2
 	say "Publishing the ${kind} ${BOLD}${account}/${name}${RESET}: ${what}"
 	say "The store has: ${latest:-none under that name}"
