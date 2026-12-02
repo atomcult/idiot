@@ -59,8 +59,9 @@ command reference.
   stdout. Only run it with `--file <path>` or piped straight into the
   command that needs it, never so its output reaches the transcript.
 - **Leave logins to the user.** `idiot auth add` asks for the Ubuntu One
-  password and one-time code (in its login card): ask the user to run it
-  themselves.
+  password and one-time code (in its login card), and so does `idiot auth
+  keys register` when the credential lacks `modify_account_key` (with
+  snap's key passphrase after): ask the user to run them themselves.
 - **Confirm before publishing.** `idiot assertion push` publishes a
   validation set or confdb schema to the store, where devices that track
   it see it, and it can't be taken back. Show the user what it will
@@ -111,6 +112,7 @@ command reference.
 | Is an assertion valid | `idiot assertion show pc.model` (exit 1 on a bad signature) |
 | What snapd did (changes, kept revisions) | `idiot inspect state --name a` (or a state.json, an image, `--local`; secrets always redacted; `--json` for scripts) |
 | Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (a full-screen sheet on a terminal; agents: `--set`/`--snap`/`--no-edit` without a terminal, or `IDIOT_UI=plain`) |
+| Which keys can sign | `idiot auth keys --tsv` (`ready`: here and registered to the account; register one: the user runs `idiot auth keys register <key>`) |
 | Publish a signed validation set | `idiot assertion push base-set-4.assert --yes` (after the user agrees; `new`, `sign`, `push` needs no snapcraft) |
 | What the account published | `idiot assertion list validation-set --tsv` (or `confdb-schema`; `--sequence all`) |
 | A bundled tool | `idiot run <tool>`, `idiot run --sudo <tool>`, `idiot run --list` |

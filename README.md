@@ -491,6 +491,18 @@ key's name) and reports the result's signature as `assertion show
 --remote` sees it. It writes `kiosk.model` (or `<name>.assert`) beside
 the draft, or stdout with `-o -`.
 
+`idiot auth keys` shows which of this machine's signing keys can sign
+for your account (`ready`), which are registered to another account or
+none, and which keys the account has that aren't here. `idiot auth keys
+register <key>` registers one, without snapcraft: it asks first and,
+unless your credential has `modify_account_key`, logs in once for it
+(limited to that permission for a day, and saved nowhere).
+
+```
+$ idiot auth keys                      # status, name, sha3-384, account, registered
+$ idiot auth keys register brand-key   # snap export-key asks the passphrase
+```
+
 `assertion list validation-set` (or `confdb-schema`) lists what your
 account has published, from the store's own records: each validation
 set's latest sequence with its revision, timestamp and snap count

@@ -23,13 +23,13 @@
 
 ## 4. Docs and tests
 
-- [ ] 4.1 README: a short `idiot auth keys` example near the assertion signing section
-- [ ] 4.2 skills/using-idiot:
+- [x] 4.1 README: a short `idiot auth keys` example near the assertion signing section
+- [x] 4.2 skills/using-idiot:
   - SKILL.md: a Tasks row; and in the Rules, `auth keys register` asks for a login, so leave it to the user;
   - references/commands.md: both subcommands and their flags.
-- [ ] 4.3 bare-host: `auth keys --help`, and `auth keys` without a credential and with no keys (lists nothing, exits zero); `auth keys register` without a terminal and `--yes` refuses
-- [ ] 4.4 Run `make check` and `openspec validate auth-keys`
-- [ ] 4.5 Commit: `docs(auth): document auth keys` and `test(bare-host): auth keys`
+- [x] 4.3 bare-host: `auth keys --help`, and `auth keys` without a credential and with no keys (lists nothing, exits zero); `auth keys register` without a terminal and `--yes` refuses
+- [x] 4.4 Run `make check` and `openspec validate auth-keys`
+- [x] 4.5 Commit: `docs(auth): document auth keys` and `test(bare-host): auth keys`
 
 ## 5. Before archiving
 
