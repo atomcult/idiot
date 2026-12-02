@@ -1,0 +1,95 @@
+#!/bin/bash
+# tests/bare-host.d/complete - Tab completion: idiot __complete and the shells
+#
+# Usage: complete
+# Checks idiot __complete through the snap (confined, without the shell
+# integration): a group's subcommands, the top level without old names,
+# vm's own subcommands and options, an option's value, a fixed list, a
+# saved credential, :files, an empty answer, never anything on stderr, and
+# quick enough for a Tab. Then the completion idiot init sets up: bash's
+# function fills COMPREPLY for idiot and iot; zsh and fish when the
+# container has them.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+work="$(mktemp -d)"
+auth_dir="${HOME}/snap/idiot/common/auth"
+
+# cpl <expected, space-separated> <words...>: __complete's answer, no stderr
+cpl() {
+	_want="${1}"
+	shift
+	_got="$(env -u IDIOT_SHELL -u IDIOT_EVAL_FILE /snap/bin/idiot __complete "$@" 2>"${work}/err" </dev/null | tr '\n' ' ' | sed 's/ $//')"
+	_rc=$?
+	[ "${_rc}" -eq 0 ] && [ "${_got}" = "${_want}" ] && [ ! -s "${work}/err" ] &&
+		ok "complete: '$*' gives '${_want}'" ||
+		fail "complete: '$*': got '${_got}', stderr '$(head -c 200 "${work}/err")'"
+}
+
+cpl "unset use" store u
+cpl "create delete list restore" vm snapshot ''
+cpl "--name --port" vm ssh --
+cpl "--weekly" store metrics ce-dummy --we
+cpl "snaps systems" inspect state --view s
+cpl "bash fish zsh" init ''
+cpl "all latest" assertion list --sequence ''
+cpl ":files" inspect image ''
+cpl "" nonsense ''
+cpl "amd64 arm64 armhf" arch set a
+
+out="$(env -u IDIOT_SHELL -u IDIOT_EVAL_FILE /snap/bin/idiot __complete '' 2>/dev/null)"
+printf '%s\n' "${out}" | grep -qx auth && printf '%s\n' "${out}" | grep -qx vm &&
+	! printf '%s\n' "${out}" | grep -qx changes &&
+	ok "complete: the top level lists commands, and no old command name" ||
+	fail "complete: the top level: $(printf '%s' "${out}" | tr '\n' ' ')"
+
+# a saved credential (a file in the snap's auth dir, removed afterwards),
+# without the dot-files beside it
+made=0
+if [ ! -e "${auth_dir}/bh-complete" ]; then
+	mkdir -p "${auth_dir}" && : >"${auth_dir}/bh-complete" && : >"${auth_dir}/.store.bh-complete" && made=1
+fi
+cpl "bh-complete" auth use bh-c
+cpl "bh-complete" store snaps --cred bh-c
+[ "${made}" -eq 0 ] || rm -f "${auth_dir:?}/bh-complete" "${auth_dir:?}/.store.bh-complete"
+
+# quick enough for a Tab, through the snap
+start="$(date +%s%N)"
+/snap/bin/idiot __complete vm snapshot create --name '' >/dev/null 2>&1
+ms=$((($(date +%s%N) - start) / 1000000))
+[ "${ms}" -lt 1000 ] && ok "complete: vm snapshot create --name in ${ms} ms" ||
+	fail "complete: vm snapshot create --name took ${ms} ms"
+
+# bash: the function idiot init sets up
+cat >"${work}/bash" <<'EOF'
+eval "$(/snap/bin/idiot init bash)"
+t() { COMP_WORDS=("$@"); COMP_CWORD=$((${#COMP_WORDS[@]} - 1)); _idiot_complete; printf '%s\n' "${COMPREPLY[*]}"; }
+t idiot store u
+t iot init ''
+complete -p iot
+EOF
+out="$(bash "${work}/bash" 2>&1)"
+[ "$(printf '%s\n' "${out}" | sed -n 1p)" = "unset use" ] &&
+	[ "$(printf '%s\n' "${out}" | sed -n 2p)" = "bash fish zsh" ] &&
+	printf '%s\n' "${out}" | grep -q 'complete -F _idiot_complete iot' &&
+	ok "complete: bash completes idiot and iot" || fail "complete: bash: $(printf '%s' "${out}" | tr '\n' '|')"
+
+if command -v zsh >/dev/null 2>&1; then
+	out="$(zsh -fc 'eval "$(/snap/bin/idiot init zsh)"; print -r -- ok' 2>&1)"
+	[ "${out}" = ok ] && ok "complete: zsh without compinit loads silently" ||
+		fail "complete: zsh without compinit: ${out}"
+	out="$(zsh -fc 'autoload -U compinit && compinit -u; eval "$(/snap/bin/idiot init zsh)"; print -r -- "${_comps[idiot]} ${_comps[iot]}"' 2>&1)"
+	[ "${out}" = "_idiot _idiot" ] && ok "complete: zsh registers _idiot for idiot and iot" ||
+		fail "complete: zsh with compinit: ${out}"
+else
+	ok "complete: zsh skipped (not in this container)"
+fi
+if command -v fish >/dev/null 2>&1; then
+	out="$(fish -c '/snap/bin/idiot init fish | source; complete -C "idiot store u" | string join " "' 2>&1)"
+	[ "${out}" = "unset use" ] && ok "complete: fish completes idiot" || fail "complete: fish: ${out}"
+else
+	ok "complete: fish skipped (not in this container)"
+fi
+
+rm -rf "${work:?}"
