@@ -1,0 +1,44 @@
+#!/bin/bash
+# tests/bare-host.d/vm-assertions - vm ack, remodel and validate's refusals
+#
+# Usage: vm-assertions   (offline; no VM runs)
+# Each refusal comes before any ssh: an unsigned JSON draft (naming
+# idiot assertion sign), a missing file, a file with no assertion, a model
+# for another architecture than the VM's (a hand-made vm.conf), a
+# validation set given as a model, --refresh without --enforce, a set
+# without a mode, and a mode without a set. The commands against a booted
+# guest are in vm-guest (--boot-user).
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+work="$(mktemp -d)"
+export IDIOT_VM_DIR="${work}/vm"
+mkdir -p "${IDIOT_VM_DIR}/a"
+printf 'image=%s/x.img\narch=amd64\nsb=1\nin_place=0\ntpm=0\ngfx=0\nssh_port=8099\n' "${work}" >"${IDIOT_VM_DIR}/a/vm.conf"
+printf 'type: model\nauthority-id: xyz\nbrand-id: xyz\nmodel: kiosk\narchitecture: arm64\nrevision: 2\nsign-key-sha3-384: k\n\nSIG\n' >"${work}/arm.model"
+printf 'type: validation-set\nauthority-id: xyz\naccount-id: xyz\nname: kiosk-vs\nsequence: 3\nsign-key-sha3-384: k\n\nSIG\n' >"${work}/vs.assert"
+printf '{"type": "model"}\n' >"${work}/kiosk.json"
+printf 'just some notes\n' >"${work}/notes.txt"
+
+# refused <label> <pattern> <words...>: fails saying pattern
+refused() {
+	_l="${1}"
+	_p="${2}"
+	shift 2
+	_o="$(idiot vm "$@" </dev/null 2>&1)" && fail "vm-assertions: ${_l}: succeeded: ${_o}" && return
+	printf '%s' "${_o}" | grep -qF -- "${_p}" && ok "vm-assertions: ${_l}" || fail "vm-assertions: ${_l}: ${_o}"
+}
+refused "ack of a draft names assertion sign" "idiot assertion sign ${work}/kiosk.json" ack "${work}/kiosk.json"
+refused "ack of a missing file" "file not found" ack "${work}/nope.assert"
+refused "ack of a file with no assertion" "holds no assertion" ack "${work}/notes.txt"
+refused "remodel to another architecture names both" "is a model for arm64, and VM 'a' is amd64" \
+	remodel --name a "${work}/arm.model"
+refused "remodel to a validation set" "holds no model assertion" remodel --name a "${work}/vs.assert"
+refused "validate --refresh without --enforce" "--refresh goes with --enforce" \
+	validate --name a --monitor --refresh xyz/kiosk-vs
+refused "validate of a set without a mode" "--enforce, --monitor or --forget" validate --name a xyz/kiosk-vs
+refused "validate --enforce without a set" "needs a validation set" validate --name a --enforce
+refused "validate of a model file" "holds no validation-set assertion" validate --name a --enforce "${work}/arm.model"
+
+rm -rf "${work:?}"

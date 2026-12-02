@@ -632,6 +632,9 @@ do_run() {
 			help_command "delete" "Remove a VM and its state"
 			help_command "snapshot" "Save and restore a stopped VM's state"
 			help_command "install" "Install snaps (files or from the store) into a running VM"
+			help_command "ack" "Add signed assertions to a running VM"
+			help_command "remodel" "Remodel a running VM to a signed model"
+			help_command "validate" "Enforce, monitor or list a running VM's validation sets"
 			help_command "logs" "Print a VM's journal, a snap's logs or the console log"
 			help_command "ssh" "SSH into a running VM"
 			help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
@@ -1610,9 +1613,65 @@ _await_guest() {
 	done
 }
 
-# Removes the guest's copy of the snaps (when the guest still has it).
+# Removes the guest's copy of the files (when the guest still has it).
 _install_cleanup() {
 	[ -z "${gdir:-}" ] || _guest rm -rf "${gdir}" >/dev/null 2>&1 || :
+}
+
+# Dies unless the VM answers ssh and sudo doesn't ask for a password
+# there, naming idiot vm $1 as what needs it.
+_guest_sudo() {
+	_gs_rc=0
+	_guest sudo -n true 2>/dev/null || _gs_rc=$?
+	if [ "${_gs_rc}" -eq 255 ]; then
+		die "can't reach VM '${name}' over ssh as ${lp_user} (port ${port}) — is the guest up, with your key for ${lp_user}?"
+	elif [ "${_gs_rc}" -ne 0 ]; then
+		die "sudo in VM '${name}' asks ${lp_user} for a password — idiot vm ${1} needs passwordless sudo"
+	fi
+}
+
+# Copies files $@ into a new directory in the VM, gdir, removed on exit
+# (_install_cleanup). Names are kept.
+_guest_copy() {
+	gdir="$(_guest mktemp -d)" || die "could not create a directory in VM '${name}'"
+	trap _install_cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	VM_SSH_EXTRA='-o BatchMode=yes -q' vm_scp "${port}" "${lp_user}" "$@" "localhost:${gdir}/" >&2 ||
+		die "copying into VM '${name}' failed"
+}
+
+# Follows snapd change $1 in the VM to its end, through the guest's
+# reboots (a lost connection, 255), waiting up to $2 seconds for ssh each
+# time; on Error, Undone or Hold shows its tasks and exits 1.
+_follow_change() {
+	change="${1}"
+	while :; do
+		_fc_rc=0
+		_fc_t=''
+		[ ! -t 2 ] || _fc_t='-t'
+		VM_SSH_EXTRA="-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 ${_fc_t}" \
+			vm_ssh "${port}" "${lp_user}" snap watch "${change}" >&2 || _fc_rc=$?
+		if [ "${_fc_rc}" -eq 255 ]; then
+			say "Guest rebooting — waiting for ssh ${DIM}(up to ${2}s)${RESET}"
+			_await_guest "${2}"
+			continue
+		fi
+		_fc_status="$(_guest snap changes 2>/dev/null | awk -v id="${change}" '$1 == id { print $2 }')" || _fc_status=''
+		case "${_fc_status}" in
+		Done) break ;;
+		Error | Undone | Hold)
+			say "${RED}Change ${change} failed${RESET} (${_fc_status}):"
+			_guest snap change "${change}" >&2 || :
+			exit 1
+			;;
+		'')
+			# the connection broke between watch and changes
+			_await_guest "${2}"
+			;;
+		*) sleep 1 ;;
+		esac
+	done
 }
 
 # Succeeds if $1 is a snap name as snapd allows it: 2-40 of a-z, 0-9 and
@@ -1680,6 +1739,297 @@ _store_fetch() {
 		die "${store_lbl} refused to download ${_sf_name} (HTTP $(printf '%s' "${_sf_first}" | cut -f 2)) — check it: ${_sf_check}"
 		;;
 	*) die "unexpected answer from idiot-store download: ${_sf_first}" ;;
+	esac
+}
+
+# ---- assertions in a running VM: ack, remodel, validate -----------------
+
+# Dies unless file $1 holds a signed assertion of type $2 (any: of any
+# type), naming why: missing, an unsigned JSON draft, none of that type
+# or unsigned. Sets af_* from the last one of that type (--chain puts it
+# last): af_arch, af_account, af_name, af_seq, af_brand,
+# af_model, af_rev; and af_desc, one "<type> <key>" line per assertion.
+_assert_file() {
+	[ -f "${1}" ] || die "file not found: ${1}"
+	if [ "$(head -c 4096 "${1}" | tr -d ' \t\r\n' | head -c 1)" = '{' ]; then
+		die "${1} is an unsigned draft — sign it first: idiot assertion sign ${1}"
+	fi
+	_af_h="$(vm_assert_headers <"${1}")"
+	_af_i="$(printf '%s\n' "${_af_h}" | awk -F '\t' -v t="${2}" '$2 == "type" && (t == "any" || $3 == t) { i = $1 } END { print i }')"
+	if [ -z "${_af_i}" ]; then
+		[ "${2}" = any ] && die "${1} holds no assertion"
+		die "${1} holds no ${2} assertion"
+	fi
+	_af() { printf '%s\n' "${_af_h}" | awk -F '\t' -v i="${_af_i}" -v k="${1}" '$1 == i && $2 == k { print $3; exit }'; }
+	[ "$(_af signed)" = yes ] || die "the $(_af type) in ${1} isn't signed — sign it: idiot assertion sign ${1}"
+	af_arch="$(_af architecture)"
+	af_account="$(_af account-id)"
+	af_name="$(_af name)"
+	af_seq="$(_af sequence)"
+	af_brand="$(_af brand-id)"
+	af_model="$(_af model)"
+	af_rev="$(_af revision)"
+	af_desc="$(printf '%s\n' "${_af_h}" | awk -F '\t' '
+		function out() {
+			if (t == "") return
+			k = ""
+			if (t == "model") k = h["brand-id"] "/" h["model"]
+			else if (t == "validation-set") k = h["account-id"] "/" h["name"] "=" h["sequence"]
+			else if (t == "account-key") k = h["public-key-sha3-384"]
+			else if (t == "account") k = h["account-id"]
+			else if (t == "system-user") k = h["username"] " (" h["brand-id"] ")"
+			print t (k == "" ? "" : " " k)
+			t = ""; split("", h)
+		}
+		$1 != n { out(); n = $1 }
+		$2 == "type" { t = $3 }
+		{ h[$2] = $3 }
+		END { out() }')"
+}
+
+do_ack() {
+	name=''
+	set_files=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot vm ack [--name <name>] <file>..."
+			echo >&2
+			help_heading "Options:"
+			help_option "--name <name>" "VM to add them to (default: the running one)"
+			echo >&2
+			say "Copies signed assertion files (one each, or streams as"
+			say "${CYAN}idiot assertion sign --chain${RESET} writes them) into the VM and adds"
+			say "them to its assertion database with snap ack, in order."
+			exit 0
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name requires an argument"
+			name="${2}"
+			shift
+			;;
+		--) ;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			case "${1}" in
+			*'
+'*) die "file names with newlines aren't supported: ${1}" ;;
+			esac
+			_assert_file "${1}" any
+			set_files="${set_files}${1}
+"
+			;;
+		esac
+		shift
+	done
+	[ -n "${set_files}" ] || die "usage: idiot vm ack [--name <name>] <file>..."
+	_vm_target
+	_guest_sudo ack
+	_oifs="${IFS}"
+	IFS='
+'
+	# shellcheck disable=SC2086 # one file per line
+	set -- ${set_files}
+	IFS="${_oifs}"
+	_guest_copy "$@"
+	for _f in "$@"; do
+		_guest_ack "${_f}"
+	done
+}
+
+# Acks file $1 (copied by _guest_copy) in the VM, saying what it held;
+# dies naming it and showing snapd's error when the guest refuses it.
+_guest_ack() {
+	_assert_file "${1}" any
+	_ga_err="$(_guest sudo -n snap ack "${gdir}/${1##*/}" 2>&1)" ||
+		die "the guest's snapd refused ${1}: ${_ga_err}"
+	say "Added to VM ${BOLD}${name}${RESET} from ${1##*/}:"
+	printf '%s\n' "${af_desc}" | sed 's/^/  /' >&2
+}
+
+do_remodel() {
+	name=''
+	offline=0
+	timeout=300
+	model_file=''
+	snaps=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot vm remodel [--name <name>] [--offline] [--timeout <seconds>] <file.model> [<file>.snap...]"
+			echo >&2
+			help_heading "Options:"
+			help_option "--name <name>" "VM to remodel (default: the running one)"
+			help_option "--offline" "Remodel without the store (implied by local snaps)"
+			help_option "--timeout <seconds>" "Wait this long for each reboot (default: 300)"
+			echo >&2
+			say "Copies the signed model (a --chain stream works) and any snaps, with"
+			say "the ${BOLD}<file>.assert${RESET} beside each, into the VM, acks it and runs"
+			say "snap remodel, following the change through the guest's reboots."
+			say "Whether the remodel is allowed is snapd's to decide. After it, see the"
+			say "recovery systems with: ${CYAN}idiot inspect state --view systems --name <vm>${RESET}"
+			exit 0
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name requires an argument"
+			name="${2}"
+			shift
+			;;
+		--offline) offline=1 ;;
+		--timeout)
+			case "${2:-}" in
+			'' | *[!0-9]*) die "--timeout requires a number of seconds" ;;
+			esac
+			timeout="${2}"
+			shift
+			;;
+		--) ;;
+		-*) die "unknown option: ${1}" ;;
+		*.snap)
+			[ -f "${1}" ] || die "file not found: ${1}"
+			case "${1}" in
+			*'
+'*) die "file names with newlines aren't supported: ${1}" ;;
+			esac
+			snaps="${snaps}${1}
+"
+			;;
+		*)
+			[ -z "${model_file}" ] || die "one model only: ${model_file} and ${1}"
+			model_file="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${model_file}" ] ||
+		die "usage: idiot vm remodel [--name <name>] [--offline] [--timeout <seconds>] <file.model> [<file>.snap...]"
+	_assert_file "${model_file}" model
+	_rm_brand="${af_brand}"
+	_rm_model="${af_model}"
+	_rm_rev="${af_rev:-0}"
+	name="$(vm_resolve "${name}")" || exit 1
+	_rm_arch="$(vm_conf_get "${name}" arch)"
+	[ -z "${af_arch}" ] || [ -z "${_rm_arch}" ] || [ "${af_arch}" = "${_rm_arch}" ] ||
+		die "${model_file} is a model for ${af_arch}, and VM '${name}' is ${_rm_arch}"
+	_vm_target
+	_guest_sudo remodel
+
+	_oifs="${IFS}"
+	IFS='
+'
+	set -- "${model_file}"
+	for _f in ${snaps}; do
+		set -- "$@" "${_f}"
+		[ ! -f "${_f%.snap}.assert" ] || set -- "$@" "${_f%.snap}.assert"
+	done
+	IFS="${_oifs}"
+	_guest_copy "$@"
+	_guest_ack "${model_file}"
+
+	set --
+	_oifs="${IFS}"
+	IFS='
+'
+	for _f in ${snaps}; do
+		set -- "$@" --snap "${gdir}/${_f##*/}"
+		_a="${_f%.snap}.assert"
+		[ ! -f "${_a}" ] || set -- "$@" --assertion "${gdir}/${_a##*/}"
+	done
+	IFS="${_oifs}"
+	[ "${offline}" -eq 0 ] || set -- "$@" --offline
+	change="$(_guest sudo -n snap remodel --no-wait "$@" "${gdir}/${model_file##*/}")" ||
+		die "snapd refused to remodel VM '${name}' to ${_rm_brand}/${_rm_model} revision ${_rm_rev}"
+	change="$(printf '%s' "${change}" | tr -dc '0-9')"
+	say "Remodelling VM ${BOLD}${name}${RESET} to ${BOLD}${_rm_brand}/${_rm_model}${RESET} revision ${_rm_rev} ${DIM}(change ${change})${RESET}"
+	_follow_change "${change}" "${timeout}"
+	_rm_now="$(_guest snap model 2>/dev/null | awk '$1 == "brand-id" || $1 == "brand" { b = $2 } $1 == "model" { m = $2 } $1 == "revision" { r = $2 } END { print b "/" m " revision " (r == "" ? 0 : r) }')"
+	say "VM ${BOLD}${name}${RESET} is now ${BOLD}${_rm_now}${RESET}"
+}
+
+do_validate() {
+	name=''
+	mode=''
+	refresh=0
+	set_arg=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			help_heading "Usage:" "idiot vm validate [--name <name>] [--enforce | --monitor | --forget] [--refresh] [<file> | <account>/<name>[=<seq>]]"
+			echo >&2
+			help_heading "Options:"
+			help_option "--name <name>" "VM (default: the running one)"
+			help_option "--enforce" "Enforce the set"
+			help_option "--monitor" "Monitor the set"
+			help_option "--forget" "Forget the set"
+			help_option "--refresh" "With --enforce: install or refresh snaps to satisfy it"
+			echo >&2
+			say "A signed validation-set file is acked first and named by its own"
+			say "account-id, name and sequence. With no mode and no set, prints the"
+			say "guest's validation sets (snap validate's table) on stdout."
+			exit 0
+			;;
+		--name)
+			[ -n "${2:-}" ] || die "--name requires an argument"
+			name="${2}"
+			shift
+			;;
+		--enforce | --monitor | --forget)
+			[ -z "${mode}" ] || [ "${mode}" = "${1}" ] || die "${mode} and ${1} don't go together"
+			mode="${1}"
+			;;
+		--refresh) refresh=1 ;;
+		--) ;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${set_arg}" ] || die "one validation set only: ${set_arg} and ${1}"
+			set_arg="${1}"
+			;;
+		esac
+		shift
+	done
+	[ "${refresh}" -eq 0 ] || [ "${mode}" = --enforce ] || die "--refresh goes with --enforce"
+	[ -z "${set_arg}" ] || [ -n "${mode}" ] || die "say what to do with ${set_arg}: --enforce, --monitor or --forget"
+	[ -n "${set_arg}" ] || [ -z "${mode}" ] || die "${mode} needs a validation set: a file or <account>/<name>[=<seq>]"
+	_vs_file=''
+	if [ -n "${set_arg}" ]; then
+		if [ -f "${set_arg}" ]; then
+			_assert_file "${set_arg}" validation-set
+			_vs_file="${set_arg}"
+			set_arg="${af_account}/${af_name}${af_seq:+=${af_seq}}"
+		else
+			case "${set_arg}" in
+			*/*) ;;
+			*) die "not a file or <account>/<name>[=<seq>]: ${set_arg}" ;;
+			esac
+		fi
+	fi
+	_vm_target
+	if [ -z "${set_arg}" ]; then
+		_guest snap validate || die "couldn't list the validation sets of VM '${name}'"
+		return 0
+	fi
+	_guest_sudo validate
+	if [ -n "${_vs_file}" ]; then
+		_guest_copy "${_vs_file}"
+		_guest_ack "${_vs_file}"
+	fi
+	if [ "${refresh}" -eq 1 ]; then
+		change="$(_guest sudo -n snap validate --no-wait --enforce --refresh "${set_arg}")" ||
+			die "snapd refused to enforce ${set_arg} with --refresh in VM '${name}'"
+		change="$(printf '%s' "${change}" | tr -dc '0-9')"
+		say "Enforcing ${BOLD}${set_arg}${RESET} in VM ${BOLD}${name}${RESET}, refreshing snaps ${DIM}(change ${change})${RESET}"
+		_follow_change "${change}" 300
+		return 0
+	fi
+	_vv_err="$(_guest sudo -n snap validate "${mode}" "${set_arg}" 2>&1 >/dev/null)" || {
+		say "${_vv_err}"
+		[ "${mode}" != --enforce ] || die "snapd refused to enforce ${set_arg} in VM '${name}' — to install or refresh snaps to satisfy it: idiot vm validate --enforce --refresh ${set_arg}"
+		die "snapd refused ${mode} ${set_arg} in VM '${name}'"
+	}
+	case "${mode}" in
+	--enforce) say "Enforcing ${BOLD}${set_arg}${RESET} in VM ${BOLD}${name}${RESET}" ;;
+	--monitor) say "Monitoring ${BOLD}${set_arg}${RESET} in VM ${BOLD}${name}${RESET}" ;;
+	--forget) say "Forgot ${BOLD}${set_arg}${RESET} in VM ${BOLD}${name}${RESET}" ;;
 	esac
 }
 
@@ -1794,13 +2144,7 @@ do_install() {
 	fi
 
 	_vm_target
-	_rc=0
-	_guest sudo -n true 2>/dev/null || _rc=$?
-	if [ "${_rc}" -eq 255 ]; then
-		die "can't reach VM '${name}' over ssh as ${lp_user} (port ${port}) — is the guest up, with your key for ${lp_user}?"
-	elif [ "${_rc}" -ne 0 ]; then
-		die "sudo in VM '${name}' asks ${lp_user} for a password — idiot vm install needs passwordless sudo"
-	fi
+	_guest_sudo install
 
 	# store snaps: downloaded here, for the VM's architecture
 	store_snaps=''
@@ -1832,11 +2176,6 @@ do_install() {
 	done
 	IFS="${_oifs}"
 
-	gdir="$(_guest mktemp -d)" || die "could not create a directory in VM '${name}'"
-	trap _install_cleanup EXIT
-	trap 'exit 130' INT
-	trap 'exit 143' TERM
-
 	# copy (scp takes the files one per word; names are kept)
 	_oifs="${IFS}"
 	IFS='
@@ -1848,8 +2187,7 @@ do_install() {
 	done
 	IFS="${_oifs}"
 	say "Copying $(printf '%s' "${files}" | wc -l) snap(s) into VM ${BOLD}${name}${RESET}"
-	VM_SSH_EXTRA='-o BatchMode=yes -q' vm_scp "${port}" "${lp_user}" "$@" "localhost:${gdir}/" >&2 ||
-		die "copying into VM '${name}' failed"
+	_guest_copy "$@"
 
 	# the guest's paths, the asserts acknowledged, and the snaps' names
 	set --
@@ -1882,33 +2220,7 @@ do_install() {
 	change="$(printf '%s' "${change}" | tr -dc '0-9')"
 	say "Installing ${BOLD}${snap_names}${RESET} into VM ${BOLD}${name}${RESET} ${DIM}(change ${change})${RESET}"
 
-	# follow the change; a lost connection (255) is the guest rebooting
-	while :; do
-		_rc=0
-		_t=''
-		[ ! -t 2 ] || _t='-t'
-		VM_SSH_EXTRA="-o BatchMode=yes -o ConnectTimeout=5 -o ServerAliveInterval=5 ${_t}" \
-			vm_ssh "${port}" "${lp_user}" snap watch "${change}" >&2 || _rc=$?
-		if [ "${_rc}" -eq 255 ]; then
-			say "Guest rebooting — waiting for ssh ${DIM}(up to ${timeout}s)${RESET}"
-			_await_guest "${timeout}"
-			continue
-		fi
-		status="$(_guest snap changes 2>/dev/null | awk -v id="${change}" '$1 == id { print $2 }')" || status=''
-		case "${status}" in
-		Done) break ;;
-		Error | Undone | Hold)
-			say "${RED}Change ${change} failed${RESET} (${status}):"
-			_guest snap change "${change}" >&2 || :
-			exit 1
-			;;
-		'')
-			# the connection broke between watch and changes
-			_await_guest "${timeout}"
-			;;
-		*) sleep 1 ;;
-		esac
-	done
+	_follow_change "${change}" "${timeout}"
 
 	for _n in ${snap_names}; do
 		_l="$(_guest snap list "${_n}" 2>/dev/null | awk 'NR == 2 { print $1 " " $2 " (" $3 ")" }')"
@@ -1999,6 +2311,18 @@ main() {
 	install)
 		shift
 		do_install "$@"
+		;;
+	ack)
+		shift
+		do_ack "$@"
+		;;
+	remodel)
+		shift
+		do_remodel "$@"
+		;;
+	validate)
+		shift
+		do_validate "$@"
 		;;
 	logs)
 		shift

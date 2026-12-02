@@ -59,10 +59,13 @@ store. That keeps the command-layout rule of one group per subject.
 
 ## Risks / Trade-offs
 
-- [Enforcing an acked set may still contact the store] → task 3.1 checks
-  it with the guest's network off (`snap set system
-  store.access=offline`, or a VM without net). The help says what was
-  found.
+- [Enforcing an acked set may still contact the store] → Not checked yet
+  (task 3.1 needs a booted guest, which `tests/bare-host.d/vm-guest`
+  provides with `--boot-user`; no guest was available when this was
+  applied). From snapd's source, `validationSetAssertionForEnforce` uses
+  the device's database first, so an acked set should enforce offline;
+  `--refresh` fetches snaps and needs the store. The help says the file
+  is acked first and doesn't promise offline enforcement.
 - [A remodel that needs a new serial hangs waiting on the store] → the
   change is followed with the same `--timeout`. The follower shows
   snapd's tasks when the change ends in `Error`. A change still

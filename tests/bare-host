@@ -27,6 +27,7 @@
 #   model    model pick on a fake clone through fzf --filter: -o -, -o,
 #            an existing file refused before the picker, --force, a directory
 #   lp       lp set/status/unset: the saved name and IDIOT_LP_USER
+#   vm-assertions  vm ack/remodel/validate's refusals, before any ssh
 #   vm-install  vm install's argument errors, and idiot-store download of
 #            a public snap: digest, assertions, cache
 #   run      idiot run --list/--sudo/--shell, missing-component errors
@@ -46,7 +47,8 @@
 #   vm       (with --boot) an Ubuntu Core image boots with secure boot and
 #            a TPM from the vm and tpm components, and vm stop powers it down
 #   vm-guest (with --boot-user) a booted guest with a system user: vm ssh,
-#            scp, install, logs and inspect state --name
+#            scp, install, logs, inspect state --name, ack, validate and
+#            remodel
 # Prints one ok/FAIL line per check; exits 1 if any failed.
 #
 # The container is created on --remote (default: local), never on the
@@ -201,7 +203,7 @@ on sh -c 'e="$(mktemp)"; for p in /usr/bin/python3*; do
 	[ -f "${p}" ] && [ ! -L "${p}" ] && mount --bind "${e}" "${p}"; done; :'
 
 d=/root/bare-host/bare-host.d
-for check in no-python tools data help complete aliases inspect assertion assertion-writer prompt expiry auth store model lp vm-install; do
+for check in no-python tools data help complete aliases inspect assertion assertion-writer prompt expiry auth store model lp vm-install vm-assertions; do
 	say "${check}"
 	on bash "${d}/${check}" | tee -a "${log}"
 done
@@ -269,7 +271,7 @@ if [ -n "${boot_user}" ]; then
 		}
 	done
 	on mkdir -p /root/boot-user
-	for f in core.img user.assert id_ed25519 id_ed25519.pub; do
+	for f in core.img user.assert id_ed25519 id_ed25519.pub kiosk-2.model kiosk-vs.assert; do
 		[ ! -f "${boot_user}/${f}" ] || lxc file push -q "${boot_user}/${f}" "${target}/root/boot-user/${f}"
 	done
 	say "vm-guest (up to ${boot_secs}s)"

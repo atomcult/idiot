@@ -335,6 +335,21 @@ on a device with no users yet. The drive is attached on every boot (and
 after `vm reset`) until `--no-user`; it needs `mkfs.vfat` and mtools, the
 host's or `idiot+core`'s.
 
+With the guest up, assertions you write can be tried on it directly:
+
+```
+$ idiot vm ack kiosk-vs.assert                 # snap ack in the guest (a --chain stream works)
+$ idiot vm validate --enforce --refresh kiosk-vs.assert   # ack, enforce, refresh snaps to fit it
+$ idiot vm validate                            # the guest's validation sets, on stdout
+$ idiot vm remodel kiosk-2.model               # ack, snap remodel, follow it through reboots
+$ idiot inspect state --view systems --name kiosk   # the recovery systems after it
+```
+
+Each refuses an unsigned draft (naming `idiot assertion sign`), a file of
+the wrong type, and a model for another architecture than the VM's before
+connecting; whether a remodel is allowed is left to snapd, whose answer is
+shown.
+
 ```
 $ idiot vm install ./my-app_1.0_amd64.snap     # copy, install, follow the change
 $ idiot vm logs -f my-app                      # its services' journal

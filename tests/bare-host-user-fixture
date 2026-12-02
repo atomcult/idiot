@@ -8,7 +8,10 @@
 # throwaway ssh key pair <dir>/id_ed25519, and writes <dir>/user.assert: a
 # system-user idiot-test for the model's brand and model with that public
 # key, signed --chain with your snap key <key> (snap sign asks for its
-# passphrase). It never copies your own ssh keys or credentials. Then:
+# passphrase). It also signs kiosk-2.model (the same model, revision 2,
+# adding hello-world) and kiosk-vs.assert (a validation set kiosk-vs for
+# the brand pinning hello-world, --chain). It never copies your own ssh
+# keys or credentials. Then:
 #   tests/bare-host --kvm --boot-user <dir> idiot_*.snap idiot+*.comp
 
 set -eu
@@ -58,4 +61,21 @@ idiot assertion new system-user --no-edit \
 	--add ssh-keys="$(cat "${dir}/id_ed25519.pub")" -o "${dir}/user.json" </dev/null
 idiot assertion sign "${dir}/user.json" -k "${key}" --chain -o "${dir}/user.assert"
 rm -f "${dir}/user.json"
-echo "wrote ${dir}: core.img, id_ed25519, user.assert" >&2
+
+# revision 2 of the model, adding hello-world (vm remodel)
+rev="$(header revision)"
+rm -f "${dir}/kiosk-2.json" "${dir}/kiosk-2.model"
+idiot assertion new model --no-edit --from "${model}" \
+	--set authority-id="${brand}" --set brand-id="${brand}" --set model="${name}" \
+	--set revision=$((${rev:-0} + 1)) --snap hello-world -o "${dir}/kiosk-2.json" </dev/null
+idiot assertion sign "${dir}/kiosk-2.json" -k "${key}" -o "${dir}/kiosk-2.model"
+rm -f "${dir}/kiosk-2.json"
+
+# a validation set pinning hello-world (vm validate)
+rm -f "${dir}/kiosk-vs.json" "${dir}/kiosk-vs.assert"
+idiot assertion new validation-set --no-edit \
+	--set account-id="${brand}" --set authority-id="${brand}" --set name=kiosk-vs --set sequence=1 \
+	--snap hello-world -o "${dir}/kiosk-vs.json" </dev/null
+idiot assertion sign "${dir}/kiosk-vs.json" -k "${key}" --chain -o "${dir}/kiosk-vs.assert"
+rm -f "${dir}/kiosk-vs.json"
+echo "wrote ${dir}: core.img, id_ed25519, user.assert, kiosk-2.model, kiosk-vs.assert" >&2

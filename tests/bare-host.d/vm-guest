@@ -94,6 +94,30 @@ printf '%s' "${o}" | grep -q '"hello-world"' && printf '%s' "${o}" | grep -q '"b
 	ok "vm-guest: inspect state --name reads the guest's state as idiot-test" ||
 	fail "vm-guest: inspect state --name: $(printf '%s' "${o}" | head -c 200)"
 
+# assertions: ack a stream, enforce a validation set, remodel
+if [ -f "${dir}/kiosk-vs.assert" ]; then
+	vs="$(awk '$1 == "account-id:" { a = $2 } $1 == "name:" { n = $2 } $1 == "sequence:" { s = $2 } $1 == "type:" && $2 == "validation-set" { v = 1 } END { if (v) print a "/" n "=" s }' "${dir}/kiosk-vs.assert")"
+	o="$(idiot vm ack --name guest "${dir}/kiosk-vs.assert" 2>&1)" &&
+		printf '%s' "${o}" | grep -q 'validation-set' && g snap known validation-set 2>/dev/null | grep -q 'name: kiosk-vs' &&
+		ok "vm-guest: vm ack adds a --chain stream, naming its assertions" || fail "vm-guest: vm ack: ${o}"
+	o="$(idiot vm validate --name guest --enforce --refresh "${dir}/kiosk-vs.assert" 2>&1)" ||
+		fail "vm-guest: vm validate --enforce --refresh: ${o}"
+	table="$(idiot vm validate --name guest 2>/dev/null)"
+	printf '%s' "${table}" | grep -q 'kiosk-vs' && printf '%s' "${table}" | grep -qi 'enforce' &&
+		ok "vm-guest: vm validate enforces the set, and lists it on stdout" || fail "vm-guest: vm validate table: ${table}"
+	idiot vm validate --name guest --forget "${vs%=*}" >/dev/null 2>&1 &&
+		! idiot vm validate --name guest 2>/dev/null | grep -q 'kiosk-vs' &&
+		ok "vm-guest: vm validate --forget" || fail "vm-guest: vm validate --forget"
+fi
+if [ -f "${dir}/kiosk-2.model" ]; then
+	want="$(awk '/^$/ { exit } $1 == "revision:" { print $2 }' "${dir}/kiosk-2.model")"
+	o="$(idiot vm remodel --name guest --timeout "${secs}" "${dir}/kiosk-2.model" 2>&1)" && rc=0 || rc=$?
+	[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q "revision ${want}" &&
+		g snap model 2>/dev/null | grep -q "^revision: *${want}" && g snap list hello-world >/dev/null 2>&1 &&
+		ok "vm-guest: vm remodel to revision ${want}, followed to the end" ||
+		fail "vm-guest: vm remodel: rc ${rc}, $(printf '%s' "${o}" | tail -n 3 | tr '\n' '|')"
+fi
+
 o="$(idiot vm stop --timeout 120 guest 2>&1)"
 printf '%s' "${o}" | grep -q 'Stopped VM guest' && ok "vm-guest: vm stop" || fail "vm-guest: vm stop: ${o}"
 [ "$(sha256sum <"${dir}/core.img")" = "${sum}" ] && ok "vm-guest: the image is unchanged" ||
