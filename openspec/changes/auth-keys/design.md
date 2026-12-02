@@ -136,6 +136,12 @@ and reads:
 
 ## Open Questions
 
+Checked live on 2026-12-02 with the user's credential: `idiot-store
+keys` read both of the account's registered keys (name and since) from
+the real `/dev/api/account` reply, and `idiot auth keys` showed them as
+`ready`, with a third local key as `other-account`. Registration was not
+tried live (it needs the user's login and key passphrase).
+
 - Does the store echo the new account-key assertion in the register reply?
   If it does, `register-key` could check that the reply's fingerprint
   matches before saying "registered". If not, `auth keys` afterwards shows
