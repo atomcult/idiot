@@ -96,6 +96,8 @@ idiot run rg TODO src/                   # or idiot run --shell
 idiot pkg outdated                       # what upgrade would change (offline)
 idiot pkg upgrade --dry-run              # refresh, then say what it would do
 idiot pkg upgrade                        # security fixes, any time
+idiot pkg files ripgrep                  # what it put in the prefix
+idiot pkg owner vim                      # which package a command or file is from
 idiot pkg remove bat
 idiot clean pkg                          # drop the download cache
 ```

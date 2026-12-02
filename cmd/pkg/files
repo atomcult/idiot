@@ -1,0 +1,26 @@
+#!/usr/bin/env sh
+# cmd/pkg/files - the files an installed package put in the prefix
+# Outputs: one full path per line, on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg files <package>"
+		echo >&2
+		say "The full path of every file an installed package put under"
+		say "${DIM}~/snap/idiot/common/pkg/root${RESET}, one per line."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] || die "usage: idiot pkg files <package>"
+	case "${1}" in
+	*/* | .* | '') die "${1} is not installed" ;;
+	esac
+	[ -f "${IDIOT_PKG_DIR}/state/files/${1}" ] || die "${1} is not installed"
+	awk -v r="${IDIOT_PKG_DIR}/root/" '{ print r $0 }' "${IDIOT_PKG_DIR}/state/files/${1}"
+}
+main "$@"

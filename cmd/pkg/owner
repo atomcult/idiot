@@ -1,0 +1,54 @@
+#!/usr/bin/env sh
+# cmd/pkg/owner - which installed package a file in the prefix or a command came from
+# Outputs: the package's name, on stdout
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+# The package launcher bin/$1 says it runs.
+_command_owner() {
+	[ -f "${IDIOT_PKG_DIR}/bin/${1}" ] || return 1
+	sed -n '2s/^# .* from \([^ ,]*\), installed with idiot pkg.*/\1/p' "${IDIOT_PKG_DIR}/bin/${1}" | grep .
+}
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg owner <file | command>"
+		echo >&2
+		say "The installed package a file came from: a full path under"
+		say "${DIM}~/snap/idiot/common/pkg/root${RESET}, or one relative to it (usr/bin/rg)."
+		say "A name with no / is a command: the package its launcher runs."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 1 ] && [ -n "${1}" ] || die "usage: idiot pkg owner <file | command>"
+	none="nothing installed with idiot pkg owns ${1}"
+	case "${1}" in
+	*/*) ;;
+	*)
+		_command_owner "${1}" || die "${none}"
+		exit 0
+		;;
+	esac
+	root="${IDIOT_PKG_DIR}/root/"
+	case "${1}" in
+	"${IDIOT_PKG_DIR}/bin/"*)
+		_command_owner "${1#"${IDIOT_PKG_DIR}/bin/"}" || die "${none}"
+		exit 0
+		;;
+	"${root}"*) rel="${1#"${root}"}" ;;
+	/*) die "${none}" ;;
+	*) rel="${1#./}" ;;
+	esac
+	found=''
+	for f in "${IDIOT_PKG_DIR}"/state/files/*; do
+		[ -f "${f}" ] || continue
+		! grep -Fxq -- "${rel}" "${f}" || found="${found}${f##*/}
+"
+	done
+	[ -n "${found}" ] || die "${none}"
+	printf '%s' "${found}"
+}
+main "$@"

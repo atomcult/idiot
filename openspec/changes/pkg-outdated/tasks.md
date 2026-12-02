@@ -31,12 +31,12 @@
 
 ## 4. `idiot pkg files` and `idiot pkg owner`
 
-- [ ] 4.1 Add `cmd/pkg/files` (confined; usage `idiot pkg files <package>`): `state/files/<package>` with the prefix's `root/` prepended, on stdout. It fails "<package> is not installed" otherwise. Verify: `idiot pkg files ripgrep | grep '/usr/bin/rg$'`.
-- [ ] 4.2 Add `cmd/pkg/owner` (confined; usage `idiot pkg owner <file | command>`):
+- [x] 4.1 Add `cmd/pkg/files` (confined; usage `idiot pkg files <package>`): `state/files/<package>` with the prefix's `root/` prepended, on stdout. It fails "<package> is not installed" otherwise. Verify: `idiot pkg files ripgrep | grep '/usr/bin/rg$'`.
+- [x] 4.2 Add `cmd/pkg/owner` (confined; usage `idiot pkg owner <file | command>`):
   - a name without `/`: the package from `bin/<name>`'s header comment;
   - a path: strip `${IDIOT_PKG_DIR}/root/` (or take it as relative to it) and match exactly in `state/files/*`;
   - print the package on stdout, or fail saying nothing installed with idiot pkg owns it.
 
   Verify: `idiot pkg owner vim` prints vim; `idiot pkg owner /usr/bin/ls` exits 1 with empty stdout.
-- [ ] 4.3 Add both to `cmd/pkg/help`, the README and `skills/using-idiot/references/commands.md`. Add bare-host checks for 4.1 and 4.2. Verify: grep; bare-host in a `local:` container, or ask the user.
-- [ ] 4.4 Run `make check` until it passes, then commit: `feat(pkg): list a package's files and find a file's package`.
+- [x] 4.3 Add both to `cmd/pkg/help`, the README and `skills/using-idiot/references/commands.md`. Add bare-host checks for 4.1 and 4.2. Verify: grep; bare-host in a `local:` container, or ask the user.
+- [x] 4.4 Run `make check` until it passes, then commit: `feat(pkg): list a package's files and find a file's package`.

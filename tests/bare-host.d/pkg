@@ -9,7 +9,8 @@
 # suggests the right one; a multiverse package; a PPA added, verified
 # against Launchpad's fingerprint, its python installed and run, sources in
 # list, removal refused while in use, a wrong fingerprint set aside;
-# outdated and upgrade --dry-run with tmux's recorded version edited; clean
+# outdated and upgrade --dry-run with tmux's recorded version edited; files
+# and owner; clean
 # pkg leaves the installed commands working.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -60,6 +61,20 @@ list="$(idiot pkg list)"
 printf '%s\n' "${list}" | grep -q '^bat	[^	]*	asked	ubuntu$' &&
 	printf '%s\n' "${list}" | grep -q '^libgit2-1.9	[^	]*	dependency	ubuntu$' &&
 	ok "pkg: list on stdout, asked and dependency" || fail "pkg: list: ${list}"
+# a package's files, and the package a file or command came from
+idiot pkg files ripgrep 2>/dev/null | grep -qx "${prefix}/root/usr/bin/rg" &&
+	ok "pkg: files ripgrep has the full path of usr/bin/rg" || fail "pkg: files ripgrep: $(idiot pkg files ripgrep 2>&1 | head -3)"
+o="$(idiot pkg files no-such-package 2>&1 >/dev/null)" && fail "pkg: files of a missing package succeeded" ||
+	{ printf '%s' "${o}" | grep -q 'no-such-package is not installed' &&
+		ok "pkg: files of a missing package fails naming it" || fail "pkg: files no-such-package: ${o}"; }
+[ "$(idiot pkg owner vim 2>/dev/null)" = vim ] &&
+	ok "pkg: owner vim is vim" || fail "pkg: owner vim: $(idiot pkg owner vim 2>&1)"
+gso="$(idiot pkg files libgit2-1.9 2>/dev/null | grep '/libgit2\.so\.' | head -1)"
+[ -n "${gso}" ] && [ "$(idiot pkg owner "${gso}" 2>/dev/null)" = libgit2-1.9 ] &&
+	ok "pkg: owner of libgit2's library is libgit2-1.9" || fail "pkg: owner ${gso:-(no libgit2 library found)}: $(idiot pkg owner "${gso}" 2>&1)"
+o="$(idiot pkg owner /usr/bin/ls 2>/dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 1 ] && [ -z "${o}" ] && idiot pkg owner /usr/bin/ls 2>&1 | grep -q 'nothing installed with idiot pkg owns' &&
+	ok "pkg: owner /usr/bin/ls fails, nothing on stdout" || fail "pkg: owner /usr/bin/ls: rc ${rc}, '${o}'"
 idiot pkg search ripgrep 2>/dev/null | grep -q '^ripgrep	' &&
 	ok "pkg: search ripgrep" || fail "pkg: search ripgrep"
 o="$(idiot pkg show tmux 2>/dev/null)"
