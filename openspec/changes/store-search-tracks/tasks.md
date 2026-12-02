@@ -2,7 +2,7 @@
 
 ## 1. idiot-store: find and tracks
 
-- [ ] 1.1 Capture fixtures from the real store, anonymously only:
+- [x] 1.1 Capture fixtures from the real store, anonymously only:
   - a `/v2/snaps/find?q=hello` reply, saved as `testdata/find-hello.json`;
   - a `/v2/snaps/info/hello` reply that includes `default-track` if it
     can be asked for, saved as `testdata/info-default-track.json`;
@@ -12,7 +12,7 @@
 
   Record in design.md's Open Questions what the info reply showed about
   `default-track`. Verify the files are present and parse with `jq .`.
-- [ ] 1.2 Add `src/store/find.rs`:
+- [x] 1.2 Add `src/store/find.rs`:
   - request: `/v2/snaps/find` with `q`, `fields`, `architecture`,
     `channel=stable` (or `scope=wide`), `category`, `confinement` and
     `private`, plus `Snap-Device-Series`, `Snap-Device-Store` and auth
@@ -22,7 +22,7 @@
   - unit tests on the fixture.
 
   Verify with `cargo test -p idiot-store find`.
-- [ ] 1.3 Add `src/store/tracks.rs`:
+- [x] 1.3 Add `src/store/tracks.rs`:
   - the dashboard channel-map request through `send`;
   - `parse_tracks` (tracks, default track, guardrails, nulls → `-`);
   - the public fallback from `info`'s channels, with `default-track`
@@ -33,7 +33,7 @@
   Unit tests cover the dashboard fixture, the fallback from
   `channel-map.json`, and each refusal. Verify with `cargo test -p
   idiot-store tracks`.
-- [ ] 1.4 Wire the `find` and `tracks` subcommands in `src/main.rs` and
+- [x] 1.4 Wire the `find` and `tracks` subcommands in `src/main.rs` and
   `src/cmd/query.rs`:
   - record lines as in design.md;
   - exit 3 when the store doesn't show the snap;
@@ -43,7 +43,7 @@
   Add tests for the record lines. Verify with `cargo test -p
   idiot-store`, and run `idiot-store find hello` by hand to see `result`
   lines.
-- [ ] 1.5 Run `make check`, then commit `feat(store): search and tracks
+- [x] 1.5 Run `make check`, then commit `feat(store): search and tracks
   queries in idiot-store`.
 
 ## 2. idiot store search

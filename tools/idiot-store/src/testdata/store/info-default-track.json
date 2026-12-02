@@ -1,0 +1,30 @@
+{
+ "channel-map": [
+  {
+   "channel": {
+    "architecture": "amd64",
+    "name": "24/stable",
+    "released-at": "2026-12-01T02:01:50.268868+00:00",
+    "risk": "stable",
+    "track": "24"
+   },
+   "revision": 12346,
+   "version": "24.23.0"
+  },
+  {
+   "channel": {
+    "architecture": "amd64",
+    "name": "22/stable",
+    "released-at": "2026-11-16T02:06:08.432722+00:00",
+    "risk": "stable",
+    "track": "22"
+   },
+   "revision": 12297,
+   "version": "22.23.5"
+  }
+ ],
+ "default-track": "24",
+ "name": "node",
+ "snap": {},
+ "snap-id": "MEd4V4HHFkCXBSz6UzVmKF2D2PmWcVwR"
+}

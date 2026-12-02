@@ -1,0 +1,17 @@
+{
+  "channel-map": [
+    {"architecture": "amd64", "channel": "latest/stable", "revision": 4, "progressive": {"paused": null, "percentage": null, "current-percentage": null}, "when": "2026-11-01T10:00:00Z", "expiration-date": null},
+    {"architecture": "amd64", "channel": "2.0/edge", "revision": 6, "progressive": {"paused": null, "percentage": null, "current-percentage": null}, "when": "2026-11-20T10:00:00Z", "expiration-date": null}
+  ],
+  "revisions": [],
+  "snap": {
+    "name": "ce-dummy",
+    "default-track": "latest",
+    "channels": [],
+    "tracks": [
+      {"name": "latest", "status": "default", "creation-date": null, "version-pattern": null},
+      {"name": "2.0", "status": "active", "creation-date": "2026-10-15T09:30:00Z", "version-pattern": "2.0.*"},
+      {"name": "3.0", "status": "active", "creation-date": "2026-11-25T12:00:00Z", "version-pattern": null}
+    ]
+  }
+}

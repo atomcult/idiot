@@ -1,0 +1,80 @@
+{
+ "results": [
+  {
+   "name": "hello",
+   "revision": {
+    "channel": "stable",
+    "revision": 42,
+    "version": "2.10"
+   },
+   "snap": {
+    "publisher": {
+     "display-name": "Canonical",
+     "id": "canonical",
+     "username": "canonical",
+     "validation": "verified"
+    },
+    "summary": "GNU Hello, the \"hello world\" snap",
+    "title": "hello"
+   },
+   "snap-id": "mVyGrEwiqSi5PugCwyH7WgpoQLemtTd6"
+  },
+  {
+   "name": "hello-world",
+   "revision": {
+    "channel": "stable",
+    "revision": 29,
+    "version": "6.4"
+   },
+   "snap": {
+    "publisher": {
+     "display-name": "Canonical",
+     "id": "canonical",
+     "username": "canonical",
+     "validation": "verified"
+    },
+    "summary": "The 'hello-world' of snaps",
+    "title": "Hello World"
+   },
+   "snap-id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ"
+  },
+  {
+   "name": "hello-nginx",
+   "revision": {
+    "channel": "stable",
+    "revision": 6,
+    "version": "2.2.0"
+   },
+   "snap": {
+    "publisher": {
+     "display-name": "Carlos Bravo",
+     "id": "ZcOsEwsJhZ4hqltbSJQpjDJulY4xziVk",
+     "username": "carlos-bravo",
+     "validation": "unproven"
+    },
+    "summary": "Zero-config nginx web server for developers, listening on port 8080",
+    "title": "Hello nginx"
+   },
+   "snap-id": "QCxdEkXSk0mi2bHbsepRs8o50TfQAxYk"
+  },
+  {
+   "name": "hello-pasman",
+   "revision": {
+    "channel": "stable",
+    "revision": 9,
+    "version": "0.25"
+   },
+   "snap": {
+    "publisher": {
+     "display-name": "pasman1",
+     "id": "I0xOxZPi4UcvLzEETqh62NoN13G2p2S4",
+     "username": "pasman1",
+     "validation": "unproven"
+    },
+    "summary": "Hello and welcome greetings.",
+    "title": "hello-pasman"
+   },
+   "snap-id": "nY3AEIoNK2tETvHPszJxfUc1mPNw0SbW"
+  }
+ ]
+}

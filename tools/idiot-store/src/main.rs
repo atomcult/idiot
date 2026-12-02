@@ -9,6 +9,8 @@
 //! `expiry` reads a credential's expiry caveats offline and prints only
 //! those timestamps; `repair` strips base64 padding snapd can't read from a
 //! credential file, in place, and prints only `ok`, `repaired` or `padded`.
+//! `find` searches the store and `tracks` lists a snap's tracks (the
+//! dashboard's, else the public channel map's).
 //! `keys` lists the account's registered signing keys and `register-key`
 //! registers one from an account-key-request on stdin.
 //! `permissions`, `account`, `store-snaps`, `store-members`, `info`,
@@ -111,6 +113,12 @@ enum Commands {
     /// `published <type> <account> <name> <sequence|-> <revision>`, or
     /// `refused permission <p>|other <message>`
     Publish(PublishArgs),
+    /// Search the store as the active store shows it: `result <name>
+    /// <snap-id> <publisher> <verified|-> <version> <channel> <summary>`
+    Find(FindArgs),
+    /// A snap's tracks: `source dashboard|public [<why>]`, then `track
+    /// <name> <status|-> <created|-> <version-pattern|-> <default|->`
+    Tracks(InfoArgs),
     /// Fetch an assertion by type and primary-key headers (header=value;
     /// snap-name= resolves snap-id, with snap-revision= a revision's
     /// sha3-384) and print the stream; --chain adds its prerequisites
@@ -262,6 +270,28 @@ pub struct PublishArgs {
 }
 
 #[derive(Args)]
+pub struct FindArgs {
+    #[command(flatten)]
+    cred: CredArgs,
+    /// The store's ID, sent as Snap-Device-Store (default: the global store)
+    #[arg(long)]
+    store: Option<String>,
+    /// Architecture, e.g. arm64
+    #[arg(long)]
+    arch: Option<String>,
+    /// A store category
+    #[arg(long)]
+    category: Option<String>,
+    /// Every risk, not only stable
+    #[arg(long)]
+    all_risks: bool,
+    /// Only the credential's private snaps
+    #[arg(long)]
+    private: bool,
+    term: String,
+}
+
+#[derive(Args)]
 pub struct ProbeArgs {
     #[command(flatten)]
     cred: CredArgs,
@@ -375,6 +405,8 @@ fn main() -> ExitCode {
         Commands::Metrics(args) => cmd::metrics::run(args),
         Commands::Published(args) => cmd::published::run_published(args),
         Commands::Publish(args) => cmd::published::run_publish(args),
+        Commands::Find(args) => cmd::query::run_find(args),
+        Commands::Tracks(args) => cmd::query::run_tracks(args),
         Commands::Assertion(args) => cmd::query::run_assertion(args),
         Commands::Download(args) => cmd::download::run(args),
     };

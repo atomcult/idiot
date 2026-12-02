@@ -323,6 +323,22 @@ pub struct HistoryAnswer {
     pub stopped: Option<String>,
 }
 
+/// `snap`'s tracks from the dashboard's channel map with the shared
+/// credential, as `releases` reads its history; None when refused (the
+/// history's refusal already says why).
+pub fn tracks_shared(
+    ep: &Endpoints,
+    auth: &SharedAuth,
+    snap: &str,
+) -> Result<Option<super::tracks::Tracks>, StoreError> {
+    let c = client()?;
+    let url = format!("{}/api/v2/snaps/{snap}/channel-map", ep.dashboard);
+    let reply = send_shared(&c, ep, Some(auth), || {
+        c.get(&url).header("Accept", "application/json")
+    })?;
+    Ok(super::tracks::parse_dashboard(&reply)?.ok())
+}
+
 /// Every page of `snap`'s revisions and release history.
 pub fn releases(
     ep: &Endpoints,

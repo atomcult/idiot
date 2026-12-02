@@ -2,10 +2,12 @@ pub mod assertion;
 pub mod credential;
 pub mod download;
 pub mod explore;
+pub mod find;
 pub mod login;
 pub mod metrics;
 pub mod published;
 pub mod query;
+pub mod tracks;
 pub mod whoami;
 
 use crate::error::StoreError;

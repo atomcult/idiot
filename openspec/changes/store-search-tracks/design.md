@@ -152,6 +152,12 @@ The two new data sources:
 
 ## Open Questions
 
+Answered on 2026-12-02 (anonymous requests): every `/v2/snaps/info`
+answer carries `default-track` whatever `fields` asks for, null when the
+snap has none (`hello`, `pc-kernel`) and set otherwise (`node`: `24`,
+`lxd`: `6`). The public fallback uses it, and `latest` only when it is
+null. Fixture: `info-default-track.json`.
+
 - Does `/v2/snaps/info` return `default-track` for an anonymous caller,
   and which `fields` value asks for it? This only affects how well the
   public fallback marks the default track. The first idiot-store task

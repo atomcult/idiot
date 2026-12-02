@@ -52,3 +52,12 @@ carried its own `resources`, not only the first. It holds no account data.
 since), as snapcraft's keys tests shape them, with made-up IDs and
 fingerprints. snapcraft reads the list as both `account-keys` and
 `account_keys`; the live `account.json` has `account-keys`.
+
+`find-hello.json` is a real, anonymous `/v2/snaps/find?q=hello` answer
+(recorded 2026-12-02), trimmed to three verified publishers' results and
+two others. `info-default-track.json` is the public `node` snap's info
+answer, trimmed to four amd64 channels; info answers always carry
+`default-track` (null when the snap has none). `channel-map-tracks.json`
+is synthetic: the dashboard's `/api/v2/snaps/<name>/channel-map` as
+snapcraft's channel-map schema reads it, with ce-dummy's names, a
+guardrailed track and an empty one.

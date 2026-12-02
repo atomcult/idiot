@@ -4,7 +4,8 @@
 
 use super::Failure;
 use crate::{
-    AssertionArgs, ChannelMapsArgs, CredArgs, InfoArgs, ProbeArgs, ReleasesArgs, StoreSnapsArgs,
+    AssertionArgs, ChannelMapsArgs, CredArgs, FindArgs, InfoArgs, ProbeArgs, ReleasesArgs,
+    StoreSnapsArgs,
 };
 use idiot_store::store::assertion::{self, Fetcher};
 use idiot_store::store::credential::permissions;
@@ -12,6 +13,7 @@ use idiot_store::store::explore::{
     self, Endpoints, HistoryRefusal, Release, Revision, SharedAuth, SnapMeta,
 };
 use idiot_store::store::query::{self, Auth, Channel, Component, Refusal, StoreMember, StoreSnap};
+use idiot_store::store::{find, tracks};
 
 /// The credential from --file, else UBUNTU_STORE_AUTH; None when neither.
 pub(super) fn credential(args: &CredArgs) -> Result<Option<String>, Failure> {
@@ -343,10 +345,109 @@ pub fn run_releases(args: ReleasesArgs) -> Result<(), Failure> {
             for r in &h.releases {
                 println!("{}", release_line(r));
             }
+            // the tracks, from the channel map the same credential may read
+            if let Some(a) = auth.as_ref() {
+                if let Some(t) = explore::tracks_shared(&Endpoints::default(), a, &args.snap)? {
+                    for l in track_lines(&t) {
+                        println!("{l}");
+                    }
+                    if let Some(d) = &t.default {
+                        println!("default-track\t{}", field(d));
+                    }
+                }
+            }
         }
         Err(HistoryRefusal::Permission(p)) => println!("refused\tpermission\t{p}"),
         Err(HistoryRefusal::NotCollaborator) => println!("refused\tnot-collaborator"),
         Err(HistoryRefusal::NoCredential) => println!("refused\tno-credential"),
+    }
+    Ok(())
+}
+
+/// A `result` line of `find`.
+fn found_line(f: &find::Found) -> String {
+    format!(
+        "result\t{}\t{}\t{}\t{}\t{}\t{}\t{}",
+        dash(&f.name),
+        dash(&f.snap_id),
+        dash(&f.publisher),
+        if f.verified { "verified" } else { "-" },
+        dash(&f.version),
+        dash(&f.channel),
+        dash(&f.summary)
+    )
+}
+
+pub fn run_find(args: FindArgs) -> Result<(), Failure> {
+    if let Some(c) = find::bad_char(&args.term) {
+        return Err(Failure::local(format!(
+            "the store doesn't accept {c:?} in a search"
+        )));
+    }
+    let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
+    if args.private && auth.is_none() {
+        return Err(Failure::local("--private needs a credential"));
+    }
+    let q = find::Query {
+        term: &args.term,
+        store: args.store.as_deref(),
+        arch: args.arch.as_deref(),
+        category: args.category.as_deref(),
+        all_risks: args.all_risks,
+        private: args.private,
+    };
+    for f in find::find(auth.as_mut(), &q)? {
+        println!("{}", found_line(&f));
+    }
+    Ok(())
+}
+
+/// The `track` lines of `t`, the default first.
+fn track_lines(t: &tracks::Tracks) -> Vec<String> {
+    let mut ordered: Vec<&tracks::Track> = t.tracks.iter().collect();
+    ordered.sort_by_key(|x| Some(&x.name) != t.default.as_ref());
+    ordered
+        .iter()
+        .map(|x| {
+            format!(
+                "track\t{}\t{}\t{}\t{}\t{}",
+                field(&x.name),
+                dash(&x.status),
+                dash(&x.created),
+                dash(&x.pattern),
+                if Some(&x.name) == t.default.as_ref() {
+                    "default"
+                } else {
+                    "-"
+                }
+            )
+        })
+        .collect()
+}
+
+pub fn run_tracks(args: InfoArgs) -> Result<(), Failure> {
+    let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
+    let Some((source, t)) = tracks::tracks(auth.as_mut(), &args.snap, args.store.as_deref())?
+    else {
+        return Err(Failure {
+            code: 3,
+            message: format!("{}: not found in this store", args.snap),
+        });
+    };
+    match source {
+        tracks::Source::Dashboard => println!("source\tdashboard"),
+        tracks::Source::Public(HistoryRefusal::NoCredential) => {
+            println!("source\tpublic\tno-credential")
+        }
+        tracks::Source::Public(HistoryRefusal::NotCollaborator) => {
+            println!("source\tpublic\tnot-collaborator")
+        }
+        tracks::Source::Public(HistoryRefusal::Permission(p)) => {
+            println!("source\tpublic\tpermission\t{p}")
+        }
+    }
+    for l in track_lines(&t) {
+        println!("{l}");
     }
     Ok(())
 }
@@ -385,6 +486,29 @@ mod tests {
     fn fixture(name: &str) -> String {
         let path = format!("{}/src/testdata/store/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn find_and_track_lines() {
+        let f = find::Found {
+            name: "hello".into(),
+            snap_id: "ID".into(),
+            publisher: "canonical".into(),
+            verified: true,
+            version: "2.10".into(),
+            channel: "stable".into(),
+            summary: String::new(),
+        };
+        assert_eq!(
+            found_line(&f),
+            "result\thello\tID\tcanonical\tverified\t2.10\tstable\t-"
+        );
+        let t = tracks::parse_tracks(&json("channel-map-tracks.json"));
+        let l = track_lines(&t);
+        assert_eq!(l[0], "track\tlatest\tdefault\t-\t-\tdefault");
+        assert_eq!(l[1], "track\t2.0\tactive\t2026-10-15T09:30:00Z\t2.0.*\t-");
+        let p = tracks::public_tracks(&json("info-default-track.json"));
+        assert!(track_lines(&p)[0].starts_with("track\t24\t-\t-\t-\tdefault"));
     }
 
     #[test]
