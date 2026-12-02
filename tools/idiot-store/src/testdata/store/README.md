@@ -31,3 +31,11 @@ recorded 2026-11-27), trimmed to its `24` track. It holds no account data.
 `POST /dev/api/snaps/metrics` answers as snapcraft's `MetricsResponse`
 model reads them (status, snap_id, metric_name, buckets, series with
 nullable values and currently_released), with a made-up snap ID.
+
+`validation-sets.json`, `validation-sets-all.json`, `confdb-schemas.json`,
+`validation-sets-403.json`, `validation-set-published.json` and
+`validation-set-rejected.json` are synthetic: the dashboard's
+`/api/v2/validation-sets` and `/api/v2/confdb-schemas` answers
+(`{"assertions": [{"headers", "body"}]}`) as snapcraft's store client reads
+them, with made-up accounts and IDs; sequences and revisions appear both as
+strings and as numbers on purpose.

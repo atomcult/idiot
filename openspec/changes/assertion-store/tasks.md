@@ -2,18 +2,18 @@
 
 ## 1. idiot-store: published and publish
 
-- [ ] 1.1 Add the `published <validation-set|confdb-schema> [--name <n>] [--sequence all|latest] [--json]` subcommand.
+- [x] 1.1 Add the `published <validation-set|confdb-schema> [--name <n>] [--sequence all|latest] [--json]` subcommand.
   - It does an authenticated GET of `{DASHBOARD}/api/v2/validation-sets[/<name>]` or `/api/v2/confdb-schemas[/<name>]`.
   - It prints `validation-set <account> <name> <sequence> <revision> <timestamp> <snaps>` or `confdb-schema <account> <name> <revision> <timestamp> <views>` lines (`-` for a missing value), or, with `--json`, the headers array.
   - On 401 or 403 it prints `refused permission <p>|<reason>`.
   - Fixtures: `validation-sets.json`, `validation-sets-all.json`, `confdb-schemas.json`, `validation-sets-403.json`.
   - Verify with `cargo test -p idiot-store` covering latest/all, the counts, an empty list and the refusal.
-- [ ] 1.2 Add the `publish <validation-set|confdb-schema>` subcommand.
+- [x] 1.2 Add the `publish <validation-set|confdb-schema>` subcommand.
   - It reads one assertion from stdin, refusing an empty input or one of another type.
   - It POSTs it to the matching endpoint with `Content-Type: application/x.ubuntu.assertion` and `Accept: application/json`, and prints `published <type> <account> <name> <sequence|-> <revision>` from the reply's single assertion.
   - Store errors give the store's message and exit 3.
   - Verify with fixture tests of a published reply, a rejected one (`error-list` body) and a reply with no assertions, through the existing test `Client` seam. The credential must never appear in output.
-- [ ] 1.3 Run `make check`, then commit `feat(store): list and publish validation sets and confdb schemas`.
+- [x] 1.3 Run `make check`, then commit `feat(store): list and publish validation sets and confdb schemas`.
 
 ## 2. idiot assertion list
 

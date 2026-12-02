@@ -1,0 +1,5 @@
+{"assertions": [
+  {"headers": {"type": "confdb-schema", "authority-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "account-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "name": "network", "revision": "2", "timestamp": "2026-11-01T12:00:00Z",
+    "views": {"wifi-setup": {"rules": []}, "wifi-admin": {"rules": []}, "status": {"rules": []}}},
+   "body": "{\n  \"storage\": {}\n}"}
+]}

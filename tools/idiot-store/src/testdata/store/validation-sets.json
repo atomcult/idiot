@@ -1,0 +1,6 @@
+{"assertions": [
+  {"headers": {"type": "validation-set", "authority-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "account-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "series": "16", "name": "base-set", "sequence": "3", "revision": "1", "timestamp": "2026-11-20T10:00:00Z",
+    "snaps": [{"name": "hello", "id": "SnapIdHelloXXXXXXXXXXXXXXXXXXXXX", "presence": "required"}, {"name": "core22", "presence": "optional"}]}},
+  {"headers": {"type": "validation-set", "authority-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "account-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "series": "16", "name": "extras", "sequence": 1, "revision": 0, "timestamp": "2026-10-02T08:30:00Z",
+    "snaps": [{"name": "htop"}]}}
+]}

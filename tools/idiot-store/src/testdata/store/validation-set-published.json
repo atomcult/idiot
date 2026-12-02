@@ -1,0 +1,3 @@
+{"assertions": [
+  {"headers": {"type": "validation-set", "account-id": "AcctIdExampleXXXXXXXXXXXXXXXXXXX", "name": "base-set", "sequence": "4", "revision": "0", "timestamp": "2026-12-02T09:00:00Z", "snaps": [{"name": "hello"}]}}
+]}

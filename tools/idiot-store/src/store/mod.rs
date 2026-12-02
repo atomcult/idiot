@@ -4,6 +4,7 @@ pub mod download;
 pub mod explore;
 pub mod login;
 pub mod metrics;
+pub mod published;
 pub mod query;
 pub mod whoami;
 

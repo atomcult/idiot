@@ -12,6 +12,8 @@
 //! `permissions`, `account`, `store-snaps`, `store-members`, `info`,
 //! `channel-maps`, `releases`, `probe` and `metrics` are the
 //! read-only queries behind `idiot store`, printing tab-separated lines.
+//! `published` lists the validation sets or confdb schemas the account has
+//! published; `publish` sends a signed one (read on stdin) to the store.
 //! `assertion` fetches an assertion (and with `--chain` its prerequisites)
 //! and prints the stream, only once every assertion has been fetched.
 //! `download` fetches a released revision for an architecture into a
@@ -88,6 +90,16 @@ enum Commands {
     /// `series <name> <released 1|0|-> <v1> … <vn>` (- for no value), or
     /// `refused permission <p>|not-collaborator`; --json the metric object
     Metrics(MetricsArgs),
+    /// The account's published validation sets or confdb schemas:
+    /// `validation-set <account> <name> <sequence> <revision> <timestamp>
+    /// <snaps>`, `confdb-schema <account> <name> <revision> <timestamp>
+    /// <views>`, or `refused permission <p>|other <message>`; --json the
+    /// headers
+    Published(PublishedArgs),
+    /// Publish the signed validation set or confdb schema on stdin:
+    /// `published <type> <account> <name> <sequence|-> <revision>`, or
+    /// `refused permission <p>|other <message>`
+    Publish(PublishArgs),
     /// Fetch an assertion by type and primary-key headers (header=value;
     /// snap-name= resolves snap-id, with snap-revision= a revision's
     /// sha3-384) and print the stream; --chain adds its prerequisites
@@ -209,6 +221,31 @@ pub struct MetricsArgs {
 }
 
 #[derive(Args)]
+pub struct PublishedArgs {
+    #[command(flatten)]
+    cred: CredArgs,
+    /// Only this name
+    #[arg(long)]
+    name: Option<String>,
+    /// Every sequence of each validation set, not only the latest
+    #[arg(long)]
+    all: bool,
+    /// Print the headers as a JSON array instead of lines
+    #[arg(long)]
+    json: bool,
+    /// validation-set or confdb-schema
+    kind: String,
+}
+
+#[derive(Args)]
+pub struct PublishArgs {
+    #[command(flatten)]
+    cred: CredArgs,
+    /// validation-set or confdb-schema
+    kind: String,
+}
+
+#[derive(Args)]
 pub struct ProbeArgs {
     #[command(flatten)]
     cred: CredArgs,
@@ -314,6 +351,8 @@ fn main() -> ExitCode {
         Commands::Releases(args) => cmd::query::run_releases(args),
         Commands::Probe(args) => cmd::query::run_probe(args),
         Commands::Metrics(args) => cmd::metrics::run(args),
+        Commands::Published(args) => cmd::published::run_published(args),
+        Commands::Publish(args) => cmd::published::run_publish(args),
         Commands::Assertion(args) => cmd::query::run_assertion(args),
         Commands::Download(args) => cmd::download::run(args),
     };
