@@ -11,5 +11,5 @@
 - [x] 2.2 With the stub answering 2 for by-hash URLs: the plain path is fetched next, and the refresh succeeds
 - [x] 2.3 With the stub answering 4 for a by-hash URL: no plain-path retry, and the suite is dropped with the usual message
 - [x] 2.4 `pkg_series_lists` (`inspect snap --packages`) and `pkg source add` (a PPA) also request by hash
-- [ ] 2.5 bare-host run (`snapcraft pack`, then `tests/bare-host --image local:… idiot_*.snap`) passes, `pkg` included
-- [ ] 2.6 `make check`; commit `docs(openspec): pkg-by-hash verified`
+- [x] 2.5 bare-host run (`snapcraft pack`, then `tests/bare-host --image local:… idiot_*.snap`) passes, `pkg` included (the user ran it: all pass)
+- [x] 2.6 `make check`; commit `docs(openspec): pkg-by-hash verified`
