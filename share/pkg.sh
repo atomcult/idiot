@@ -405,6 +405,13 @@ pkg_fetch_list() {
         fi
         return 1
     fi
+    # the suite asked for, and not expired (a signed InRelease of another
+    # pocket or series, served in its place, is refused)
+    _pf_why="$(_pkg_release_for "${_pf_new}/Release" "${_pf_suite}" "$([ -n "${_pf_fpr}" ] && echo source || echo ubuntu)")"
+    if [ -n "${_pf_why}" ]; then
+        _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" "${_pf_why}" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
+        return 1
+    fi
     # never go back to an older (replayed) signed index
     if [ -f "${_pf_dir}/Release" ] && [ "$(_pkg_release_date "${_pf_new}/Release")" -lt \
         "$(_pkg_release_date "${_pf_dir}/Release")" ]; then
@@ -483,18 +490,64 @@ pkg_fetch_list() {
     fi
 }
 
-# Verify signed file $2 with keyring $1, writing the signed text to $3;
-# with fingerprint $4, the key that signed it must be that one (gpgv's
-# VALIDSIG primary-key fingerprint). Prints that fingerprint.
+# The primary-key fingerprints of the signatures that count in gpgv's
+# status output on stdin, one per line: each signature (split at NEWSIG)
+# with GOODSIG and VALIDSIG and none of EXPSIG, EXPKEYSIG, REVKEYSIG,
+# BADSIG or ERRSIG. GnuPG gives VALIDSIG for an expired or revoked key's
+# signature too, so VALIDSIG alone isn't enough (as apt reads them).
+_pkg_good_sigs() {
+    awk '
+        function flush() { if (good && fpr != "" && !bad) print fpr; good = 0; bad = 0; fpr = "" }
+        $1 != "[GNUPG:]" { next }
+        $2 == "NEWSIG" { flush(); next }
+        $2 == "GOODSIG" { good = 1 }
+        $2 == "VALIDSIG" { fpr = $NF }
+        $2 == "EXPSIG" || $2 == "EXPKEYSIG" || $2 == "REVKEYSIG" || $2 == "BADSIG" || $2 == "ERRSIG" { bad = 1 }
+        END { flush() }'
+}
+
+# Verify signed file $2 against keyring $1, writing the signed text to $3;
+# with a fingerprint $4, one good signature must be by that key. Succeeds
+# only on a good signature (_pkg_good_sigs: gpgv's exit status alone isn't
+# enough). Prints the fingerprint: $4, or the first good one.
 pkg_verify() {
     _pv_gpgv="$(tool_path gpgv)" || missing_tool gpgv "install the gpgv package"
     _pv_status="$("${_pv_gpgv}" --status-fd 1 --keyring "${1}" --output "${3}" "${2}" \
         2>/dev/null)" || return 1
-    _pv_fpr="$(printf '%s\n' "${_pv_status}" |
-        awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF; exit }')"
-    [ -n "${_pv_fpr}" ] || return 1
-    [ -z "${4:-}" ] || [ "${_pv_fpr}" = "${4}" ] || return 1
-    printf '%s\n' "${_pv_fpr}"
+    _pv_good="$(printf '%s\n' "${_pv_status}" | _pkg_good_sigs)"
+    [ -n "${_pv_good}" ] || return 1
+    if [ -n "${4:-}" ]; then
+        printf '%s\n' "${_pv_good}" | grep -qxF -- "${4}" || return 1
+        printf '%s\n' "${4}"
+        return 0
+    fi
+    printf '%s\n' "${_pv_good}" | head -n 1
+}
+
+# Why verified Release text $1 isn't the one asked for, suite $2 (for $3:
+# ubuntu or source), or nothing when it is: Ubuntu's Suite must be the
+# pocket (its Codename is the series for every pocket); a source's Suite
+# or Codename must be the suite it was added with, as apt checks (neither
+# field: allowed); a Valid-Until in the past is refused for both.
+_pkg_release_for() {
+    _prf_suite="$(awk '/^Suite:/ { sub(/^Suite: */, ""); print; exit }' "${1}")"
+    _prf_code="$(awk '/^Codename:/ { sub(/^Codename: */, ""); print; exit }' "${1}")"
+    _prf_until="$(awk '/^Valid-Until:/ { sub(/^Valid-Until: */, ""); print; exit }' "${1}")"
+    if [ "${3}" = ubuntu ]; then
+        [ "${_prf_suite}" = "${2}" ] || {
+            printf 'its InRelease is for %s, not %s' "${_prf_suite:-no suite}" "${2}"
+            return 0
+        }
+    elif [ -n "${_prf_suite}${_prf_code}" ] && [ "${_prf_suite}" != "${2}" ] && [ "${_prf_code}" != "${2}" ]; then
+        printf 'its InRelease is for %s, not %s' "${_prf_suite:-${_prf_code}}" "${2}"
+        return 0
+    fi
+    if [ -n "${_prf_until}" ]; then
+        _prf_t="$(date -u -d "${_prf_until}" +%s 2>/dev/null)" || _prf_t=''
+        if [ -z "${_prf_t}" ] || [ "${_prf_t}" -le "$(date -u +%s)" ]; then
+            printf 'its InRelease expired (Valid-Until %s)' "${_prf_until}"
+        fi
+    fi
 }
 
 # Say that pocket or source $1 couldn't be refreshed ($3) and what's used

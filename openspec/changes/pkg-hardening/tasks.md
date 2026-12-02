@@ -19,13 +19,13 @@
 
 ## 2. Suite, Valid-Until and signature checks
 
-- [ ] 2.1 Split `pkg_verify`'s status parsing into `_pkg_good_sigs` (gpgv status text on stdin; prints the primary-key fingerprint of each signature with `GOODSIG` and `VALIDSIG` and none of `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG`, `BADSIG`, `ERRSIG`, split at `NEWSIG`). `pkg_verify` then requires one of them to equal `$4` when given, and otherwise prints the first. Verify: from the source tree, feed `_pkg_good_sigs` fixture status text (one good; one `EXPKEYSIG`+`VALIDSIG`; one `REVKEYSIG`+`VALIDSIG`; two signatures with the recorded key second) and check its output; `idiot pkg refresh` still verifies Ubuntu's pockets and a PPA.
-- [ ] 2.2 Add `_pkg_release_for <Release> <suite> <ubuntu|source>` and call it in `pkg_fetch_list` after `pkg_verify`, before the date check:
+- [x] 2.1 Split `pkg_verify`'s status parsing into `_pkg_good_sigs` (gpgv status text on stdin; prints the primary-key fingerprint of each signature with `GOODSIG` and `VALIDSIG` and none of `EXPSIG`, `EXPKEYSIG`, `REVKEYSIG`, `BADSIG`, `ERRSIG`, split at `NEWSIG`). `pkg_verify` then requires one of them to equal `$4` when given, and otherwise prints the first. Verify: from the source tree, feed `_pkg_good_sigs` fixture status text (one good; one `EXPKEYSIG`+`VALIDSIG`; one `REVKEYSIG`+`VALIDSIG`; two signatures with the recorded key second) and check its output; `idiot pkg refresh` still verifies Ubuntu's pockets and a PPA.
+- [x] 2.2 Add `_pkg_release_for <Release> <suite> <ubuntu|source>` and call it in `pkg_fetch_list` after `pkg_verify`, before the date check:
   - Ubuntu: `Suite` must equal the suite.
   - A source: `Suite` or `Codename` must; neither field present passes.
   - A `Valid-Until` in the past fails.
 
   The reason (for example "its InRelease is for resolute-proposed, not resolute-updates") goes to `_pkg_refresh_failed`. Verify: from the source tree, run it on fixture Release headers (Ubuntu `Suite: resolute-proposed` asked `resolute-updates`; a source with only `Codename: stable`; an expired `Valid-Until`); `idiot pkg refresh`, `idiot pkg source add ppa:deadsnakes/ppa --yes` and `idiot inspect snap --packages` on a core24 snap still work.
-- [ ] 2.3 Add the fixture checks from 2.1 and 2.2 to `tests/bare-host.d/pkg`. Run them against the snap's own `share/pkg.sh`: source `/snap/idiot/current/lib/idiot/share/common.sh` with `IDIOT_ROOT` set, then `include pkg.sh`. Serving a wrong-suite or expired-key `InRelease` for real would need a signing key and a web server in the container. Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.4 Say in `skills/using-idiot/references/commands.md` (idiot pkg section) that only good signatures from the expected suite are used. Verify: grep.
-- [ ] 2.5 Run `make check` until it passes, then commit: `fix(pkg): check an InRelease's suite, expiry and signature status`.
+- [x] 2.3 Add the fixture checks from 2.1 and 2.2 to `tests/bare-host.d/pkg`. Run them against the snap's own `share/pkg.sh`: source `/snap/idiot/current/lib/idiot/share/common.sh` with `IDIOT_ROOT` set, then `include pkg.sh`. Serving a wrong-suite or expired-key `InRelease` for real would need a signing key and a web server in the container. Verify: bare-host in a `local:` container, or ask the user.
+- [x] 2.4 Say in `skills/using-idiot/references/commands.md` (idiot pkg section) that only good signatures from the expected suite are used. Verify: grep.
+- [x] 2.5 Run `make check` until it passes, then commit: `fix(pkg): check an InRelease's suite, expiry and signature status`.

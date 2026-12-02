@@ -260,6 +260,35 @@ mv "${cache}/when.x" "${cache}/lists/resolute-security/when"
 	ok "pkg: doctor finds a missing command, an earlier series and a stale index" ||
 	fail "pkg: doctor problems: rc ${rc}, $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
 
+# the snap's own checks of what gpgv and an InRelease say, on fixtures
+# (serving a wrong-suite or expired-key InRelease for real would need a
+# signing key and a web server here)
+snapsh="/snap/idiot/current/lib/idiot"
+# shellcheck disable=SC2016 # expanded by the inner sh
+fx="$(IDIOT_ROOT="${snapsh}" sh -c '. "${IDIOT_ROOT}/share/common.sh"; include pkg.sh
+	G="[GNUPG:]"
+	sig() { printf "%s NEWSIG\n" "$G"; for l in "$@"; do printf "%s %s\n" "$G" "$l"; done; }
+	printf "good=%s\n" "$(sig "GOODSIG A u" "VALIDSIG S 2026 1 0 4 0 1 10 01 AAAA" | _pkg_good_sigs)"
+	printf "expkey=%s\n" "$(sig "EXPKEYSIG B u" "VALIDSIG S 2026 1 0 4 0 1 10 01 BBBB" | _pkg_good_sigs)"
+	printf "revkey=%s\n" "$(sig "REVKEYSIG C u" "VALIDSIG S 2026 1 0 4 0 1 10 01 CCCC" | _pkg_good_sigs)"
+	printf "second=%s\n" "$({ sig "EXPKEYSIG D u" "VALIDSIG S 2026 1 0 4 0 1 10 01 DDDD"; sig "GOODSIG E u" "VALIDSIG S 2026 1 0 4 0 1 10 01 EEEE"; } | _pkg_good_sigs)"
+	r="$(mktemp)"
+	printf "Suite: resolute-proposed\nCodename: resolute\n" >"$r"
+	printf "proposed=%s\n" "$(_pkg_release_for "$r" resolute-updates ubuntu)"
+	printf "Codename: stable\n" >"$r"
+	printf "codename=%s\n" "$(_pkg_release_for "$r" stable source)"
+	printf "Suite: resolute-updates\nValid-Until: Mon, 01 Jan 2024 00:00:00 UTC\n" >"$r"
+	printf "expired=%s\n" "$(_pkg_release_for "$r" resolute-updates ubuntu)"
+	rm -f "$r"' 2>&1)"
+fxv() { printf '%s\n' "${fx}" | sed -n "s/^${1}=//p"; }
+[ "$(fxv good)" = AAAA ] && [ -z "$(fxv expkey)" ] && [ -z "$(fxv revkey)" ] && [ "$(fxv second)" = EEEE ] &&
+	ok "pkg: only good signatures count (not an expired or revoked key's VALIDSIG)" ||
+	fail "pkg: signature fixtures: $(printf '%s' "${fx}" | tr '\n' '|')"
+fxv proposed | grep -q 'for resolute-proposed, not resolute-updates' && [ -z "$(fxv codename)" ] &&
+	fxv expired | grep -q 'expired' &&
+	ok "pkg: an InRelease of another suite, or expired, is refused; a source's Codename is enough" ||
+	fail "pkg: Release fixtures: $(printf '%s' "${fx}" | tr '\n' '|')"
+
 idiot clean pkg --yes >/dev/null 2>&1 && [ ! -e "${cache}" ] &&
 	idiot run rg --version >/dev/null 2>&1 </dev/null &&
 	ok "pkg: clean pkg drops the cache, rg still runs" || fail "pkg: clean pkg"
