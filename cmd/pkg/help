@@ -18,6 +18,7 @@ main() {
 	help_command "install" "Install packages and what they need"
 	help_command "remove" "Remove packages and what only they needed"
 	help_command "upgrade" "Bring every installed package up to date"
+	help_command "outdated" "What upgrade would change (offline)"
 	help_command "refresh" "Fetch the archive's update and security indexes"
 	help_command "list" "List installed packages"
 	help_command "search" "Search package names and descriptions"

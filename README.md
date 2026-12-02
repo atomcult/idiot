@@ -93,6 +93,8 @@ idiot pkg search ripgrep
 idiot pkg provides rg                    # which package has a command: ripgrep
 idiot pkg install ripgrep bat tmux vim   # lists what it fetches first
 idiot run rg TODO src/                   # or idiot run --shell
+idiot pkg outdated                       # what upgrade would change (offline)
+idiot pkg upgrade --dry-run              # refresh, then say what it would do
 idiot pkg upgrade                        # security fixes, any time
 idiot pkg remove bat
 idiot clean pkg                          # drop the download cache
@@ -118,6 +120,12 @@ is needed by another, and the command says which. Installing a package
 that is already there as a dependency marks it as asked for. Conflicts,
 Breaks and Replaces aren't checked: when two packages ship the same file,
 the one installed last wins, and idiot says so.
+
+`idiot pkg outdated` prints one tab-separated line per package `upgrade`
+would move (name, installed version, new version, and `security`,
+`updates`, `release` or the source's name), from the last verified
+indexes, without the network; `idiot doctor` counts them. A fix Ubuntu
+publishes in both `-updates` and `-security` counts as `security`.
 
 Coming from an idiot built on core24: your packages keep working, and
 every `idiot pkg` command says they're from 24.04 (noble) until you run

@@ -1,0 +1,58 @@
+#!/usr/bin/env sh
+# cmd/pkg/outdated - what idiot pkg upgrade would change, without changing it
+# idiot: host
+# Outputs: name, installed version, new version and where it comes from
+# (security, updates, release or the source's name), tab-separated, on
+# stdout; one line per package upgrade would move to another version
+
+. "$(dirname "${0}")/../../share/common.sh"
+include pkg.sh
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot pkg outdated"
+		echo >&2
+		say "One line per installed package that ${BOLD}idiot pkg upgrade${RESET} would move to"
+		say "another version: name, installed version, new version, and where it"
+		say "comes from (security, updates, release or the source's name)."
+		say "Works offline, from the last verified indexes; refresh them first with"
+		say "${BOLD}idiot pkg refresh${RESET}. Prints nothing when everything is up to date."
+		exit 0
+		;;
+	esac
+	pkg_require_snap
+	[ $# -eq 0 ] || die "usage: idiot pkg outdated"
+	if [ ! -s "${IDIOT_PKG_DIR}/state/installed" ]; then
+		say "No packages installed — install some with: idiot pkg install <package>"
+		exit 0
+	fi
+	if pkg_series_old; then
+		say "${YELLOW}Your packages were installed for $(pkg_installed_series); idiot pkg upgrade" \
+			"reinstalls them all for $(pkg_suite)${RESET}"
+		exit 0
+	fi
+	out="$(pkg_outdated)" || exit 1
+	when="$(cat "${IDIOT_PKG_CACHE}/lists/$(pkg_suite)-security/when" 2>/dev/null)" || when=''
+	if [ -n "${when}" ]; then
+		say "${DIM}From the indexes verified ${when} (refresh with: idiot pkg refresh)${RESET}"
+	else
+		say "${YELLOW}The security index has never been fetched — run: idiot pkg refresh${RESET}"
+	fi
+	printf '%s\n' "${out}" | grep -v '^+	' || :
+	n="$(printf '%s\n' "${out}" | grep -vc '^+	')" || :
+	sec="$(printf '%s\n' "${out}" | awk -F'\t' '$1 != "+" && $4 == "security" { c++ } END { print c + 0 }')"
+	added="$(printf '%s\n' "${out}" | awk -F'\t' '$1 == "+" { print $2 }')"
+	dropped="$(printf '%s\n' "${out}" | awk -F'\t' '$1 == "+" { print $3 }')"
+	if [ "${n}" -eq 0 ] && [ "${added:-0}" -eq 0 ] && [ "${dropped:-0}" -eq 0 ]; then
+		say "Everything is up to date."
+		exit 0
+	fi
+	[ "${n}" -eq 0 ] || say "${n} update(s) (${sec} security)"
+	if [ "${added:-0}" -gt 0 ] || [ "${dropped:-0}" -gt 0 ]; then
+		say "The upgrade would also install ${added:-0} and remove ${dropped:-0} package(s)" \
+			"— see: idiot pkg upgrade --dry-run"
+	fi
+	exit 0
+}
+main "$@"

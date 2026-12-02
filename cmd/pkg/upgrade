@@ -35,18 +35,52 @@ _series_plan() {
 	[ -z "${_sp_drop}" ] || printf '%s\n' "${_sp_drop}" >>"${1}"
 }
 
+# Say what plan file $1 would do, against state/installed, on stderr.
+_dry_run() {
+	awk -F'\t' 'NR == FNR { have[$1] = $2; next }
+		$1 == "want" && $15 == "fetch" {
+			size += $10
+			sec = ($13 == "security") ? " (security)" : ""
+			if (!($2 in have)) add[++na] = $2 " " $3 sec
+			else if (have[$2] != $3) up[++nu] = $2 " " have[$2] " → " $3 sec
+			else re[++nr] = $2 " " $3 " (a different build)"
+		}
+		$1 == "drop" { rm[++nd] = $2 }
+		END {
+			if (na + nu + nr + nd == 0) { print "Everything is up to date."; exit }
+			if (na) { print "Would install:"; for (i = 1; i <= na; i++) print "  " add[i] }
+			if (nu) { print "Would upgrade:"; for (i = 1; i <= nu; i++) print "  " up[i] }
+			if (nr) { print "Would reinstall:"; for (i = 1; i <= nr; i++) print "  " re[i] }
+			if (nd) { print "Would remove:"; for (i = 1; i <= nd; i++) print "  " rm[i] }
+			print "SIZE " size + 0
+		}' "${IDIOT_PKG_DIR}/state/installed" "${1}" | while IFS= read -r _dr_line; do
+		case "${_dr_line}" in
+		"SIZE "*) say "$(pkg_size "${_dr_line#SIZE }") to download; nothing was changed" ;;
+		*) say "${_dr_line}" ;;
+		esac
+	done
+}
+
 main() {
+	dry=0
 	case "${1:-}" in
 	-h | --help | help)
-		help_heading "Usage:" "idiot pkg upgrade"
+		help_heading "Usage:" "idiot pkg upgrade [--dry-run]"
 		echo >&2
 		say "Refresh the update indexes, then install the newest version of every"
 		say "installed package, add new dependencies and drop unneeded ones."
+		echo >&2
+		help_heading "Options:"
+		help_option "--dry-run" "Refresh, then say what it would install, upgrade and remove"
 		exit 0
+		;;
+	--dry-run)
+		dry=1
+		shift
 		;;
 	esac
 	pkg_require_snap
-	[ $# -eq 0 ] || die "usage: idiot pkg upgrade"
+	[ $# -eq 0 ] || die "usage: idiot pkg upgrade [--dry-run]"
 	pkg_lock
 	pkg_refresh quiet
 	if [ ! -s "${IDIOT_PKG_DIR}/state/installed" ]; then
@@ -66,6 +100,11 @@ main() {
 			rm -f "${plan}"
 			exit 1
 		}
+	fi
+	if [ "${dry}" -eq 1 ]; then
+		_dry_run "${plan}"
+		rm -f "${plan}"
+		exit 0
 	fi
 	pkg_apply "${plan}"
 	rc=$?

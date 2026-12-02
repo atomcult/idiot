@@ -5,22 +5,22 @@
 
 ## 2. `idiot pkg outdated` and `upgrade --dry-run`
 
-- [ ] 2.1 Add `pkg_outdated` to `share/pkg.sh`. It runs `idiot-helper pkg-resolve --upgrade` against `pkg_index` and `state/installed` without `pkg_resolve`'s writes, and prints tab-separated rows (name, installed version, new version, `security`/`updates`/`release`/source name) and a trailer with the counts of new and dropped packages. Verify: from a snap install, with `state/installed` copied and tmux's version edited to `3.6a-2`, the function prints a tmux row.
-- [ ] 2.2 Add `cmd/pkg/outdated` (a host command):
+- [x] 2.1 Add `pkg_outdated` to `share/pkg.sh`. It runs `idiot-helper pkg-resolve --upgrade` against `pkg_index` and `state/installed` without `pkg_resolve`'s writes, and prints tab-separated rows (name, installed version, new version, `security`/`updates`/`release`/source name) and a trailer with the counts of new and dropped packages. Verify: from a snap install, with `state/installed` copied and tmux's version edited to `3.6a-2`, the function prints a tmux row.
+- [x] 2.2 Add `cmd/pkg/outdated` (a host command):
   - the rows on stdout;
   - on stderr: the `-security` index's verification time, "N updates (M security)", the new and dropped counts with `idiot pkg upgrade --dry-run`, "Everything is up to date." when there are none, and the earlier-series note instead of rows;
   - exit 0 in each case.
 
   Add it to `cmd/pkg/help`. Verify: `idiot pkg outdated --help`; `idiot pkg outdated | cut -f4` lists pockets; offline (network down) it still prints rows.
-- [ ] 2.3 Add `--dry-run` to `cmd/pkg/upgrade`: refresh, plan as now (both the series plan and `pkg_resolve --upgrade`), then say on stderr "Would install", "Would upgrade" (old → new, `(security)` marked) and "Would remove", with the download size. Do not call `pkg_apply`, and update the help. Verify: `idiot pkg upgrade --dry-run` with an outdated tmux names it, and `idiot pkg list` is unchanged after.
-- [ ] 2.4 Add to `tests/bare-host.d/pkg`, with tmux's recorded version edited to an older one and restored after:
+- [x] 2.3 Add `--dry-run` to `cmd/pkg/upgrade`: refresh, plan as now (both the series plan and `pkg_resolve --upgrade`), then say on stderr "Would install", "Would upgrade" (old → new, `(security)` marked) and "Would remove", with the download size. Do not call `pkg_apply`, and update the help. Verify: `idiot pkg upgrade --dry-run` with an outdated tmux names it, and `idiot pkg list` is unchanged after.
+- [x] 2.4 Add to `tests/bare-host.d/pkg`, with tmux's recorded version edited to an older one and restored after:
   - `pkg outdated` has a tmux row on stdout and exits 0;
   - `pkg upgrade --dry-run` names tmux and leaves `pkg list` unchanged;
   - after restoring, `pkg outdated` prints nothing to stdout.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 2.5 Document `outdated` and `--dry-run` in the README's idiot pkg block and `skills/using-idiot/references/commands.md`. Verify: grep.
-- [ ] 2.6 Run `make check` until it passes, then commit: `feat(pkg): show waiting updates with pkg outdated and upgrade --dry-run`.
+- [x] 2.5 Document `outdated` and `--dry-run` in the README's idiot pkg block and `skills/using-idiot/references/commands.md`. Verify: grep.
+- [x] 2.6 Run `make check` until it passes, then commit: `feat(pkg): show waiting updates with pkg outdated and upgrade --dry-run`.
 
 ## 3. Doctor
 

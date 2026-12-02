@@ -8,7 +8,8 @@
 # fetches only InRelease; upgrade has nothing to do; an unknown name
 # suggests the right one; a multiverse package; a PPA added, verified
 # against Launchpad's fingerprint, its python installed and run, sources in
-# list, removal refused while in use, a wrong fingerprint set aside; clean
+# list, removal refused while in use, a wrong fingerprint set aside;
+# outdated and upgrade --dry-run with tmux's recorded version edited; clean
 # pkg leaves the installed commands working.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -305,6 +306,29 @@ mv "${cache}/when.x" "${cache}/lists/resolute-security/when"
 	printf '%s\n' "${o}" | grep -q '! the security index was last fetched' &&
 	ok "pkg: doctor finds a missing command, an earlier series and a stale index" ||
 	fail "pkg: doctor problems: rc ${rc}, $(printf '%s\n' "${o}" | sed -n '/^Packages/,/^$/p' | tr '\n' '|')"
+
+# waiting updates: tmux recorded at its release version is listed by
+# outdated and named by upgrade --dry-run, which changes nothing; once
+# restored, outdated prints nothing
+cp "${prefix}/state/installed" "${prefix}/state/installed.bh"
+tnew="$(awk -F'\t' '$1 == "tmux" { print $2 }' "${prefix}/state/installed.bh")"
+awk -F'\t' -v OFS='\t' '$1 == "tmux" { $2 = "3.6a-2" } { print }' \
+	"${prefix}/state/installed.bh" >"${prefix}/state/installed"
+o="$(idiot pkg outdated 2>/dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && printf '%s\n' "${o}" | grep -q "^tmux	3.6a-2	${tnew}	" &&
+	ok "pkg: outdated lists tmux at its release version" ||
+	fail "pkg: outdated: rc ${rc}, '${o}' (tmux ${tnew})"
+before="$(idiot pkg list 2>/dev/null)"
+o="$(idiot pkg upgrade --dry-run 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q "tmux 3.6a-2 → ${tnew}" &&
+	[ "$(idiot pkg list 2>/dev/null)" = "${before}" ] &&
+	ok "pkg: upgrade --dry-run names tmux and changes nothing" ||
+	fail "pkg: upgrade --dry-run: rc ${rc}, ${o}"
+mv "${prefix}/state/installed.bh" "${prefix}/state/installed"
+o="$(idiot pkg outdated 2>/dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && [ -z "${o}" ] &&
+	ok "pkg: outdated prints nothing when everything is current" ||
+	fail "pkg: outdated when current: rc ${rc}, '${o}'"
 
 # an install stopped after its commit point: pkg list still shows what
 # was there, and the next pkg command finishes it

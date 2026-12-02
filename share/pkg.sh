@@ -641,6 +641,41 @@ pkg_resolve() {
     return 1
 }
 
+# What idiot pkg upgrade would change, from the last verified indexes:
+# offline, no lock, nothing written. stdout: one row per installed package
+# it would move to another version (name, installed version, new version,
+# security|updates|release|the source's name, tab-separated), then a
+# trailer "+<tab>new<tab>dropped" counting the packages it would add and
+# remove. Fails, with the resolver's errors on stderr, when it can't plan.
+pkg_outdated() {
+    _po_helper="$(helper idiot-helper)" || return 1
+    _po_inst="${IDIOT_PKG_DIR}/state/installed"
+    [ -s "${_po_inst}" ] || {
+        printf '+\t0\t0\n'
+        return 0
+    }
+    _po_plan="$(mktemp)"
+    _po_err="$(mktemp)"
+    set --
+    [ ! -f "${PKG_SHARE}/commands.idx.xz" ] || set -- --commands "${PKG_SHARE}/commands.idx.xz"
+    if ! "${_po_helper}" pkg-resolve --index "$(pkg_index)" \
+        --base "$(pkg_base_list)" --base-name "${IDIOT_BASE}" \
+        --installed "${_po_inst}" "$@" --upgrade >"${_po_plan}" 2>"${_po_err}"; then
+        while IFS= read -r _po_line; do
+            printf '%s\n' "${RED}idiot: error:${RESET} ${_po_line}" >&2
+        done <"${_po_err}"
+        rm -f "${_po_plan}" "${_po_err}"
+        return 1
+    fi
+    awk -F'\t' -v OFS='\t' 'NR == FNR { have[$1] = $2; next }
+        $1 == "want" && !($2 in have) { added++; next }
+        $1 == "want" && have[$2] != $3 {
+            from = $13; sub(/^src:/, "", from); print $2, have[$2], $3, from }
+        $1 == "drop" { dropped++ }
+        END { print "+", added + 0, dropped + 0 }' "${_po_inst}" "${_po_plan}"
+    rm -f "${_po_plan}" "${_po_err}"
+}
+
 # Carry out plan file $1 (pkg-resolve output): download what it fetches,
 # unpack and patch it in the stage, then move it into root/, delete the
 # files nothing owns any more, and write the state and launchers last. Up
