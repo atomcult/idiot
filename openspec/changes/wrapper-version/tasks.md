@@ -1,9 +1,9 @@
 ## 1. The integration id and its export
 
-- [ ] 1.1 In the `Makefile`'s `install-sh`, write `cksum < cmd/init` to `$(LIBDIR)/share/init-id`, next to `share/version`. Verify: `make install-sh PREFIX=<tmp>` leaves `share/init-id`, and it changes when `cmd/init` changes.
-- [ ] 1.2 In `share/common.sh`, read `${IDIOT_ROOT}/share/init-id` into the install's id when it exists (`read`, no fork), and add `init_id`, which prints that id or computes `cksum < "${IDIOT_ROOT}/cmd/init"` in a checkout. Document both in `CLAUDE.md`'s helper list. Verify: `make check`, and `init_id` prints the same value from an install and from its checkout.
-- [ ] 1.3 In `cmd/init`, export `IDIOT_INIT_ID` (bash/zsh `export`, fish `set -gx`), quoted as the other exports are. Verify: after `eval "$(idiot init bash)"` and `idiot init fish | source`, `IDIOT_INIT_ID` equals `init_id`'s output.
-- [ ] 1.4 Run `make check` until it passes, then commit: `feat(init): export the integration id`.
+- [x] 1.1 In the `Makefile`'s `install-sh`, write `cksum < cmd/init` to `$(LIBDIR)/share/init-id`, next to `share/version`. Verify: `make install-sh PREFIX=<tmp>` leaves `share/init-id`, and it changes when `cmd/init` changes.
+- [x] 1.2 In `share/common.sh`, read `${IDIOT_ROOT}/share/init-id` into the install's id when it exists (`read`, no fork), and add `init_id`, which prints that id or computes `cksum < "${IDIOT_ROOT}/cmd/init"` in a checkout. Document both in `CLAUDE.md`'s helper list. Verify: `make check`, and `init_id` prints the same value from an install and from its checkout.
+- [x] 1.3 In `cmd/init`, export `IDIOT_INIT_ID` (bash/zsh `export`, fish `set -gx`), quoted as the other exports are. Verify: after `eval "$(idiot init bash)"` and `idiot init fish | source`, `IDIOT_INIT_ID` equals `init_id`'s output.
+- [x] 1.4 Run `make check` until it passes, then commit: `feat(init): export the integration id`.
 
 ## 2. The note on commands
 

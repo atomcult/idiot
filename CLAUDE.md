@@ -256,6 +256,10 @@ include module.sh               # source share/<module.sh> via IDIOT_ROOT
 shell_quote "${val}"            # POSIX single-quote escape (sh code: require, launchers)
 eval_quote "${val}"             # quoted for the eval file's shell (fish_quote under
                                 #   fish, else shell_quote): emit_export, emit_handoff
+init_id                         # this install's integration id (share/init-id from make
+                                #   install-sh, else cksum of cmd/init); IDIOT_OWN_INIT_ID
+                                #   is the recorded one (empty in a checkout)
+init_hint                       # the idiot init command for IDIOT_SHELL
 require_wrapper                 # die unless IDIOT_EVAL_FILE is usable
 emit_export VARNAME "${val}"    # queue a quoted export in the eval file
 emit_unset VARNAME              # queue unset (bash/zsh) or set --erase (fish)

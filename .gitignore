@@ -1,4 +1,5 @@
 lib/version
+share/init-id
 *.snap
 *.comp
 target/

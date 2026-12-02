@@ -81,6 +81,7 @@ install-sh:
 	@rm -rf '$(LIBDIR)/cmd' '$(LIBDIR)/share'
 	@cp -rp cmd share '$(LIBDIR)/'
 	@printf '%s\n' '$(VERSION)' > '$(LIBDIR)/share/version'
+	@cksum < cmd/init > '$(LIBDIR)/share/init-id'
 	@$(LOG) "INSTALL" "$(LIBDIR)/libexec/patchelf-host relink"
 	@install -d '$(LIBDIR)/libexec'
 	@install -m755 snap/local/patchelf-host snap/local/relink '$(LIBDIR)/libexec/'

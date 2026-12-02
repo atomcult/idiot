@@ -345,6 +345,35 @@ emit_handoff() {
     printf '%s\n' "${_eh_line}" >>"${IDIOT_EVAL_FILE}"
 }
 
+# The integration id of this install: cmd/init's checksum, recorded by make
+# install-sh (so by the snap build too) in share/init-id; empty in a
+# checkout run in place, where commands skip the check. Read without a fork.
+IDIOT_OWN_INIT_ID=''
+if [ -f "${IDIOT_ROOT:-}/share/init-id" ]; then
+    read -r IDIOT_OWN_INIT_ID <"${IDIOT_ROOT}/share/init-id" || :
+fi
+
+# The integration id idiot init exports: the recorded one, or in a
+# checkout cmd/init's checksum, worked out now.
+init_id() {
+    if [ -n "${IDIOT_OWN_INIT_ID}" ]; then
+        printf '%s' "${IDIOT_OWN_INIT_ID}"
+    else
+        cksum <"${IDIOT_ROOT}/cmd/init"
+    fi
+}
+
+# The command that loads the integration for IDIOT_SHELL (both forms when
+# it's unknown).
+# shellcheck disable=SC2016 # a command for the user, not expanded here
+init_hint() {
+    case "${IDIOT_SHELL:-}" in
+    bash | zsh) printf 'eval "$(idiot init %s)"' "${IDIOT_SHELL}" ;;
+    fish) printf 'idiot init fish | source' ;;
+    *) printf 'eval "$(idiot init bash)"  or: idiot init fish | source' ;;
+    esac
+}
+
 # The base snap the snap is built on (snapcraft.yaml's base; keep
 # snap/local/patchelf-host's in step: snap/local/check-components checks).
 # Host-side, every bundled binary loads its libraries from IDIOT_BASE_DIR.

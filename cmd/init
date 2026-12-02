@@ -62,6 +62,8 @@ fi
 
 main() {
 	shell="${1:-}"
+	# which integration this shell loads (commands and doctor compare it)
+	own_id="$(init_id)"
 
 	case "${shell}" in
 	"" | -h | --help | help)
@@ -84,6 +86,7 @@ main() {
 export IDIOT_SHELL=${shell}
 EOF
 		[ -z "${sh_clear}" ] || printf '%s\n' "${sh_clear}"
+		printf 'export IDIOT_INIT_ID=%s\n' "$(shell_quote "${own_id}")"
 		printf '%s\n' "${exports}" | while IFS= read -r _line; do
 			[ -z "${_line}" ] || printf 'export %s=%s\n' "${_line%%=*}" "$(shell_quote "${_line#*=}")"
 		done
@@ -176,6 +179,7 @@ EOF
 set -gx IDIOT_SHELL fish
 EOF
 		[ -z "${fish_clear}" ] || printf '%s\n' "${fish_clear}"
+		printf 'set -gx IDIOT_INIT_ID %s\n' "$(fish_quote "${own_id}")"
 		printf '%s\n' "${exports}" | while IFS= read -r _line; do
 			[ -z "${_line}" ] || printf 'set -gx %s %s\n' "${_line%%=*}" "$(fish_quote "${_line#*=}")"
 		done

@@ -92,11 +92,7 @@ _plural() {
 # What loads the integration, for hints.
 # shellcheck disable=SC2016 # a command for the user, not expanded here
 _init_hint() {
-	case "${IDIOT_SHELL:-}" in
-	bash | zsh) printf 'run: eval "$(idiot init %s)"' "${IDIOT_SHELL}" ;;
-	fish) printf 'run: idiot init fish | source' ;;
-	*) printf 'run: eval "$(idiot init bash)"  or: idiot init fish | source' ;;
-	esac
+	printf 'run: %s' "$(init_hint)"
 }
 
 # Where a tool was found, for a ✓ line: the snap, a component, or its path.
