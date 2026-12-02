@@ -20,7 +20,7 @@
 
 ## 3. bare-host
 
-- [ ] 3.1 `tests/bare-host.d/store`: `idiot store metrics --help` exits 0 through the snap's handoff; `idiot store metrics ce-dummy` with no credential fails with the package_metrics message; `--metric downloads` fails listing the names — run with `tests/bare-host` (the user runs it; record the result here)
+- [x] 3.1 `tests/bare-host.d/store`: `idiot store metrics --help` exits 0 through the snap's handoff; `idiot store metrics ce-dummy` with no credential fails with the package_metrics message; `--metric downloads` fails listing the names — run with `tests/bare-host` (the user runs it; record the result here)
 - [x] 3.2 `make check`; commit `test(bare-host): store metrics`
 
 ## 4. Before archiving

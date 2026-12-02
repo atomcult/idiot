@@ -34,7 +34,7 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run `tests/bare-host` with the snap (`--image local:8257342f834e`, and the 26.04 default), and verify that every store check passes, the new offline ones included.
+- [x] 5.1 Run `tests/bare-host` with the snap (`--image local:8257342f834e`, and the 26.04 default), and verify that every store check passes, the new offline ones included.
 - [x] 5.2 With the user, against the live store, run `idiot store channels idiot --components`, `idiot store check idiot+vm --channel edge` and `idiot store browse idiot` on a terminal. Verify that for one channel they show the same component revisions as the raw info answer for that snap.
   - Done anonymously on 2026-12-02: channels, check (idiot+vm in edge, pc-kernel+nouveau-ko in 26.04/stable) and the browse previews (run through `__preview`, not an fzf session) match the raw info answer (idiot latest/edge amd64: every component at revision 9).
 

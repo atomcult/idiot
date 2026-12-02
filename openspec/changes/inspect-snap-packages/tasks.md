@@ -31,4 +31,4 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run `tests/bare-host` on the built snap with the core component (24.04 image and the 26.04 default); verify the new inspect checks and the existing pkg checks all pass, then tick this change's tasks and commit: `docs(openspec): inspect-snap-packages passes bare-host`
+- [x] 4.1 Run `tests/bare-host` on the built snap with the core component (24.04 image and the 26.04 default); verify the new inspect checks and the existing pkg checks all pass, then tick this change's tasks and commit: `docs(openspec): inspect-snap-packages passes bare-host`
