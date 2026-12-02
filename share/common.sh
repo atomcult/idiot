@@ -209,25 +209,29 @@ help_heading() {
     say "${BOLD}${BLUE}${1}${RESET}${2:+ ${2}}"
 }
 
+# Print the spaces that pad name $2 to $1 columns (at least two), counting
+# characters, not bytes: UTF-8 continuation bytes are left out, so it works
+# in any locale.
+_help_pad() {
+    _hp_n="$(printf '%s' "${2}" | LC_ALL=C tr -d '\200-\277' | wc -c)"
+    _hp_g=$((${1} - _hp_n))
+    [ "${_hp_g}" -ge 2 ] || _hp_g=2
+    printf '%*s' "${_hp_g}" ''
+}
+
 # Print a subcommand/command row: cyan name padded to 14 chars, then description.
 help_command() {
-    gap=$((14 - ${#1}))
-    [ "${gap}" -lt 2 ] && gap=2
-    say "  ${CYAN}${1}${RESET}$(printf '%*s' "${gap}" '')${2}"
+    say "  ${CYAN}${1}${RESET}$(_help_pad 14 "${1}")${2}"
 }
 
 # Print an option row: bold name padded to 22 chars, then description.
 help_option() {
-    gap=$((22 - ${#1}))
-    [ "${gap}" -lt 2 ] && gap=2
-    say "  ${BOLD}${1}${RESET}$(printf '%*s' "${gap}" '')${2}"
+    say "  ${BOLD}${1}${RESET}$(_help_pad 22 "${1}")${2}"
 }
 
 # Print an environment variable row: bold name padded to 22 chars, then description.
 help_env() {
-    gap=$((22 - ${#1}))
-    [ "${gap}" -lt 2 ] && gap=2
-    say "  ${BOLD}${1}${RESET}$(printf '%*s' "${gap}" '')${2}"
+    say "  ${BOLD}${1}${RESET}$(_help_pad 22 "${1}")${2}"
 }
 
 # True if the words after command $1 ask it for help: help, -h or --help

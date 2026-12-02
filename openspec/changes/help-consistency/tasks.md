@@ -2,7 +2,7 @@
 
 ## 1. Rules, padding and the check
 
-- [ ] 1.1 Rewrite STYLE.md's "Help handling" as "Help pages", with the rules in design.md:
+- [x] 1.1 Rewrite STYLE.md's "Help handling" as "Help pages", with the rules in design.md:
   - the section order;
   - a description for every leaf;
   - options under a heading;
@@ -12,10 +12,10 @@
   - `-o <file>` (- for stdout).
 
   Give one example each of a leaf and a group. Verify: read it against design.md.
-- [ ] 1.2 In `share/common.sh`, add `_help_pad <width> <name>` (the character count: `LC_ALL=C tr -d '\200-\277' | wc -c`) and use it in `help_command`, `help_option` and `help_env`. Verify: `NO_COLOR=1 ./idiot store browse --help` aligns `--arch <a>[,<a>…]` with the other filters, and with `LC_ALL=C` too.
-- [ ] 1.3 Before any help text changes, record `./idiot __complete <path> ''` and `./idiot __complete <path> --` for every command and group under `cmd/`, plus vm's and example's own subcommands, in the scratchpad (temp `IDIOT_DATA_HOME`/`IDIOT_CACHE_DIR`). Verify: one file per path.
-- [ ] 1.4 Add `tests/unit/help.sh` with the checks in design.md, listing what fails as `known` lines naming this change, so the suite stays green while groups are fixed. Verify: `make test-sh` passes and lists the known ones.
-- [ ] 1.5 Run `make check` until it passes, then commit: `docs(style): write down the help page rules, and pad help by characters`.
+- [x] 1.2 In `share/common.sh`, add `_help_pad <width> <name>` (the character count: `LC_ALL=C tr -d '\200-\277' | wc -c`) and use it in `help_command`, `help_option` and `help_env`. Verify: `NO_COLOR=1 ./idiot store browse --help` aligns `--arch <a>[,<a>…]` with the other filters, and with `LC_ALL=C` too.
+- [x] 1.3 Before any help text changes, record `./idiot __complete <path> ''` and `./idiot __complete <path> --` for every command and group under `cmd/`, plus vm's and example's own subcommands, in the scratchpad (temp `IDIOT_DATA_HOME`/`IDIOT_CACHE_DIR`). Verify: one file per path.
+- [x] 1.4 Add `tests/unit/help.sh` with the checks in design.md, listing what fails as `known` lines naming this change, so the suite stays green while groups are fixed. Verify: `make test-sh` passes and lists the known ones.
+- [x] 1.5 Run `make check` until it passes, then commit: `docs(style): write down the help page rules, and pad help by characters`.
 
 ## 2. Fix the help, group by group
 

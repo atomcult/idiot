@@ -237,43 +237,61 @@ main "$@"
 
 ---
 
-## Help handling
+## Help pages
 
-The first `case` branch in `main()` always handles help. Single-action
-commands use the one-liner form:
+The first `case` branch in `main()` always handles help (`-h`, `--help`,
+`help`), and exits 0. Every help page, a group's or a leaf's, goes to
+stderr and has the same shape; `tests/unit/help.sh` checks it.
+
+1. **`Usage:`** first: `help_heading "Usage:" "idiot …"`, more forms
+   aligned under it. A group's usage is `idiot <group> <subcommand>
+   [args...]`.
+2. **A description**: at least one sentence, right after the usage, saying
+   what the command does, and what it does when an optional argument is
+   left out ("Without a name: pick one in fzf."). Descriptions say what
+   the command does: "Lists the saved stores…", "Prints…".
+3. **Sections**, in this order:
+   - a group: `Subcommands:`; a leaf: `Options:` (when it has any);
+   - the command's own tables (`Fields:`, `Types:`, `Metrics:`,
+     `Permissions:`, `Filters:`, `Sheet keys:`…);
+   - more prose (a note on one option may follow Options);
+   - `Environment:`, then `Examples:`.
+
+Rules for the rows:
+
+- **Every option is under `Options:`** (or `Filters:`), never bare.
+- **Subcommand rows are commands**: "List saved stores", "Show the active
+  store", not "Lists…" or "The stores…".
+- **The picker** is "Without a name: pick one in fzf."; an option with an
+  optional value says "no value: pick in fzf".
+- **Output files**: `-o <file>`, with "(- for stdout)" in its description.
+- **No saved state in help** (repositories, examples, credentials,
+  stores): name the command that lists it instead.
+
+A leaf:
 
 ```sh
 main() {
     case "${1:-}" in
-        -h|--help|help) help_heading "Usage:" "idiot store add <name> <store-id>"; exit 0 ;;
+    -h | --help | help)
+        help_heading "Usage:" "idiot store use [<name>]"
+        echo >&2
+        say "Makes a saved store the active one in this shell. Without a"
+        say "name: pick one in fzf."
+        exit 0
+        ;;
     esac
     ...
 }
 ```
 
-Commands with richer help use the block form:
+A group's `help` file:
 
 ```sh
 main() {
-    case "${1:-}" in
-        -h|--help|help)
-            help_heading "Usage:" "idiot run <binary> [args...]"
-            echo >&2
-            say "Prose description here."
-            echo >&2
-            help_heading "Examples:"
-            say "  idiot run sfdisk --json /dev/sda"
-            exit 0 ;;
-    esac
-    ...
-}
-```
-
-`help` files for command groups handle the empty-argument case as well:
-
-```sh
-main() {
-    help_heading "Usage:" "idiot arch <subcommand>"
+    help_heading "Usage:" "idiot arch <subcommand> [args...]"
+    echo >&2
+    say "The target architecture store commands and builds use."
     echo >&2
     help_heading "Subcommands:"
     help_command "set"    "Set the target architecture"
@@ -288,7 +306,8 @@ main "$@"
 
 ### Help formatting functions
 
-All help output goes through the helpers in `share/common.sh`:
+All help output goes through the helpers in `share/common.sh`, which pad
+names by characters (not bytes):
 
 | Function | Purpose | Column width |
 |---|---|---|
