@@ -25,3 +25,4 @@
 
 - [x] 3.1 Add `tests/bare-host.d/complete` (and list it in `tests/bare-host`'s header): through the installed snap, `__complete` for a group, the top level (no alias), a `vm` subcommand's options, an option's value, a fixed list, a saved credential (made with `auth import`), `:files`, an empty answer, and an empty stderr every time; a bash session completing `store u` and `iot auth use `; zsh and fish when the container has them (else skipped, saying so). Time one `__complete` call and fail it above 1 s. Run `make check`, then commit `test(bare-host): shell completion`.
 - [ ] 3.2 Have the user build the snap and run `tests/bare-host` (24.04, and 26.04 with `--boot download --kvm`), and fix any failures; and try Tab in their own shell (bash, zsh or fish).
+  - 2026-12-02: bare-host passed on 24.04 and 26.04 after the fix for the snap (988ba71). Tab in the user's own shell, and zsh, still to confirm.
