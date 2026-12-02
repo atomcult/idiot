@@ -599,8 +599,43 @@ pub fn info_with(
     store: Option<&str>,
     components: bool,
 ) -> Result<Option<SnapInfo>, StoreError> {
-    let c = client()?;
-    let reply = send(&c, auth, || info_request_with(&c, snap, store, components))?;
+    info_on(&client()?, auth, snap, store, components)
+}
+
+/// `info_with` for each of `snaps` in turn, over one client (one
+/// connection, no burst for the store to rate-limit), handing each answer
+/// to `each` as it comes. A client that can't be built is every snap's
+/// error.
+pub fn info_each(
+    mut auth: Option<&mut Auth>,
+    snaps: &[String],
+    store: Option<&str>,
+    components: bool,
+    mut each: impl FnMut(&str, Result<Option<SnapInfo>, StoreError>),
+) {
+    let c = match client() {
+        Ok(c) => c,
+        Err(e) => {
+            let m = e.to_string();
+            for s in snaps {
+                each(s, Err(StoreError::Store(m.clone())));
+            }
+            return;
+        }
+    };
+    for s in snaps {
+        each(s, info_on(&c, auth.as_deref_mut(), s, store, components));
+    }
+}
+
+fn info_on(
+    c: &Client,
+    auth: Option<&mut Auth>,
+    snap: &str,
+    store: Option<&str>,
+    components: bool,
+) -> Result<Option<SnapInfo>, StoreError> {
+    let reply = send(c, auth, || info_request_with(c, snap, store, components))?;
     match reply.status {
         StatusCode::NOT_FOUND => Ok(None),
         s if s.is_success() => Ok(Some(snap_info(&reply.json()))),

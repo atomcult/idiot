@@ -1,7 +1,7 @@
 ## 1. Several snaps in one `idiot-store info`
 
-- [ ] 1.1 In `tools/idiot-store` (`main.rs` `InfoArgs`, `cmd/query.rs` `run_info`), accept several snaps with `--into <dir>`. Using one client, write each snap's lines to `<dir>/info.<snap>` (through a temp file and a rename), or `info.<snap>.none` for not found, or `info.<snap>.fail` with the message. Exit 0 once every snap has an answer. One snap without `--into` behaves exactly as before. Update the module doc comment. Verify: `cargo test -p idiot-store`, with a test against the test-data store; `idiot-store info --into "$d" snapd core24 nosuchsnap` writes two answers and a `.none`.
-- [ ] 1.2 Run `make check` until it passes, then commit: `feat(store-helper): look up several snaps in one info run`.
+- [x] 1.1 In `tools/idiot-store` (`main.rs` `InfoArgs`, `cmd/query.rs` `run_info`), accept several snaps with `--into <dir>`. Using one client, write each snap's lines to `<dir>/info.<snap>` (through a temp file and a rename), or `info.<snap>.none` for not found, or `info.<snap>.fail` with the message. Exit 0 once every snap has an answer. One snap without `--into` behaves exactly as before. Update the module doc comment. Verify: `cargo test -p idiot-store`, with a test against the test-data store; `idiot-store info --into "$d" snapd core24 nosuchsnap` writes two answers and a `.none`.
+- [x] 1.2 Run `make check` until it passes, then commit: `feat(store-helper): look up several snaps in one info run`.
 
 ## 2. Cached account and the prefetch
 

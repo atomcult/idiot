@@ -174,6 +174,26 @@ pub fn run_store_members(args: StoreSnapsArgs) -> Result<(), Failure> {
 
 pub fn run_info(args: InfoArgs) -> Result<(), Failure> {
     let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
+    if let Some(dir) = &args.into {
+        let mut snaps = vec![args.snap.clone()];
+        snaps.extend(args.more.iter().cloned());
+        let mut wrote = Ok(());
+        query::info_each(
+            auth.as_mut(),
+            &snaps,
+            args.store.as_deref(),
+            args.components,
+            |snap, answer| {
+                if wrote.is_ok() {
+                    wrote = write_answer(dir, snap, answer);
+                }
+            },
+        );
+        return wrote.map_err(|e| Failure::local(format!("{}: {e}", dir.display())));
+    }
+    if !args.more.is_empty() {
+        return Err(Failure::local("several snaps go with --into <dir>"));
+    }
     match query::info_with(
         auth.as_mut(),
         &args.snap,
@@ -181,19 +201,50 @@ pub fn run_info(args: InfoArgs) -> Result<(), Failure> {
         args.components,
     )? {
         Some(info) => {
-            println!("snap\t{}\t{}", info.name, info.id);
-            for c in &info.channels {
-                println!("{}", info_line(c));
-            }
-            for c in &info.channels {
-                for k in &c.components {
-                    println!("{}", component_line(c, k));
-                }
-            }
+            print!("{}", info_lines(&info));
             Ok(())
         }
         None => Err(Failure::not_found(&args.snap)),
     }
+}
+
+/// An info answer as `info` prints it: the snap line, the channel lines,
+/// then the component lines.
+fn info_lines(info: &query::SnapInfo) -> String {
+    let mut out = format!("snap\t{}\t{}\n", info.name, info.id);
+    for c in &info.channels {
+        out += &info_line(c);
+        out.push('\n');
+    }
+    for c in &info.channels {
+        for k in &c.components {
+            out += &component_line(c, k);
+            out.push('\n');
+        }
+    }
+    out
+}
+
+/// Write snap `snap`'s answer into `dir`: info.<snap> (the lines), or
+/// info.<snap>.none (not shown), or info.<snap>.fail (the message), each
+/// through a temporary file and a rename, so a reader never sees half.
+/// A name with a `/` (never a snap's) is refused.
+fn write_answer(
+    dir: &std::path::Path,
+    snap: &str,
+    answer: Result<Option<query::SnapInfo>, idiot_store::StoreError>,
+) -> std::io::Result<()> {
+    if snap.contains('/') || snap.starts_with('.') {
+        return Err(std::io::Error::other(format!("{snap}: not a snap name")));
+    }
+    let (name, body) = match answer {
+        Ok(Some(info)) => (format!("info.{snap}"), info_lines(&info)),
+        Ok(None) => (format!("info.{snap}.none"), String::new()),
+        Err(e) => (format!("info.{snap}.fail"), format!("{e}\n")),
+    };
+    let tmp = dir.join(format!(".{name}.new"));
+    std::fs::write(&tmp, body)?;
+    std::fs::rename(&tmp, dir.join(name))
 }
 
 /// An `info` line, as `store channels` and `store check` read it.
@@ -423,6 +474,9 @@ fn track_lines(t: &tracks::Tracks) -> Vec<String> {
 }
 
 pub fn run_tracks(args: InfoArgs) -> Result<(), Failure> {
+    if args.into.is_some() || !args.more.is_empty() {
+        return Err(Failure::local("tracks takes one snap"));
+    }
     let mut auth = credential(&args.cred)?.map(|c| Auth::new(&c));
     let Some((source, t)) = tracks::tracks(auth.as_mut(), &args.snap, args.store.as_deref())?
     else {
@@ -480,6 +534,36 @@ mod tests {
     fn fixture(name: &str) -> String {
         let path = format!("{}/src/testdata/store/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn answers_written_into_a_directory() {
+        let dir = std::env::temp_dir().join(format!("idiot-store-into-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let info = query::snap_info(&json("info-hello-world.json"));
+        write_answer(&dir, "hello-world", Ok(Some(info.clone()))).unwrap();
+        write_answer(&dir, "nosuchsnap", Ok(None)).unwrap();
+        write_answer(
+            &dir,
+            "broken",
+            Err(idiot_store::StoreError::Network("refused".into())),
+        )
+        .unwrap();
+        let got = std::fs::read_to_string(dir.join("info.hello-world")).unwrap();
+        assert_eq!(got, super::info_lines(&info));
+        assert!(got.starts_with("snap\thello-world\t"), "{got}");
+        assert!(got.lines().any(|l| l.starts_with("channel\t")), "{got}");
+        assert!(dir.join("info.nosuchsnap.none").exists());
+        let fail = std::fs::read_to_string(dir.join("info.broken.fail")).unwrap();
+        assert!(fail.contains("refused"), "{fail}");
+        assert!(write_answer(&dir, "../x", Ok(None)).is_err());
+        let left: Vec<_> = std::fs::read_dir(&dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().starts_with('.'))
+            .collect();
+        assert!(left.is_empty(), "no temporary file left");
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

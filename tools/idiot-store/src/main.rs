@@ -16,6 +16,9 @@
 //! `permissions`, `account`, `store-snaps`, `store-members`, `info`,
 //! `channel-maps`, `releases`, `probe` and `metrics` are the
 //! read-only queries behind `idiot store`, printing tab-separated lines.
+//! `info --into <dir> <snap>...` looks several snaps up in turn over one
+//! connection, writing each answer to `<dir>/info.<snap>` (or
+//! `info.<snap>.none`, `info.<snap>.fail` with the error) instead.
 //! `published` lists the validation sets or confdb schemas the account has
 //! published; `publish` sends a signed one (read on stdin) to the store.
 //! `assertion` fetches an assertion (and with `--chain` its prerequisites)
@@ -200,7 +203,14 @@ pub struct InfoArgs {
     /// <snap revision> <name> <kind> <revision> <version> <created-at>`
     #[arg(long)]
     components: bool,
+    /// Look several snaps up, one after another on one connection, writing
+    /// each answer to <dir>/info.<snap> (info.<snap>.none: not shown,
+    /// info.<snap>.fail: the error) instead of printing it (info only)
+    #[arg(long, value_name = "dir")]
+    into: Option<std::path::PathBuf>,
     snap: String,
+    /// More snaps, with --into
+    more: Vec<String>,
 }
 
 #[derive(Args)]
