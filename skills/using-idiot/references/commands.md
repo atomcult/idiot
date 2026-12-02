@@ -110,6 +110,7 @@ store, as the credential sees it.
 | `idiot assertion check <file.json\|->` | snapd's rules for the three types, offline; exit 1 on an error |
 | `idiot assertion sign <file.json> [-k key] [--chain] [-o file\|-]` | Checks, warns when the key isn't registered to the `authority-id` (store lookup), runs `snap sign -k <key>` on the terminal (it asks the passphrase; idiot never reads the key), writes `<name>.model`/`.assert` beside the draft (0600 for system-users), reports the signature status. Without `-k` and a terminal: snap's `default` key |
 | `idiot assertion list validation-set\|confdb-schema [<name>] [--sequence latest\|all\|N] [--tsv\|--json] [--cred n]` | What the credential's account has published (stdout): validation sets' name, sequence, revision, timestamp, snap count (the latest sequence of each by default); confdb schemas' name, revision, timestamp, view count. None: empty stdout, exit 0. Host command |
+| `idiot assertion push <file\|-> [--yes] [--cred n]` | Publish a signed validation set or confdb schema (a file, or a `sign --chain` stream: only that assertion is sent). Refuses unsigned drafts, other types and an invalid signature; checks a validation set against snapd's rules; shows the store's current sequence/revision and asks `[y/N]` (`--yes` without a terminal). Publishing is irreversible: confirm with the user first. Nothing on stdout. Host command |
 
 ## Tools and housekeeping
 

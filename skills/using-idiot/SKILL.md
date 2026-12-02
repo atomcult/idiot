@@ -61,6 +61,10 @@ command reference.
 - **Leave logins to the user.** `idiot auth add` asks for the Ubuntu One
   password and one-time code (in its login card): ask the user to run it
   themselves.
+- **Confirm before publishing.** `idiot assertion push` publishes a
+  validation set or confdb schema to the store, where devices that track
+  it see it, and it can't be taken back. Show the user what it will
+  publish and get their yes before running it with `--yes`.
 - **Confirm before destroying anything.** `clean`, `vm reset`, `vm delete`,
   `auth remove`, `store remove` and `profile remove` delete data. Ask the
   user first, then pass `--yes` where the command needs a terminal to
@@ -107,6 +111,7 @@ command reference.
 | Is an assertion valid | `idiot assertion show pc.model` (exit 1 on a bad signature) |
 | What snapd did (changes, kept revisions) | `idiot inspect state --name a` (or a state.json, an image, `--local`; secrets always redacted; `--json` for scripts) |
 | Write a model or validation set | `idiot assertion new model`, `idiot assertion check kiosk.json` (a full-screen sheet on a terminal; agents: `--set`/`--snap`/`--no-edit` without a terminal, or `IDIOT_UI=plain`) |
+| Publish a signed validation set | `idiot assertion push base-set-4.assert --yes` (after the user agrees; `new`, `sign`, `push` needs no snapcraft) |
 | What the account published | `idiot assertion list validation-set --tsv` (or `confdb-schema`; `--sequence all`) |
 | A bundled tool | `idiot run <tool>`, `idiot run --sudo <tool>`, `idiot run --list` |
 | Any other Ubuntu tool (rg, tmux, vim; Core has no apt) | `idiot pkg search <term>`, `idiot pkg install <pkg>`, then `idiot run <command>` |

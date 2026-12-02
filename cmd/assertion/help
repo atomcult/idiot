@@ -16,6 +16,7 @@ main() {
 	help_command "sign" "Sign an unsigned assertion with snap sign"
 	echo >&2
 	help_command "list" "The validation sets or confdb schemas your account published"
+	help_command "push" "Publish a signed validation set or confdb schema"
 	echo >&2
 	say "Drafts are the JSON snap sign takes. Snap IDs, types and revisions"
 	say "come from the active store, as your credential sees it. Models kept in"

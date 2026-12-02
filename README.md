@@ -420,6 +420,7 @@ $ idiot assertion new model --from-store canonical/ubuntu-core-26-amd64   # Cano
 $ idiot assertion check kiosk.json             # snapd's rules, offline
 $ idiot assertion sign kiosk.json -k brand-key # snap sign, then the signature checked
 $ idiot assertion list validation-set          # what your account has published (--sequence all)
+$ idiot assertion push base-set-4.assert       # publish a signed validation set (asks first)
 ```
 
 Drafts are the unsigned JSON `snap sign` takes, every scalar a string.
@@ -495,6 +496,16 @@ account has published, from the store's own records: each validation
 set's latest sequence with its revision, timestamp and snap count
 (`--sequence all` for every one, `--sequence 3` for one), or each confdb
 schema's revision and view count. `--tsv` and `--json` are for scripts.
+
+`assertion push` publishes a signed validation set or confdb schema, so
+`new`, then `sign`, then `push` needs no snapcraft (`sign` ends by
+suggesting it). It takes a file or a stream such as `sign --chain -o -`
+writes, sending only the validation set or confdb schema in it. Before
+asking, it checks the signature (an invalid one is refused) and, for a
+validation set, snapd's rules, and shows what the store has under that
+name now; it publishes only on a `y` at the terminal, or with `--yes`.
+Devices that track a validation set see what you publish, and a sequence
+can only be superseded by a newer one.
 
 ---
 

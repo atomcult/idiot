@@ -6,6 +6,12 @@
 //!
 //! Usage: idiot-helper assertion [--remote] [--no-verify] [--snap <path>]
 //!            [--trusted <file>]... [--facts <file>] [--name <label>] <file|->
+//!        idiot-helper assertion --pick <type> <file|->
+//!
+//! `--pick <type>` prints the one assertion of that type in the stream,
+//! byte for byte, and nothing else (no report, no verification): exit 3
+//! when there is none, 4 when there are several, saying which types the
+//! stream holds.
 //!
 //! `idiot assertion show` reads model, account-key, serial, system-user,
 //! snap-declaration and other assertions without root and without touching
@@ -1086,6 +1092,38 @@ fn one_line(v: Option<&V>, default: &str) -> String {
     }
 }
 
+/// `--pick`: write the single assertion of type `t` to stdout as it came.
+fn pick_one(stream: &[Assertion], t: &str, name: &str) -> u8 {
+    let mut found = stream.iter().filter(|a| a.type_() == t);
+    match (found.next(), found.next()) {
+        (Some(a), None) => {
+            let mut raw = a.raw.clone();
+            if !raw.ends_with(b"\n") {
+                raw.push(b'\n');
+            }
+            let _ = std::io::stdout().write_all(&raw);
+            0
+        }
+        (first, _) => {
+            let seen: Vec<String> = stream.iter().map(Assertion::type_).collect();
+            let what = if first.is_none() {
+                format!("no {t}")
+            } else {
+                format!("more than one {t}")
+            };
+            eprintln!(
+                "idiot-helper assertion: {name} holds {}: {what}",
+                seen.join(", ")
+            );
+            if first.is_none() {
+                3
+            } else {
+                4
+            }
+        }
+    }
+}
+
 pub fn run(argv: &[String]) -> u8 {
     let usage = "usage: assertion.py [options] <file|->";
     let (mut remote, mut no_verify) = (false, false);
@@ -1093,9 +1131,16 @@ pub fn run(argv: &[String]) -> u8 {
         (None, None, None);
     let mut trusted = Vec::new();
     let mut path: Option<String> = None;
+    let mut pick: Option<String> = None;
     let mut args = argv.iter();
     while let Some(x) = args.next() {
         match x.as_str() {
+            "--pick" => {
+                let Some(v) = args.next() else {
+                    return die("--pick needs a type");
+                };
+                pick = Some(v.clone());
+            }
             "--remote" => remote = true,
             "--no-verify" => no_verify = true,
             "--snap" | "--trusted" | "--facts" | "--name" => {
@@ -1145,6 +1190,9 @@ pub fn run(argv: &[String]) -> u8 {
     };
     if stream.is_empty() {
         return die(&format!("no assertion found in {name}"));
+    }
+    if let Some(t) = pick {
+        return pick_one(&stream, &t, &name);
     }
 
     let c = Colors::from_env();
@@ -1240,6 +1288,30 @@ pub fn run(argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn pick_finds_one_type() {
+        let vs = b"type: validation-set\nname: base-set\nsequence: 4\n\nAAAA\n";
+        let key = b"type: account-key\nname: k\n\nBBBB\n";
+        let mut both = vs.to_vec();
+        both.extend_from_slice(b"\n");
+        both.extend_from_slice(key);
+        let stream = decode_stream(&both).unwrap();
+        let one = stream
+            .iter()
+            .find(|a| a.type_() == "validation-set")
+            .unwrap();
+        assert_eq!(one.raw, vs);
+        assert_eq!(pick_one(&stream, "validation-set", "s"), 0);
+        assert_eq!(pick_one(&stream, "confdb-schema", "s"), 3);
+        let mut twice = both.clone();
+        twice.extend_from_slice(b"\n");
+        twice.extend_from_slice(vs);
+        assert_eq!(
+            pick_one(&decode_stream(&twice).unwrap(), "validation-set", "s"),
+            4
+        );
+    }
 
     #[test]
     fn headers_keep_order_and_nesting() {

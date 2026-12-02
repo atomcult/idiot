@@ -1,0 +1,204 @@
+#!/usr/bin/env sh
+# cmd/assertion/push - publish a signed validation set or confdb schema
+# idiot: host
+# Usage: idiot assertion push <file|-> [--yes] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+
+USAGE='idiot assertion push <file|-> [--yes] [--cred <name>]'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Publishes a signed validation set or confdb schema to the store, from"
+	say "a file or a stream (as idiot assertion sign --chain writes; only the"
+	say "validation set or confdb schema in it is sent). Before asking, it checks"
+	say "the signature and, for a validation set, snapd's rules, and shows what"
+	say "the store has now under that name."
+	echo >&2
+	say "Devices that track a validation set see what you publish: a published"
+	say "sequence can only be superseded by a newer one, never taken back."
+	echo >&2
+	help_heading "Options:"
+	help_option "--yes" "Publish without asking (needed without a terminal)"
+	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+_cleanup() {
+	[ -z "${work:-}" ] || rm -rf "${work:?}"
+}
+
+# The header $1 of the assertion in ${work}/one (its first block), or empty.
+_header() {
+	awk -v k="${1}" 'NF == 0 { exit } index($0, k ": ") == 1 { print substr($0, length(k) + 3); exit }' "${work}/one"
+}
+
+# Ask on the terminal (or take --yes); returns 1 for anything but yes.
+_confirm() {
+	[ "${yes}" -eq 0 ] || return 0
+	# In a subshell: a failed redirection on a special builtin like `:`
+	# would make dash exit outright, silently, with status 2.
+	(: </dev/tty) 2>/dev/null ||
+		die "no terminal to confirm on — re-run with --yes"
+	printf '%s [y/N] ' "${1}" >&2
+	read -r _c_answer </dev/tty || _c_answer=''
+	case "${_c_answer}" in
+	y | Y | yes | Yes | YES) return 0 ;;
+	esac
+	return 1
+}
+
+main() {
+	file=''
+	yes=0
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--yes) yes=1 ;;
+		--cred)
+			[ -n "${2:-}" ] || die "--cred needs a value"
+			cred="${2}"
+			shift
+			;;
+		-?*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${file}" ] || die "usage: ${USAGE}"
+			file="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${file}" ] || die "usage: ${USAGE}"
+	[ "${file}" = - ] || [ -f "${file}" ] || die "file not found: ${file}"
+	work="$(mktemp -d)" || die "can't create a temporary directory"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	if [ "${file}" = - ]; then
+		cat >"${work}/in"
+		label=stdin
+	else
+		cp -- "${file}" "${work}/in" || die "can't read ${file}"
+		label="${file}"
+	fi
+
+	# an unsigned draft is JSON; a signed assertion starts with its type
+	first="$(awk 'NF { print substr($1, 1, 1); exit }' "${work}/in")"
+	case "${first}" in
+	'') die "${label} is empty — nothing to publish" ;;
+	'{')
+		if [ "${file}" = - ]; then
+			die "${label} is an unsigned draft — sign it first: idiot assertion sign <file.json>, then push the .assert"
+		fi
+		die "${label} is an unsigned draft — sign it first: idiot assertion sign ${file}"
+		;;
+	esac
+	h="$(helper idiot-helper)" || exit 1
+	kind=''
+	for t in validation-set confdb-schema; do
+		rc=0
+		"${h}" assertion --pick "${t}" --name "${label}" "${work}/in" >"${work}/one" 2>"${work}/pick.err" || rc=$?
+		case "${rc}" in
+		0)
+			kind="${t}"
+			break
+			;;
+		3) ;;
+		4) die "$(sed 's/^idiot-helper assertion: //' "${work}/pick.err") — push one at a time" ;;
+		*) die "$(sed 's/^idiot-helper assertion: //; s/^idiot: error: //' "${work}/pick.err" | head -n 1)" ;;
+		esac
+	done
+	if [ -z "${kind}" ]; then
+		held="$(sed -n 's/^idiot-helper assertion: .* holds \(.*\): no .*/\1/p' "${work}/pick.err")"
+		die "push publishes validation sets and confdb schemas; ${label} holds ${held:-something else}"
+	fi
+	account="$(_header account-id)"
+	name="$(_header name)"
+	sequence="$(_header sequence)"
+	revision="$(_header revision)"
+	revision="${revision:-0}"
+
+	# the signature, as idiot assertion show --remote gives it: the picked
+	# assertion first, then the rest of the stream for the keys it carries
+	cat "${work}/one" >"${work}/check"
+	printf '\n' >>"${work}/check"
+	cat "${work}/in" >>"${work}/check"
+	rc=0
+	"${h}" assertion --name "${label}" --remote --snap "$(command -v snap || :)" \
+		--trusted "${IDIOT_ROOT}/share/assertions/canonical.account-keys" "${work}/check" \
+		>"${work}/report" 2>/dev/null || rc=$?
+	verdict="$(sed -n 's/^signature: *//p' "${work}/report" | head -n 1 | sed 's/\x1b\[[0-9;]*m//g')"
+	case "${verdict}" in
+	verified*) say "Signature: ${GREEN}${verdict}${RESET}" ;;
+	invalid*) die "the ${kind}'s signature is invalid (${verdict#invalid: }) — nothing sent" ;;
+	'') [ "${rc}" -eq 0 ] || die "${label}: couldn't read the ${kind}" ;;
+	*) say "${YELLOW}!${RESET} Signature: ${verdict} — the store may refuse it" ;;
+	esac
+
+	if [ "${kind}" = validation-set ]; then
+		rc=0
+		"${h}" draft check "${work}/one" >"${work}/problems" || rc=$?
+		while IFS="$(printf '\t')" read -r level at msg; do
+			case "${level}" in
+			error) say "  ${RED}✗${RESET} ${at:+${BOLD}${at}${RESET} }${msg}" ;;
+			warning) say "  ${YELLOW}!${RESET} ${BOLD}${at}${RESET} ${msg}" ;;
+			esac
+		done <"${work}/problems"
+		[ "${rc}" -eq 0 ] || die "the validation set breaks snapd's rules — nothing sent"
+	fi
+
+	query_cred "${cred}" ||
+		die "publishing needs a credential: idiot auth use <name>, or pass --cred <name>"
+	store="$(store_helper)" || exit 1
+	# what the store has now under that name
+	now="$("${store}" published ${query_file:+--file "${query_file}"} --name "${name}" "${kind}" 2>/dev/null)" || now=''
+	case "${now}" in
+	refused"	"permission*)
+		die "$(permission_alternatives "publishing a ${kind}" "$(printf '%s' "${now}" | cut -f3)" "assertion push ${file}")"
+		;;
+	esac
+	if [ "${kind}" = validation-set ]; then
+		latest="$(printf '%s\n' "${now}" | awk -F '\t' '$1 == "validation-set" { print "sequence " $4 ", revision " $5 }' | tail -n 1)"
+		what="sequence ${BOLD}${sequence}${RESET}, revision ${revision}"
+	else
+		latest="$(printf '%s\n' "${now}" | awk -F '\t' '$1 == "confdb-schema" { print "revision " $4 }' | tail -n 1)"
+		what="revision ${BOLD}${revision}${RESET}"
+	fi
+	case "${now}" in
+	refused*) latest="(couldn't ask: $(printf '%s' "${now}" | cut -f3-))" ;;
+	esac
+	echo >&2
+	say "Publishing the ${kind} ${BOLD}${account}/${name}${RESET}: ${what}"
+	say "The store has: ${latest:-none under that name}"
+	_confirm "Publish it?" || die "not published"
+
+	rc=0
+	out="$("${store}" publish ${query_file:+--file "${query_file}"} "${kind}" \
+		<"${work}/one" 2>"${work}/publish.err")" || rc=$?
+	case "${rc}" in
+	0) ;;
+	2) die "the store rejected the credential${query_cred:+ ${query_cred}} (expired or revoked?): idiot auth status" ;;
+	*) die "the store didn't publish it: $(sed 's/^idiot-store: //; s/^store error: //' "${work}/publish.err" | head -n 1)" ;;
+	esac
+	case "${out}" in
+	refused"	"permission*)
+		die "$(permission_alternatives "publishing a ${kind}" "$(printf '%s' "${out}" | cut -f3)" "assertion push ${file}")"
+		;;
+	refused*) die "the store didn't publish it: $(printf '%s' "${out}" | cut -f3-)" ;;
+	esac
+	# published <type> <account> <name> <sequence|-> <revision>
+	pseq="$(printf '%s' "${out}" | cut -f5)"
+	prev="$(printf '%s' "${out}" | cut -f6)"
+	if [ "${kind}" = validation-set ]; then
+		say "${GREEN}✓${RESET} published ${account}/${name} sequence ${pseq} revision ${prev}"
+	else
+		say "${GREEN}✓${RESET} published ${account}/${name} revision ${prev}"
+	fi
+}
+main "$@"

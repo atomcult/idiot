@@ -183,5 +183,12 @@ main() {
 	'') say "Signature: ${YELLOW}couldn't check it${RESET}" ;;
 	*) say "Signature: ${YELLOW}${verdict}${RESET}" ;;
 	esac
+	if [ "${type}" = validation-set ] && [ "${out}" != - ]; then
+		case "${out}" in
+		*[!A-Za-z0-9._/+-]*) word="$(shell_quote "${out}")" ;;
+		*) word="${out}" ;;
+		esac
+		say "Publish it with: idiot assertion push ${word}"
+	fi
 }
 main "$@"

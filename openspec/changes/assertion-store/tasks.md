@@ -29,14 +29,14 @@
 
 ## 3. idiot assertion push
 
-- [ ] 3.1 Write `cmd/assertion/push` (`# idiot: host`): `<file|-> [--yes] [--cred <name>]`.
+- [x] 3.1 Write `cmd/assertion/push` (`# idiot: host`): `<file|-> [--yes] [--cred <name>]`.
   - **Input:** `draft read`; a JSON draft fails with "unsigned — sign it first: idiot assertion sign <file>", and other types fail naming the two. It finds the single validation-set or confdb-schema in a stream, using the split `assertion show` already uses, or adding a small `idiot-helper assertion --pick <type>` if there isn't one.
   - **Checks:** the signature, as `sign` checks it (`invalid` fails, `unverified` warns). For a validation set, `draft check` on its draft.
   - **Summary:** what it will publish, and the store's latest for the name (`published --name`).
   - **Confirmation:** `[y/N]` on /dev/tty, or `--yes`; with no terminal it fails saying to re-run with `--yes`.
   - **Sending:** only that assertion goes to `idiot-store publish`, and stderr reports what was published. stdout stays empty.
   - Verify by hand that a declined prompt sends nothing (no idiot-store process is started).
-- [ ] 3.2 In `cmd/assertion/sign`, after writing a validation set to a file, end with `Publish it with: idiot assertion push <file>`. Add `push` to `cmd/assertion/help`, with a note in its help that a published sequence can only be superseded. Update the README (the new → sign → push flow), `skills/using-idiot` (commands.md, and SKILL.md's Rules: confirm with the user before `push`, which publishes) and the command-layout help list. Run `make check`, then commit `feat(assertion): push signed validation sets and confdb schemas`.
+- [x] 3.2 In `cmd/assertion/sign`, after writing a validation set to a file, end with `Publish it with: idiot assertion push <file>`. Add `push` to `cmd/assertion/help`, with a note in its help that a published sequence can only be superseded. Update the README (the new → sign → push flow), `skills/using-idiot` (commands.md, and SKILL.md's Rules: confirm with the user before `push`, which publishes) and the command-layout help list. Run `make check`, then commit `feat(assertion): push signed validation sets and confdb schemas`.
 
 ## 4. bare-host
 
