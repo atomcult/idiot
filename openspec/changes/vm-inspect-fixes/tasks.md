@@ -81,8 +81,8 @@
 
 ## 8. `model pick --force`
 
-- [ ] 8.1 In `cmd/model/pick`, add `--force`. Refuse an existing `-o <file>` before the picker opens, and an existing `<dir>/<name>` after the selection, naming the file and `--force`. Check `cp`'s status (`|| die`). Update the help and the header usage line. Verify: `idiot model pick -o existing.model` fails without opening fzf, and the file is unchanged.
-- [ ] 8.2 Add `tests/bare-host.d/model`. Build a fake clone (a git repo with `canonical/a.model` and `canonical/a.json`) as `IDIOT_MODELS_DIR`, and pick non-interactively with `FZF_DEFAULT_OPTS='--filter=a.model'` (or the picker's existing test hook, if any). Check:
+- [x] 8.1 In `cmd/model/pick`, add `--force`. Refuse an existing `-o <file>` before the picker opens, and an existing `<dir>/<name>` after the selection, naming the file and `--force`. Check `cp`'s status (`|| die`). Update the help and the header usage line. Verify: `idiot model pick -o existing.model` fails without opening fzf, and the file is unchanged.
+- [x] 8.2 Add `tests/bare-host.d/model`. Build a fake clone (a git repo with `canonical/a.model` and `canonical/a.json`) as `IDIOT_MODELS_DIR`, and pick non-interactively with `FZF_DEFAULT_OPTS='--filter=a.model'` (or the picker's existing test hook, if any). Check:
   - `-o -`;
   - `-o new.model`;
   - an existing file refused;
@@ -90,8 +90,8 @@
   - a directory.
 
   Verify: bare-host in a `local:` container, or ask the user.
-- [ ] 8.3 Mention `--force` in `skills/using-idiot/references/commands.md` and the README's model section. Verify: grep.
-- [ ] 8.4 Run `make check` until it passes, then commit: `fix(model): refuse to overwrite a file in model pick without --force`.
+- [x] 8.3 Mention `--force` in `skills/using-idiot/references/commands.md` and the README's model section. Verify: grep.
+- [x] 8.4 Run `make check` until it passes, then commit: `fix(model): refuse to overwrite a file in model pick without --force`.
 
 ## 9. Test gaps
 

@@ -382,6 +382,7 @@ $ idiot inspect image --name a                 # a stopped idiot vm VM's disk (o
 $ idiot inspect diff old.img new.img           # only what differs (--tsv, --state)
 $ idiot inspect snap --packages app.snap       # stage packages vs the archive's -updates/-security
 $ idiot assertion show pc.model                # headers, snaps, and is the signature good?
+$ idiot model pick -o pc.model                 # one from your model repos (idiot model add/update; --force overwrites)
 $ snap known model | idiot assertion show -
 $ idiot inspect state core.img                 # explore snapd's state: snaps, connections, changes
 $ idiot inspect state --name a                 # an idiot vm VM's, running or stopped (--local: this machine's)

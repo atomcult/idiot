@@ -1,0 +1,46 @@
+#!/bin/bash
+# tests/bare-host.d/model - idiot model pick, without a terminal
+#
+# Usage: model   (offline)
+# Builds a fake clone (a directory with .git holding canonical/a.model
+# and canonical/a.json) as IDIOT_MODELS_DIR and picks through fzf's
+# --filter (FZF_DEFAULT_OPTS), so no terminal is needed. Checks -o -,
+# -o <new file>, an existing file refused before the picker opens, --force,
+# a directory, the same name there refused, and -o <dir> refused.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+work="$(mktemp -d)"
+export IDIOT_MODELS_DIR="${work}/models"
+mkdir -p "${IDIOT_MODELS_DIR}/repo/.git" "${IDIOT_MODELS_DIR}/repo/canonical" "${work}/out/d"
+printf 'type: model\nmodel: a\n' >"${IDIOT_MODELS_DIR}/repo/canonical/a.model"
+printf '{"model": "a"}\n' >"${IDIOT_MODELS_DIR}/repo/canonical/a.json"
+export FZF_DEFAULT_OPTS='--filter=a.model'
+cd "${work}/out" || exit 1
+
+[ "$(idiot model pick -o - 2>/dev/null | head -n 1)" = 'type: model' ] &&
+	ok "model pick: -o - prints the assertion" || fail "model pick: -o -: $(idiot model pick -o - 2>&1 | head -n 2)"
+idiot model pick -o new.model 2>/dev/null && [ "$(head -n 1 new.model)" = 'type: model' ] &&
+	ok "model pick: -o writes a new file" || fail "model pick: -o new.model"
+printf 'keep\n' >existing.model
+# a picker that would fail to start shows the refusal comes first
+o="$(FZF_DEFAULT_OPTS='--no-such-fzf-option' idiot model pick -o existing.model 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'existing.model already exists — overwrite it with --force' &&
+	[ "$(cat existing.model)" = keep ] &&
+	ok "model pick: an existing -o file is refused before the picker, unchanged" ||
+	fail "model pick: existing file: rc ${rc}, ${o}"
+idiot model pick --force -o existing.model 2>/dev/null && [ "$(head -n 1 existing.model)" = 'type: model' ] &&
+	ok "model pick: --force overwrites" || fail "model pick: --force"
+idiot model pick d 2>/dev/null && [ -f d/a.model ] &&
+	ok "model pick: into a directory, under its own name" || fail "model pick: into d"
+printf 'keep\n' >d/a.model
+o="$(idiot model pick d 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'd/a.model already exists' && [ "$(cat d/a.model)" = keep ] &&
+	ok "model pick: the same name in the directory is refused" || fail "model pick: same name: rc ${rc}, ${o}"
+o="$(idiot model pick -o d 2>&1)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'is a directory' &&
+	ok "model pick: -o <dir> is refused" || fail "model pick: -o d: rc ${rc}, ${o}"
+
+cd / || exit 1
+rm -rf "${work:?}"
