@@ -646,145 +646,178 @@ pub fn resolve(
     }
 
     // the version each package ends up at: "keep" (the installed one) or
-    // the newest record
-    let keep_ok = |name: &str| -> bool {
-        match mode {
-            Mode::Upgrade => false,
-            Mode::Install => !named.contains(name),
-            Mode::Remove => true,
-        }
+    // the newest record. A kept dependency that a later relation needs
+    // newer is lifted (no longer kept) and the walk starts again.
+    let mut lift: BTreeSet<String> = BTreeSet::new();
+    let keep_ok = |name: &str, lift: &BTreeSet<String>| -> bool {
+        !lift.contains(name)
+            && match mode {
+                Mode::Upgrade => false,
+                Mode::Install => !named.contains(name),
+                Mode::Remove => true,
+            }
     };
-    let mut chosen: BTreeMap<String, (Pkg, bool)> = BTreeMap::new(); // name -> (record, fetch)
-    let version_of = |chosen: &BTreeMap<String, (Pkg, bool)>, name: &str| -> Option<String> {
-        chosen.get(name).map(|(p, _)| p.version.clone())
-    };
-
-    let mut todo: Vec<(Vec<Rel>, Ctx)> = roots
-        .iter()
-        .map(|r| {
-            let only = root_src.get(r).cloned().flatten();
-            (
-                vec![Rel {
-                    name: r.clone(),
-                    op: String::new(),
-                    version: String::new(),
-                }],
-                Ctx {
-                    only,
-                    fallback: None,
-                },
-            )
+    // a record differs from what is installed: another version, or (a
+    // rebuilt local .deb) the same version with other contents
+    let differs = |p: &Pkg| -> bool {
+        inst.get(p.name.as_str()).is_none_or(|i| {
+            i.pkg.version != p.version
+                || (!i.pkg.sha256.is_empty() && !p.sha256.is_empty() && i.pkg.sha256 != p.sha256)
         })
-        .collect();
-    todo.reverse();
-    while let Some((alts, ctx)) = todo.pop() {
-        // already satisfied by the base or by something chosen?
-        let sat = alts.iter().any(|r| {
-            let have = u
-                .base
-                .get(&r.name)
-                .cloned()
-                .or_else(|| version_of(&chosen, &r.name));
-            if let Some(h) = have {
-                if r.op.is_empty() || satisfies(&h, &r.op, &r.version) {
-                    return true;
+    };
+    // name -> (record, fetch, kept as installed, what chose it)
+    let mut chosen: BTreeMap<String, (Pkg, bool, bool, String)>;
+    loop {
+        chosen = BTreeMap::new();
+        errors.clear();
+        let notes_at = notes.len();
+        let mut restart = false;
+        let mut todo: Vec<(Vec<Rel>, Ctx, String)> = roots
+            .iter()
+            .map(|r| {
+                let only = root_src.get(r).cloned().flatten();
+                (
+                    vec![Rel {
+                        name: r.clone(),
+                        op: String::new(),
+                        version: String::new(),
+                    }],
+                    Ctx {
+                        only,
+                        fallback: None,
+                    },
+                    format!("{r} was asked for"),
+                )
+            })
+            .collect();
+        todo.reverse();
+        while let Some((alts, ctx, why)) = todo.pop() {
+            // already satisfied by the base or by something chosen?
+            let sat = alts.iter().any(|r| {
+                let have = u
+                    .base
+                    .get(&r.name)
+                    .cloned()
+                    .or_else(|| chosen.get(&r.name).map(|c| c.0.version.clone()));
+                if let Some(h) = have {
+                    if r.op.is_empty() || satisfies(&h, &r.op, &r.version) {
+                        return true;
+                    }
+                }
+                u.providers(r)
+                    .any(|p| u.base.contains_key(p) || chosen.contains_key(p))
+            });
+            if sat {
+                continue;
+            }
+            // pick: an installed version that satisfies (when keeping), else
+            // the newest that does, else a provider; first only among picks
+            // the base doesn't rule out, across every alternative, then any
+            let mut pick: Option<(Pkg, bool, bool)> = None;
+            let mut base_too_old: Option<String> = None;
+            'passes: for strict in [true, false] {
+                for r in &alts {
+                    if let Some(bv) = u.base.get(&r.name) {
+                        base_too_old.get_or_insert(format!(
+                            "{r} is needed, {} has {} {bv}",
+                            u.base_name, r.name
+                        ));
+                        continue;
+                    }
+                    // a source that no longer has an installed package: keep it
+                    if let (Some(src), Some(i)) = (ctx.only.as_deref(), inst.get(r.name.as_str())) {
+                        if !u.source_has(src, &r.name) && src_of(&i.pkg) == Some(src) {
+                            // a local .deb has nowhere newer to come from: no note
+                            if src != "local" {
+                                notes.push(format!(
+                                    "{src} no longer has {}; keeping {} {}",
+                                    r.name, r.name, i.pkg.version
+                                ));
+                            }
+                            pick = Some((i.pkg.clone(), false, true));
+                            break 'passes;
+                        }
+                    }
+                    if keep_ok(&r.name, &lift) {
+                        if let Some(i) = inst.get(r.name.as_str()).filter(|i| ctx.allows(&i.pkg)) {
+                            if r.op.is_empty() || satisfies(&i.pkg.version, &r.op, &r.version) {
+                                pick = Some((i.pkg.clone(), false, true));
+                                break 'passes;
+                            }
+                        }
+                    }
+                    if let Some(p) = u.pick(r, &ctx) {
+                        if !strict || !u.base_rules_out(p) {
+                            pick = Some((p.clone(), differs(p), false));
+                            break 'passes;
+                        }
+                    }
+                    let prov = u
+                        .providers(r)
+                        .filter(|p| !u.base.contains_key(*p))
+                        .find_map(|p| {
+                            u.pick(
+                                &Rel {
+                                    name: p.to_string(),
+                                    op: String::new(),
+                                    version: String::new(),
+                                },
+                                &ctx,
+                            )
+                            .filter(|p| !strict || !u.base_rules_out(p))
+                        });
+                    if let Some(p) = prov {
+                        pick = Some((p.clone(), differs(p), false));
+                        break 'passes;
+                    }
                 }
             }
-            u.providers(r)
-                .any(|p| u.base.contains_key(p) || chosen.contains_key(p))
-        });
-        if sat {
-            continue;
-        }
-        // pick: an installed version that satisfies (when keeping), else
-        // the newest that does, else a provider
-        let mut pick: Option<(Pkg, bool)> = None;
-        let mut base_too_old: Option<String> = None;
-        for r in &alts {
-            if let Some(bv) = u.base.get(&r.name) {
-                base_too_old.get_or_insert(format!(
-                    "{r} is needed, {} has {} {bv}",
-                    u.base_name, r.name
+            let Some((p, fetch, kept)) = pick else {
+                let what: Vec<String> = alts.iter().map(Rel::to_string).collect();
+                errors.push(match base_too_old {
+                    Some(b) => b,
+                    None => format!("nothing provides {}", what.join(" | ")),
+                });
+                continue;
+            };
+            if let Some((had, _, had_kept, had_why)) = chosen.get(&p.name) {
+                // chosen at another version that doesn't satisfy this one:
+                // a kept one moves up (once), else the two can't both hold
+                if *had_kept && !lift.contains(&p.name) {
+                    lift.insert(p.name.clone());
+                    restart = true;
+                    break;
+                }
+                let what: Vec<String> = alts.iter().map(Rel::to_string).collect();
+                errors.push(format!(
+                    "conflicting versions of {}: {why} ({}), but {} {} is chosen ({had_why})",
+                    p.name,
+                    what.join(" | "),
+                    had.name,
+                    had.version
                 ));
                 continue;
             }
-            // a source that no longer has an installed package: keep it
-            if let (Some(src), Some(i)) = (ctx.only.as_deref(), inst.get(r.name.as_str())) {
-                if !u.source_has(src, &r.name) && src_of(&i.pkg) == Some(src) {
-                    // a local .deb has nowhere newer to come from: no note
-                    if src != "local" {
-                        notes.push(format!(
-                            "{src} no longer has {}; keeping {} {}",
-                            r.name, r.name, i.pkg.version
-                        ));
-                    }
-                    pick = Some((i.pkg.clone(), false));
-                    break;
-                }
+            // a source's package may fall back on its own source
+            let dep_ctx = Ctx {
+                only: None,
+                fallback: src_of(&p).map(str::to_string),
+            };
+            for rels in [parse_rels(&p.depends), parse_rels(&p.pre_depends)] {
+                todo.extend(rels.into_iter().rev().map(|a| {
+                    let w: Vec<String> = a.iter().map(Rel::to_string).collect();
+                    let why = format!("{} needs {}", p.name, w.join(" | "));
+                    (a, dep_ctx.clone(), why)
+                }));
             }
-            if keep_ok(&r.name) {
-                if let Some(i) = inst.get(r.name.as_str()).filter(|i| ctx.allows(&i.pkg)) {
-                    if r.op.is_empty() || satisfies(&i.pkg.version, &r.op, &r.version) {
-                        pick = Some((i.pkg.clone(), false));
-                        break;
-                    }
-                }
-            }
-            if let Some(p) = u.pick(r, &ctx) {
-                let fetch = inst
-                    .get(p.name.as_str())
-                    .is_none_or(|i| i.pkg.version != p.version);
-                pick = Some((p.clone(), fetch));
-                break;
-            }
-            let prov = u
-                .providers(r)
-                .filter(|p| !u.base.contains_key(*p))
-                .find_map(|p| {
-                    u.pick(
-                        &Rel {
-                            name: p.to_string(),
-                            op: String::new(),
-                            version: String::new(),
-                        },
-                        &ctx,
-                    )
-                });
-            if let Some(p) = prov {
-                let fetch = inst
-                    .get(p.name.as_str())
-                    .is_none_or(|i| i.pkg.version != p.version);
-                pick = Some((p.clone(), fetch));
-                break;
-            }
+            let why_this = why.clone();
+            chosen.insert(p.name.clone(), (p, fetch, kept, why_this));
         }
-        let Some((p, fetch)) = pick else {
-            let what: Vec<String> = alts.iter().map(Rel::to_string).collect();
-            errors.push(match base_too_old {
-                Some(b) => b,
-                None => format!("nothing provides {}", what.join(" | ")),
-            });
-            continue;
-        };
-        if chosen.contains_key(&p.name) {
-            // chosen at another version that doesn't satisfy this relation
-            let what: Vec<String> = alts.iter().map(Rel::to_string).collect();
-            errors.push(format!(
-                "conflicting versions of {} ({})",
-                p.name,
-                what.join(" | ")
-            ));
+        if restart {
+            notes.truncate(notes_at);
             continue;
         }
-        // a source's package may fall back on its own source
-        let dep_ctx = Ctx {
-            only: None,
-            fallback: src_of(&p).map(str::to_string),
-        };
-        for rels in [parse_rels(&p.depends), parse_rels(&p.pre_depends)] {
-            todo.extend(rels.into_iter().rev().map(|a| (a, dep_ctx.clone())));
-        }
-        chosen.insert(p.name.clone(), (p, fetch));
+        break;
     }
     if !errors.is_empty() {
         errors.dedup();
@@ -812,7 +845,7 @@ pub fn resolve(
     };
     let want = chosen
         .into_values()
-        .map(|(p, fetch)| {
+        .map(|(p, fetch, _, _)| {
             let a = asked.contains(&p.name);
             (p, a, fetch)
         })
@@ -2063,6 +2096,102 @@ mod tests {
                 "tool\ty"
             ]
         );
+    }
+
+    #[test]
+    fn a_kept_dependency_moves_up() {
+        let u = uni(
+            vec![
+                p("tool-a", "1", "libfoo"),
+                p("tool-b", "1", "libfoo (>= 2.0)"),
+                p("libfoo", "2.0", ""),
+            ],
+            &[],
+        );
+        let inst = installed(&[
+            ("tool-a", "1", "libfoo", true),
+            ("libfoo", "1.0", "", false),
+        ]);
+        let plan = resolve(&u, &inst, Mode::Install, &["tool-b".into()], &[]).unwrap();
+        let libfoo = plan.want.iter().find(|w| w.0.name == "libfoo").unwrap();
+        assert_eq!((libfoo.0.version.as_str(), libfoo.2), ("2.0", true));
+        let a = plan.want.iter().find(|w| w.0.name == "tool-a").unwrap();
+        assert!(!a.2, "tool-a is kept");
+        assert!(plan.drop.is_empty());
+    }
+
+    #[test]
+    fn a_pinned_dependency_conflicts() {
+        let u = uni(
+            vec![
+                p("tool-a", "1", "libfoo (= 1.0)"),
+                p("tool-b", "1", "libfoo (>= 2.0)"),
+                p("libfoo", "2.0", ""),
+                p("libfoo", "1.0", ""),
+            ],
+            &[],
+        );
+        let inst = installed(&[
+            ("tool-a", "1", "libfoo (= 1.0)", true),
+            ("libfoo", "1.0", "", false),
+        ]);
+        let e = resolve(&u, &inst, Mode::Install, &["tool-b".into()], &[]).unwrap_err();
+        assert_eq!(e.len(), 1, "{e:?}");
+        assert!(e[0].contains("conflicting versions of libfoo"), "{e:?}");
+        assert!(e[0].contains("tool-b needs libfoo (>= 2.0)"), "{e:?}");
+        assert!(e[0].contains("tool-a needs libfoo (= 1.0)"), "{e:?}");
+    }
+
+    #[test]
+    fn an_alternative_that_fits_the_base() {
+        let u = uni(
+            vec![
+                p("app", "1", "liba | libb"),
+                p("liba", "1", "libc6 (>= 9.0)"),
+                p("libb", "1", "libc6 (>= 2.0)"),
+            ],
+            &[("libc6", "2.42")],
+        );
+        let plan = resolve(&u, &[], Mode::Install, &["app".into()], &[]).unwrap();
+        let n = names(&plan);
+        assert!(n.contains(&"libb") && !n.contains(&"liba"), "{n:?}");
+        // with only liba, the base's error still comes
+        let u = uni(
+            vec![p("app", "1", "liba"), p("liba", "1", "libc6 (>= 9.0)")],
+            &[("libc6", "2.42")],
+        );
+        let e = resolve(&u, &[], Mode::Install, &["app".into()], &[]).unwrap_err();
+        assert!(
+            e.iter().any(|m| m.contains("is needed, core26 has libc6")),
+            "{e:?}"
+        );
+    }
+
+    #[test]
+    fn a_rebuilt_local_package_is_fetched() {
+        let mut new = sp("local", "tool", "1.0", "");
+        new.sha256 = "bbbb".into();
+        let u = uni(vec![new.clone()], &[]);
+        let mut old = sp("local", "tool", "1.0", "");
+        old.sha256 = "aaaa".into();
+        let inst = vec![Installed {
+            pkg: old.clone(),
+            asked: true,
+        }];
+        let from = [("local".to_string(), "tool".to_string())];
+        let plan = resolve(&u, &inst, Mode::Install, &[], &from).unwrap();
+        let t = plan.want.iter().find(|w| w.0.name == "tool").unwrap();
+        assert!(t.2, "same version, other contents: fetched");
+        // the same file again: kept
+        let mut same = old.clone();
+        same.sha256 = "bbbb".into();
+        let inst = vec![Installed {
+            pkg: same,
+            asked: true,
+        }];
+        let plan = resolve(&u, &inst, Mode::Install, &[], &from).unwrap();
+        let t = plan.want.iter().find(|w| w.0.name == "tool").unwrap();
+        assert!(!t.2, "the same file: kept");
     }
 
     #[test]

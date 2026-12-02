@@ -1,13 +1,13 @@
 ## 1. Resolver: kept dependencies, alternatives, rebuilt files
 
-- [ ] 1.1 In `tools/idiot-helper/src/pkg.rs` `resolve`, record with each `chosen` entry the relation (and the package) that chose it and whether it was kept. On a relation that `chosen[name]` doesn't satisfy:
+- [x] 1.1 In `tools/idiot-helper/src/pkg.rs` `resolve`, record with each `chosen` entry the relation (and the package) that chose it and whether it was kept. On a relation that `chosen[name]` doesn't satisfy:
   - a kept, unlifted name is added to a `lift` set and the walk restarts from the roots, with `keep_ok` false for lifted names;
   - otherwise it is an error naming both relations.
 
   Verify: `cargo test -p idiot-helper` with new tests (tool-a installed with libfoo 1.0, install tool-b needing `libfoo (>= 2.0)`: libfoo fetched at 2.0, tool-a kept; tool-a pinning `libfoo (= 1.0)`: an error naming both relations). Existing tests pass unchanged.
-- [ ] 1.2 Make `Universe::pick` return whether its record is one the base doesn't rule out. Try every alternative of a group for a good pick (kept, picked or provided) before the existing fallback loop. Verify: a unit test where `liba` needs a newer base libc6 and `libb` fits: `liba | libb` picks libb; with only `liba`, the "is needed, the base has" error still comes.
-- [ ] 1.3 Make `fetch` true when the installed record's SHA256 differs from the chosen one's, as well as its version. Verify: a unit test where an installed local package and a new local record have the same version and different SHA256 (fetched) or the same SHA256 (kept); `local_kept_quietly` still passes.
-- [ ] 1.4 Run `make check` until it passes, then commit: `fix(pkg): move kept dependencies up, prefer alternatives that fit, replace rebuilt local packages`.
+- [x] 1.2 Make `Universe::pick` return whether its record is one the base doesn't rule out. Try every alternative of a group for a good pick (kept, picked or provided) before the existing fallback loop. Verify: a unit test where `liba` needs a newer base libc6 and `libb` fits: `liba | libb` picks libb; with only `liba`, the "is needed, the base has" error still comes.
+- [x] 1.3 Make `fetch` true when the installed record's SHA256 differs from the chosen one's, as well as its version. Verify: a unit test where an installed local package and a new local record have the same version and different SHA256 (fetched) or the same SHA256 (kept); `local_kept_quietly` still passes.
+- [x] 1.4 Run `make check` until it passes, then commit: `fix(pkg): move kept dependencies up, prefer alternatives that fit, replace rebuilt local packages`.
 
 ## 2. Marks and remove
 
