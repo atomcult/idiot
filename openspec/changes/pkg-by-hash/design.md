@@ -40,9 +40,10 @@ ports and the deadsnakes PPA all had `Acquire-By-Hash: yes`.
 **Read `Acquire-By-Hash` from the verified `Release` text.** It's read
 from `${_pf_new}/Release`, the signed content after `pkg_verify`, not
 from the raw download, so an unsigned header can't steer the URL. The
-test is `awk '/^Acquire-By-Hash: *yes *$/ { f = 1 } END { exit !f }'`,
-matched only before the first checksum section. That matches apt, which
-reads the field from the release's header paragraph.
+test is `awk '/^Acquire-By-Hash: *yes *$/ { f = 1 } END { exit !f }'`
+anywhere in the file. Ubuntu's `Release` puts the field after the
+checksum lists, and a checksum line always starts with a space, so a
+line starting `Acquire-By-Hash:` can only be the field itself.
 
 **Build the by-hash path from the component's directory.**
 `<comp>/binary-<arch>/by-hash/SHA256/<hash>`, which is

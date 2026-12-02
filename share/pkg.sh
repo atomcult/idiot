@@ -363,7 +363,10 @@ pkg_refresh() {
 # the suite, $4 its components, $5 the keyring that must verify its
 # InRelease, $6 the fingerprint that must have signed it (a source's; empty
 # for Ubuntu's: its keyring holds only Ubuntu's keys), $8 "quiet". A source
-# may lack a component for this architecture; Ubuntu may not. Fails, after
+# may lack a component for this architecture; Ubuntu may not. Each index is
+# fetched by its SHA256 (by-hash/SHA256/<hash>) when the verified Release
+# says Acquire-By-Hash: yes, else (or when that's not found) from its usual
+# path; either way it must match the Release's SHA256. Fails, after
 # saying so and what's used instead, when it can't. $9: the architecture
 # (default: the snap's, pkg_source arch). PKG_FAIL_INSTEAD, when set, is
 # what a failure says it does without a verified copy.
@@ -402,6 +405,13 @@ pkg_fetch_list() {
     _pf_ok=1
     _pf_changed=0
     _pf_any=0
+    # by hash when the (verified) Release header offers it: a republish
+    # between the InRelease and an index can't change what that URL serves
+    _pf_byhash=0
+    # (a field of its own: Ubuntu's comes after the checksum lists, whose
+    # lines all start with a space)
+    awk '/^Acquire-By-Hash: *yes *$/ { f = 1 } END { exit !f }' "${_pf_new}/Release" &&
+        _pf_byhash=1
     for _pf_comp in ${_pf_comps}; do
         _pf_path="${_pf_comp}/binary-${_pf_arch}/Packages.xz"
         _pf_want="$(awk -v p="${_pf_path}" '
@@ -418,8 +428,24 @@ pkg_fetch_list() {
             cp -p "${_pf_dir}/${_pf_comp}.xz" "${_pf_new}/${_pf_comp}.xz" || _pf_ok=0
         else
             _pf_changed=1
-            "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/${_pf_path}" \
-                "${_pf_new}/${_pf_comp}.xz" --sha256 "${_pf_want}" || _pf_ok=0
+            _pf_rc=2
+            case "${_pf_want}" in
+            *[!0-9a-f]*) ;;
+            *)
+                if [ "${_pf_byhash}" -eq 1 ] && [ "${#_pf_want}" -eq 64 ]; then
+                    _pf_rc=0
+                    "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/${_pf_path%/*}/by-hash/SHA256/${_pf_want}" \
+                        "${_pf_new}/${_pf_comp}.xz" --sha256 "${_pf_want}" || _pf_rc=$?
+                fi
+                ;;
+            esac
+            # not found by hash (or not offered): the usual path, same check
+            if [ "${_pf_rc}" -eq 2 ]; then
+                _pf_rc=0
+                "${_pf_fetch}" "${_pf_url}/dists/${_pf_suite}/${_pf_path}" \
+                    "${_pf_new}/${_pf_comp}.xz" --sha256 "${_pf_want}" || _pf_rc=$?
+            fi
+            [ "${_pf_rc}" -eq 0 ] || _pf_ok=0
         fi
         printf '%s\n' "${_pf_want}" >"${_pf_new}/${_pf_comp}.sha256"
         [ "${_pf_ok}" -eq 1 ] || break
