@@ -94,6 +94,13 @@ it does now. The new base wasn't prefetched, so it is looked up singly on
 with, as the gadget and kernel do today. That is not made worse by this
 change.
 
+**`--snap` snaps are still looked up before the sheet (found when
+applying).** Which essential snaps are missing depends on the types of
+the snaps given (`--snap my-gadget` is the gadget, so `pc` isn't
+proposed), and a type comes only from the store. So in sheet mode the
+given snaps are looked up first, from the same prefetch run (one wait,
+not one per snap); only the writer's own proposals wait in the sheet.
+
 **Channel menus from the prefetch.** The `--channels-cmd` the sheet runs
 becomes a small `sh -c` that prints the channel TSV from
 `${work}/info.<snap>` when the file exists, and runs

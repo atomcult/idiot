@@ -109,9 +109,11 @@ Values the writer fills in from the store or derives (`id`, `type`,
 `revision`, a default `sequence`, `timestamp`, `format`) SHALL be shown
 dim and SHALL NOT be editable in the sheet.
 
-The sheet SHALL open without waiting for the store to look up any snap;
-only the account ID may be asked for first (see "Defaults from the
-environment"). While it is open, the writer SHALL look up the snaps still
+The sheet SHALL open without waiting for the store to look up the snaps
+the writer proposes; only the account ID may be asked for first (see
+"Defaults from the environment"), and snaps given with `--snap`, whose
+types decide which essential snaps are still missing, all in one lookup
+run. While it is open, the writer SHALL look up the snaps still
 to be looked up in the background, one after another, and writing SHALL
 use those answers. A channel menu for a snap already looked up SHALL use
 that answer instead of asking the store again.
