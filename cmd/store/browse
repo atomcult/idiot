@@ -1,7 +1,7 @@
 #!/usr/bin/env sh
 # cmd/store/browse - explore the active store's snaps, channel maps and revisions
 # idiot: host
-# Usage: idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]
+# Usage: idiot store browse [<snap>... | --search <term>] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]
 
 . "$(dirname "${0}")/../../share/common.sh"
 include arch.sh
@@ -10,7 +10,7 @@ include stores.sh
 include fzf.sh
 
 TAB="$(printf '\t')"
-USAGE='idiot store browse [<snap>...] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]'
+USAGE='idiot store browse [<snap>... | --search <term>] [<filter>...] [--tsv [--revisions | --components]] [--cred <name>]'
 
 usage() {
 	help_heading "Usage:" "${USAGE}"
@@ -20,6 +20,8 @@ usage() {
 	say "(its channel map, then every revision when the credential may read the"
 	say "history), Enter on a row prints it: snap, channel, arch, revision."
 	say "Escape goes back. Filters narrow both the list and each snap's rows."
+	say "An opened snap's header names its tracks when the credential may read"
+	say "its history (default first, a guardrail as [pattern])."
 	echo >&2
 	help_heading "Filters:"
 	help_option "--arch <a>[,<a>…]" "Architectures"
@@ -37,6 +39,7 @@ usage() {
 	help_option "--private, --public" "Visibility"
 	echo >&2
 	help_heading "Options:"
+	help_option "--search <term>" "Explore what idiot store search finds instead of the store's list"
 	help_option "--tsv" "Print the rows instead (snap, channel, arch, revision,"
 	help_option "" "version, released, type, base, confinement, publisher,"
 	help_option "" "private|public); needed without a terminal"
@@ -73,7 +76,7 @@ _check_arches() {
 _parse() {
 	f_arch='' f_channel='' f_version='' f_revision='' f_type='' f_base=''
 	f_conf='' f_since='' f_status='' f_unrel='' f_name='' f_publisher='' f_vis=''
-	names='' tsv=0 revisions=0 components=0 cred=''
+	names='' tsv=0 revisions=0 components=0 cred='' search=''
 	while [ "$#" -gt 0 ]; do
 		case "${1}" in
 		--arch)
@@ -148,6 +151,11 @@ _parse() {
 				_usage_error "--private and --public can't both be given"
 			f_vis="${1#--}"
 			;;
+		--search)
+			_needs_value "${1}" "${2:-}"
+			search="${2}"
+			shift
+			;;
 		--tsv) tsv=1 ;;
 		--revisions) revisions=1 ;;
 		--components) components=1 ;;
@@ -176,6 +184,12 @@ _parse() {
 	fi
 	[ "${revisions}" -eq 0 ] || [ "${tsv}" -eq 1 ] ||
 		_usage_error "--revisions goes with --tsv (the explorer shows revisions when a snap is opened)"
+	[ -z "${search}" ] || [ -z "${names}" ] ||
+		_usage_error "give snap names or --search <term>, not both"
+	if [ -n "${search}" ]; then
+		_sb="$(printf '%s' "${search}" | tr -cd '=&|><!(){}[]^"~*?:\\/' | cut -c1)"
+		[ -z "${_sb}" ] || _usage_error "the store doesn't accept '${_sb}' in a search"
+	fi
 	[ "${components}" -eq 0 ] || [ "${revisions}" -eq 0 ] ||
 		_usage_error "--components and --revisions don't go together: components are listed per channel"
 	[ "${components}" -eq 0 ] || [ "${tsv}" -eq 1 ] ||
@@ -415,7 +429,33 @@ _rows() {
 
 # Build ${dir}/list.all: name, publisher, private|public, latest channel,
 # revision and version (`-` when unknown); then ${dir}/list from it.
+# The architecture a search asks for: the first --arch, else the target.
+_search_arch() {
+	if [ -n "${f_arch}" ]; then
+		printf '%s' "${f_arch%%,*}"
+	else
+		_target
+	fi
+}
+
 _list() {
+	if [ -n "${search}" ]; then
+		# the search's results, in the store's order, as named snaps
+		_ls_rc=0
+		_ls_out="$("${helper}" find ${query_file:+--file "${query_file}"} \
+			${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} \
+			--arch "$(_search_arch)" -- "${search}" 2>/dev/null)" || _ls_rc=$?
+		case "${_ls_rc}" in
+		0) ;;
+		2) die "the store rejected the credential — check it: idiot auth status" ;;
+		*) die "the search failed (idiot-store exit ${_ls_rc})" ;;
+		esac
+		names="$(printf '%s\n' "${_ls_out}" | awk -F '\t' '$1 == "result" { printf " %s", $2 }')"
+		[ -n "${names}" ] || {
+			say "nothing matched '${search}' in $(store_label "${UBUNTU_STORE_ID:-}")"
+			exit 0
+		}
+	fi
 	if [ -n "${names}" ]; then
 		for _l in ${names}; do
 			printf '%s\t-\t-\t-\t-\t-\n' "${_l}"
@@ -791,6 +831,9 @@ _open() {
 	_fetch_history "${1}"
 	_say_refusals "${1}"
 	_op_header="${1}: channel map, then revisions"
+	# track <name> <status> <created> <pattern> <default|->, the default first
+	_op_tracks="$(awk -F '\t' '$1 == "track" { printf "%s%s%s", (n++ ? ", " : ""), $2, ($5 != "-" ? " [" $5 "]" : "") }' "${dir}/rel.${1}" 2>/dev/null)"
+	[ -z "${_op_tracks}" ] || _op_header="${_op_header} · tracks: ${_op_tracks}"
 	_op_why="$(_refusal "${1}")"
 	case "${_op_why}" in
 	'') ;;
@@ -855,7 +898,7 @@ main() {
 	fi
 	have_cred=1
 	query_cred "${cred}" || {
-		[ -n "${names}" ] ||
+		[ -n "${names}${search}" ] ||
 			die "no active credential — activate one first (idiot auth use), use --cred <name>, or name the snaps"
 		have_cred=0
 	}

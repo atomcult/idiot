@@ -94,7 +94,7 @@
 
 ## 4. browse: --search and tracks
 
-- [ ] 4.1 `cmd/store/browse --search <term>`:
+- [x] 4.1 `cmd/store/browse --search <term>`:
   - the snap list comes from `idiot-store find`, with the same `--arch`;
   - snap names alongside it are refused with the usage line;
   - filters and `--tsv`/`--revisions` are unchanged.
@@ -107,13 +107,13 @@
   when guarded, left out when refused. Verify by opening a published
   snap (the user runs it with their credential), and anonymously by
   checking that the header has no tracks part.
-- [ ] 4.3 Update browse's help and the README and skill text for
+- [x] 4.3 Update browse's help and the README and skill text for
   `--search` and the tracks header. Verify with `idiot store browse
   --help`.
-- [ ] 4.4 In `tests/bare-host.d/store`, check that an anonymous `idiot
+- [x] 4.4 In `tests/bare-host.d/store`, check that an anonymous `idiot
   store browse --search hello --tsv` has rows for `hello`. Verify with a
   bare-host run.
-- [ ] 4.5 Run `make check`, then commit `feat(store): browse search
+- [x] 4.5 Run `make check`, then commit `feat(store): browse search
   results and show tracks`.
 
 ## 5. Before archiving

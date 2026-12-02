@@ -127,6 +127,7 @@ for args in "--bogus|usage: idiot store browse" "--since yesterday --tsv|--since
 	"--confinement weird --tsv|--confinement takes" "--status Rejected --tsv|apply to revisions" \
 	"--tsv|no active credential" "--tsv --cred nope|not found" \
 	"hello --tsv --components --revisions|don't go together" "hello --components|goes with --tsv" \
+	"hello --search world|not both" "--search a* --tsv|doesn't accept" \
 	"hello|browsing needs a terminal"; do
 	# shellcheck disable=SC2086 # the arguments are split on purpose
 	out="$(idiot store browse ${args%%|*} </dev/null 2>&1)"
@@ -153,6 +154,13 @@ if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store search he
 		ok "store search hello --tsv: a hello row with a version" || fail "store search hello: $(printf '%s' "${out}" | head -n 2)"
 else
 	ok "store search hello --tsv: skipped (the store isn't reachable from here)"
+fi
+# browse --search: anonymously, the search's snaps
+if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store browse --search hello --tsv 2>/dev/null)"; then
+	printf '%s\n' "${out}" | awk -F '\t' '$1 == "hello" { f = 1 } END { exit !f }' &&
+		ok "store browse --search hello --tsv: rows for hello" || fail "store browse --search hello: $(printf '%s' "${out}" | head -n 2)"
+else
+	ok "store browse --search hello --tsv: skipped (the store isn't reachable from here)"
 fi
 # store tracks: anonymously, the public channel map's tracks and a partial note
 if getent hosts api.snapcraft.io >/dev/null 2>&1 && out="$(idiot store tracks hello --tsv 2>&1 >/dev/null)" &&
