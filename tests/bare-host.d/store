@@ -127,7 +127,7 @@ for args in "--bogus|usage: idiot store browse" "--since yesterday --tsv|--since
 	"--confinement weird --tsv|--confinement takes" "--status Rejected --tsv|apply to revisions" \
 	"--tsv|no active credential" "--tsv --cred nope|not found" \
 	"hello --tsv --components --revisions|don't go together" "hello --components|goes with --tsv" \
-	"hello --search world|not both" "--search a* --tsv|doesn't accept" \
+	"hello --search world|not both" "--search a=b --tsv|doesn't accept" \
 	"hello|browsing needs a terminal"; do
 	# shellcheck disable=SC2086 # the arguments are split on purpose
 	out="$(idiot store browse ${args%%|*} </dev/null 2>&1)"
