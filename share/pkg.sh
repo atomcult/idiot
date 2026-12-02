@@ -771,6 +771,30 @@ pkg_apply() {
         (cd "${_pu_dir}/files" && find . ! -type d | sed 's#^\./##' | sort) >"${_pu_dir}/list"
     done || exit 1
 
+    # two packages shipping one file: Conflicts, Breaks and Replaces aren't
+    # checked, so the one moved in last wins; say so when the contents
+    # differ (the file stays while either owns it)
+    _pa_mine="$({
+        printf '%s\n' "${_pa_get}" | awk '{ print $1 }'
+        printf '%s\n' "${_pa_drop}"
+    } | grep -v '^$')"
+    printf '%s\n' "${_pa_get}" | while read -r _pw_name _; do
+        [ -n "${_pw_name}" ] || continue
+        set --
+        for _pw_o in "${_pa_state}"/files/*; do
+            [ -f "${_pw_o}" ] || continue
+            printf '%s\n' "${_pa_mine}" | grep -qxF -- "${_pw_o##*/}" || set -- "$@" "${_pw_o}"
+        done
+        [ "$#" -gt 0 ] || continue
+        awk 'FNR == NR { want[$0] = 1; next } ($0 in want) { o = FILENAME; sub(/.*\//, "", o); print o "\t" $0 }' \
+            "${_pa_stage}/${_pw_name}/list" "$@" |
+            while IFS="$(printf '\t')" read -r _pw_owner _pw_f; do
+                [ -f "${_pa_root}/${_pw_f}" ] && [ -f "${_pa_stage}/${_pw_name}/files/${_pw_f}" ] || continue
+                cmp -s "${_pa_root}/${_pw_f}" "${_pa_stage}/${_pw_name}/files/${_pw_f}" ||
+                    say "${YELLOW}!${RESET} /${_pw_f} is in both ${_pw_owner} and ${_pw_name}; ${_pw_name}'s copy is used"
+            done
+    done
+
     # 3. move into root/, file by file (each rename is atomic)
     printf '%s\n' "${_pa_get}" | while read -r _pm_name _; do
         [ -n "${_pm_name}" ] || continue
@@ -823,7 +847,8 @@ pkg_apply() {
 }
 
 # Rebuild bin/: a launcher per executable an installed package ships in a
-# bin directory, and per update-alternatives link (highest priority wins),
+# bin directory (bin, sbin, usr/bin, usr/sbin, usr/games), and per
+# update-alternatives link there (highest priority wins),
 # each setting the environment its package needs for its own process.
 pkg_launchers() {
     _pl_root="${IDIOT_PKG_DIR}/root"
@@ -839,13 +864,13 @@ pkg_launchers() {
     _pl_cmds="$(
         for _pl_files in "${_pl_state}"/files/*; do
             [ -f "${_pl_files}" ] || continue
-            grep -E '^(usr/)?s?bin/[^/.][^/]*$' "${_pl_files}" |
+            grep -E '^((usr/)?s?bin|usr/games)/[^/.][^/]*$' "${_pl_files}" |
                 awk -v p="${_pl_files##*/}" '{
                     n = $0; sub(/.*\//, "", n); print 0 "\t" n "\t" p "\t" $0 }'
         done
         for _pl_alt in "${_pl_state}"/alt/*; do
             [ -s "${_pl_alt}" ] || continue
-            awk -F'\t' -v p="${_pl_alt##*/}" '$1 ~ /^\/(usr\/)?s?bin\/[^\/]+$/ {
+            awk -F'\t' -v p="${_pl_alt##*/}" '$1 ~ /^\/((usr\/)?s?bin|usr\/games)\/[^\/]+$/ {
                 n = $1; sub(/.*\//, "", n); t = $2; sub(/^\//, "", t)
                 print (1000000 - $3) "\t" n "\t" p "\t" t }' "${_pl_alt}"
         done | sort -t "$(printf '\t')" -k1,1n

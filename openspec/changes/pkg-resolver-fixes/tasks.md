@@ -34,10 +34,10 @@
 
 ## 3. Launchers and shared files
 
-- [ ] 3.1 In `pkg_launchers`, accept `usr/games/<name>` as well as the bin directories, for files and for alternatives links. Update the function's comment. Verify: `idiot pkg install cowsay && idiot run cowsay hi`.
-- [ ] 3.2 In `pkg_apply` after step 2, warn on stderr for each staged path owned by an installed package not in this plan's fetch or drop lists whose contents differ (`cmp -s` against `root/`): "<path> is in both <a> and <b>; <b>'s copy is used". Verify: on a snap install, make two local `.deb`s shipping the same path with different contents, and install both; the warning names the path, and removing either leaves the file.
-- [ ] 3.3 Add a `usr/games` check (cowsay) and the two-local-`.deb` overlap check to `tests/bare-host.d/pkg`, and say in the README's idiot pkg section that Conflicts, Breaks and Replaces aren't checked. Verify: bare-host in a `local:` container, or ask the user; grep the README.
-- [ ] 3.4 Run `make check` until it passes, then commit: `fix(pkg): launchers for usr/games, and say when two packages ship one file`.
+- [x] 3.1 In `pkg_launchers`, accept `usr/games/<name>` as well as the bin directories, for files and for alternatives links. Update the function's comment. Verify: `idiot pkg install cowsay && idiot run cowsay hi`.
+- [x] 3.2 In `pkg_apply` after step 2, warn on stderr for each staged path owned by an installed package not in this plan's fetch or drop lists whose contents differ (`cmp -s` against `root/`): "<path> is in both <a> and <b>; <b>'s copy is used". Verify: on a snap install, make two local `.deb`s shipping the same path with different contents, and install both; the warning names the path, and removing either leaves the file.
+- [x] 3.3 Add a `usr/games` check (cowsay) and the two-local-`.deb` overlap check to `tests/bare-host.d/pkg`, and say in the README's idiot pkg section that Conflicts, Breaks and Replaces aren't checked. Verify: bare-host in a `local:` container, or ask the user; grep the README.
+- [x] 3.4 Run `make check` until it passes, then commit: `fix(pkg): launchers for usr/games, and say when two packages ship one file`.
 
 ## 4. Finishing an interrupted change
 

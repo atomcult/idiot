@@ -192,6 +192,24 @@ idiot pkg list | grep -q '^hello-tool	1.0	asked	local$' &&
 	ok "pkg: show of a local .deb during an install leaves the install's alone, no local index left" ||
 	fail "pkg: show during install: $(tr '\n' '|' <"${debsrc}/install.out")"
 idiot pkg remove hello-tool >/dev/null 2>&1
+# two local packages shipping one path with other contents: said, and the
+# file stays while either is installed
+for v in one two; do
+	mkdir -p "${debsrc}/share-${v}/DEBIAN" "${debsrc}/share-${v}/usr/share/bh-shared"
+	printf 'from %s\n' "${v}" >"${debsrc}/share-${v}/usr/share/bh-shared/file"
+	printf 'Package: bh-share-%s\nVersion: 1.0\nArchitecture: all\nMaintainer: t <t@example.invalid>\nDescription: a test\n' \
+		"${v}" >"${debsrc}/share-${v}/DEBIAN/control"
+	idiot run dpkg-deb -b --root-owner-group "${debsrc}/share-${v}" "${debsrc}/bh-share-${v}_1.0_all.deb" >/dev/null 2>&1 ||
+		dpkg-deb -b --root-owner-group "${debsrc}/share-${v}" "${debsrc}/bh-share-${v}_1.0_all.deb" >/dev/null 2>&1
+done
+idiot pkg install "${debsrc}/bh-share-one_1.0_all.deb" >/dev/null 2>&1
+o="$(idiot pkg install "${debsrc}/bh-share-two_1.0_all.deb" 2>&1)"
+idiot pkg remove bh-share-one >/dev/null 2>&1
+printf '%s' "${o}" | grep -q '/usr/share/bh-shared/file is in both bh-share-one and bh-share-two' &&
+	[ "$(cat "${prefix}/root/usr/share/bh-shared/file" 2>/dev/null)" = 'from two' ] &&
+	ok "pkg: two packages shipping one file: said, and it stays after removing one" ||
+	fail "pkg: shared file: ${o}"
+idiot pkg remove bh-share-two >/dev/null 2>&1
 printf 'not a package' >"${debsrc}/notes.deb"
 o="$(idiot pkg install "${debsrc}/notes.deb" 2>&1)" && fail "pkg: installed a non-package" ||
 	{ printf '%s' "${o}" | grep -q "isn't a .deb package" && ok "pkg: a non-package .deb refused" ||
@@ -205,6 +223,11 @@ chmod 755 "${own}/mytool"
 	idiot run --which mytool 2>/dev/null | grep -q '	own$' &&
 	ok "pkg: the user's own directory, found as own" || fail "pkg: ~/snap/idiot/common/bin"
 rm -f "${own}/mytool"
+
+# a command in usr/games gets a launcher
+o="$(idiot pkg install cowsay 2>&1)" && [ "$(idiot run cowsay hi 2>/dev/null </dev/null | grep -c 'hi')" -ge 1 ] &&
+	ok "pkg: a usr/games command (cowsay) runs" || fail "pkg: cowsay: ${o}"
+idiot pkg remove cowsay >/dev/null 2>&1
 
 # which package has a command
 idiot pkg provides rg 2>/dev/null | grep -q '^ripgrep	installed$' &&
