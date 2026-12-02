@@ -140,7 +140,7 @@ do_ssh() {
 			help_option "--port <port>" "Connect to this host port instead"
 			echo >&2
 			say "The Launchpad username is used as the SSH user."
-			say "Set it with: ${CYAN}eval \"\$(idiot lp set <username>)\"${RESET}"
+			say "Set it with: ${CYAN}idiot lp set <username>${RESET}"
 			exit 0
 			;;
 		--)

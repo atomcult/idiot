@@ -27,5 +27,5 @@
 
 ## 5. lp hints
 
-- [ ] 5.1 Change the hint in `cmd/vm` (`vm ssh --help`), `cmd/lp/status` and `share/lp.sh` (`require_lp_user`) to `idiot lp set <username>`. Verify: `grep -rn 'eval "\$(idiot lp' cmd share` finds nothing.
-- [ ] 5.2 Run `make check` until it passes, then commit: `fix(lp): suggest idiot lp set without eval`.
+- [x] 5.1 Change the hint in `cmd/vm` (`vm ssh --help`), `cmd/lp/status` and `share/lp.sh` (`require_lp_user`) to `idiot lp set <username>`. Verify: `grep -rn 'eval "\$(idiot lp' cmd share` finds nothing.
+- [x] 5.2 Run `make check` until it passes, then commit: `fix(lp): suggest idiot lp set without eval`.

@@ -17,7 +17,7 @@ main() {
 	if [ -n "${_val}" ]; then
 		say "${BOLD}${_val}${RESET}"
 	else
-		say "${DIM}Not set — run: eval \"\$(idiot lp set <username>)\"${RESET}"
+		say "${DIM}Not set — run: idiot lp set <username>${RESET}"
 	fi
 }
 main "$@"

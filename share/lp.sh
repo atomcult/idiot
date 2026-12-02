@@ -16,6 +16,6 @@ lp_user_value() {
 # Print the active LP username; die if not set.
 require_lp_user() {
     _rlu="$(lp_user_value)"
-    [ -n "${_rlu}" ] || die "no Launchpad username set — run: eval \"\$(idiot lp set <username>)\""
+    [ -n "${_rlu}" ] || die "no Launchpad username set — run: idiot lp set <username>"
     printf '%s' "${_rlu}"
 }
