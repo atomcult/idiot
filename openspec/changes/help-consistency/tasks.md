@@ -21,31 +21,31 @@
 
 For each group: put its help in the rule's order; give every leaf a description; move bare options under `Options:`; reword rows, descriptions and picker lines; turn its unit-check `known` lines into `ok`. Run `make check` until it passes, then commit one `docs(<group>): make the help consistent` per item.
 
-- [ ] 2.1 `auth`:
+- [x] 2.1 `auth`:
   - descriptions for `use`, `remove`, `import`, `unset`;
   - `list` and `status` options under `Options:`;
   - `keys`' second usage line aligned;
   - `export`'s row reworded.
-- [ ] 2.2 `store`:
+- [x] 2.2 `store`:
   - descriptions for `add`, `remove`, `use`, `unset`;
   - rows as commands ("Search…", "Check…", "Show a snap's channel map…").
-- [ ] 2.3 `arch`, `lp` and `profile`:
+- [x] 2.3 `arch`, `lp` and `profile`:
   - descriptions for `arch set/status/unset`, every `lp` leaf and
     `profile list/remove/status`;
   - `status`'s "store credential" reworded.
-- [ ] 2.4 `assertion`:
+- [x] 2.4 `assertion`:
   - `new`'s row names all five types, `check`'s help includes
     confdb-control;
   - `sign`'s `-o` notation;
   - the `list` row as a command.
-- [ ] 2.5 `model` and `example`:
+- [x] 2.5 `model` and `example`:
   - state lists out of help, each naming its `list`;
   - descriptions for `model add/list/remove/update`;
   - `model pick`'s `-o`;
   - `example`'s Subcommands before Options;
   - picker wording;
   - an Environment section for `IDIOT_EXAMPLES_DIR`.
-- [ ] 2.6 `vm`:
+- [x] 2.6 `vm`:
   - description before Options in `stop`, `install`, `ack`, `remodel`,
     `validate`, `control`, `logs`, `ssh`, `scp` and the snapshot
     subcommands;
@@ -54,12 +54,12 @@ For each group: put its help in the rule's order; give every leaf a description;
   - "SB" spelled out;
   - `console`'s description;
   - an Environment section for `IDIOT_VM_DIR`.
-- [ ] 2.7 `pkg`:
+- [x] 2.7 `pkg`:
   - the real prefix in `pkg`, `files` and `owner` (from `IDIOT_PKG_DIR`);
   - `source add`'s options under `Options:`;
   - rows as commands;
   - an Environment section for `IDIOT_PKG_DIR` and `IDIOT_PKG_CACHE`.
-- [ ] 2.8 `inspect`, `image`, `kernel`, `run`, `init`, `doctor`, `clean`, `prompt`, `status`, `version`:
+- [x] 2.8 `inspect`, `image`, `kernel`, `run`, `init`, `doctor`, `clean`, `prompt`, `status`, `version`:
   - `inspect state`'s description first;
   - `kernel`'s picker wording;
   - `run`'s options under `Options:`;
