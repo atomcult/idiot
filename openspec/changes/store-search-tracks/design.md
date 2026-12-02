@@ -22,7 +22,9 @@ The two new data sources:
   (`store/store.go`, `Find`). Its query is:
   - `q` (the term); `fields`;
   - `architecture`;
-  - `channel=stable`, unless `scope=wide` is asked for;
+  - `channel=stable`, unless `scope=wide` is asked for (snapd then sends
+    no channel at all: v2 searches every risk by default, and refuses a
+    `scope` parameter, as checked on 2026-12-02);
   - `category`;
   - `confinement` (`strict,classic`);
   - `private=true`, which needs auth.

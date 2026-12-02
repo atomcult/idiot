@@ -31,7 +31,8 @@ pub struct Query<'a> {
     pub store: Option<&'a str>,
     pub arch: Option<&'a str>,
     pub category: Option<&'a str>,
-    /// Every risk, not only stable (snapd's scope=wide).
+    /// Every risk, not only stable (v2's default; snapd narrows it with
+    /// channel=stable unless asked for scope=wide).
     pub all_risks: bool,
     /// Only the credential's private snaps.
     pub private: bool,
@@ -45,9 +46,8 @@ pub fn bad_char(term: &str) -> Option<char> {
 pub fn find(auth: Option<&mut Auth>, q: &Query) -> Result<Vec<Found>, StoreError> {
     let c = client()?;
     let mut params: Vec<(&str, &str)> = vec![("q", q.term), ("fields", FIND_FIELDS)];
-    if q.all_risks {
-        params.push(("scope", "wide"));
-    } else {
+    // v2 searches every risk unless asked for one (snapd sends no scope)
+    if !q.all_risks {
         params.push(("channel", "stable"));
     }
     if let Some(a) = q.arch {
