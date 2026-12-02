@@ -279,6 +279,14 @@ fn template(ty: &str) -> &'static [&'static str] {
             "format",
             "revision",
         ],
+        "confdb-schema" => &[
+            "account-id",
+            "authority-id",
+            "name",
+            "summary",
+            "revision",
+            "timestamp",
+        ],
         _ => &[
             "account-id",
             "authority-id",
@@ -302,6 +310,7 @@ fn required(ty: &str, h: &str) -> bool {
             h,
             "email" | "username" | "brand-id" | "authority-id" | "since" | "until" | "series"
         ),
+        "confdb-schema" => matches!(h, "account-id" | "authority-id" | "name"),
         _ => matches!(
             h,
             "account-id" | "authority-id" | "name" | "sequence" | "series"
@@ -322,11 +331,67 @@ enum Row {
     Header(String),
     SnapsHead,
     Snap(String),
+    /// A confdb schema's view, by name.
+    View(String),
+    /// A confdb schema's storage.
+    Storage,
+}
+
+/// A confdb schema's views (name, rule count, summary), from its `views`.
+fn confdb_views(dr: &Draft) -> Vec<(String, usize, String)> {
+    let Some(HVal::X(j)) = dr.get("views") else {
+        return Vec::new();
+    };
+    let Ok(serde_json::Value::Object(views)) = serde_json::from_str::<serde_json::Value>(j) else {
+        return Vec::new();
+    };
+    views
+        .iter()
+        .map(|(n, v)| {
+            let rules = v
+                .get("rules")
+                .and_then(|r| r.as_array())
+                .map_or(0, Vec::len);
+            let summary = v
+                .get("summary")
+                .and_then(|s| s.as_str())
+                .unwrap_or("")
+                .to_string();
+            (n.clone(), rules, summary)
+        })
+        .collect()
+}
+
+/// A confdb schema's storage: its top-level entries.
+fn confdb_storage(dr: &Draft) -> Vec<String> {
+    let Some(HVal::X(j)) = dr.get("storage") else {
+        return Vec::new();
+    };
+    match serde_json::from_str::<serde_json::Value>(j) {
+        Ok(serde_json::Value::Object(o)) => o.keys().cloned().collect(),
+        _ => Vec::new(),
+    }
 }
 
 /// A problem's row: the header it names (or the one its path starts
 /// with), the snap of `snaps[<name>]…`, the snaps heading for `snaps`.
 fn row_for(at: &str, rows: &[Row]) -> usize {
+    if let Some(rest) = at.strip_prefix("views.") {
+        let name = rest.split(['.', '[']).next().unwrap_or("");
+        if let Some(i) = rows.iter().position(|r| *r == Row::View(name.into())) {
+            return i;
+        }
+    }
+    if at == "views" {
+        if let Some(i) = rows.iter().position(|r| matches!(r, Row::View(_))) {
+            return i;
+        }
+    }
+    if at == "storage" || at.starts_with("storage.") {
+        if let Some(i) = rows.iter().position(|r| *r == Row::Storage) {
+            return i;
+        }
+    }
     if let Some(rest) = at.strip_prefix("snaps[") {
         let name = rest.split(']').next().unwrap_or("");
         if let Some(i) = rows.iter().position(|r| *r == Row::Snap(name.into())) {
@@ -573,6 +638,15 @@ const USER_KEYS: [(&str, &str); 5] = [
     ("?", "keys"),
 ];
 
+const CONFDB_KEYS: [(&str, &str); 6] = [
+    ("Enter", "edit"),
+    ("d", "remove view"),
+    ("e", "editor"),
+    ("w", "write"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
 const KEYS: [(&str, &str); 7] = [
     ("Enter", "edit"),
     ("a", "add snap"),
@@ -644,6 +718,11 @@ impl Sheet {
         &self.draft.ty
     }
 
+    /// A model or validation set: snaps to add and drop.
+    fn has_snaps(&self) -> bool {
+        matches!(self.ty(), "model" | "validation-set")
+    }
+
     fn arch(&self) -> String {
         self.draft
             .scalar("architecture")
@@ -673,13 +752,23 @@ impl Sheet {
             .iter()
             .map(|(k, _)| k.clone())
             .filter(|k| {
-                !template(&ty).contains(&k.as_str())
-                    && !matches!(k.as_str(), "classic" | "password" | "snaps")
+                let confdb_part =
+                    ty == "confdb-schema" && matches!(k.as_str(), "views" | "storage");
+                !(template(&ty).contains(&k.as_str())
+                    || matches!(k.as_str(), "classic" | "password" | "snaps")
+                    || confdb_part)
             })
             .collect();
         extra.sort();
         rows.extend(extra.into_iter().map(Row::Header));
-        if ty != "system-user" {
+        if ty == "confdb-schema" {
+            rows.extend(
+                confdb_views(&self.draft)
+                    .into_iter()
+                    .map(|(n, _, _)| Row::View(n)),
+            );
+            rows.push(Row::Storage);
+        } else if ty != "system-user" {
             rows.push(Row::SnapsHead);
             rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
         }
@@ -973,6 +1062,30 @@ impl Sheet {
                     }
                 }
             }
+            Row::View(name) => {
+                let (rules, summary) = confdb_views(&self.draft)
+                    .into_iter()
+                    .find(|(n, _, _)| n == name)
+                    .map(|(_, r, s)| (r, s))
+                    .unwrap_or_default();
+                spans.push(Span::styled(format!("view {name:<18} "), t.accent()));
+                spans.push(Span::raw(format!(
+                    "{rules} rule{}  ",
+                    if rules == 1 { "" } else { "s" }
+                )));
+                let room = width.saturating_sub(40);
+                let s: String = summary.chars().take(room).collect();
+                spans.push(Span::styled(s, t.dim()));
+            }
+            Row::Storage => {
+                spans.push(Span::styled(format!("{:<15} ", "storage"), t.accent()));
+                let entries = confdb_storage(&self.draft);
+                if entries.is_empty() {
+                    spans.push(Span::styled("(required)", t.dim()));
+                } else {
+                    spans.push(Span::raw(entries.join(", ")));
+                }
+            }
             Row::SnapsHead => {
                 spans.push(Span::styled(
                     format!("Snaps ({})", self.draft.snaps.len()),
@@ -1063,6 +1176,35 @@ impl Sheet {
                 title = "snaps".into();
                 lines.push(Line::styled(
                     "a adds a snap: the store's, or a name you type.",
+                    t.dim(),
+                ));
+            }
+            Row::View(n) => {
+                title = format!("view {n}");
+                if let Some((_, rules, summary)) = confdb_views(&self.draft)
+                    .into_iter()
+                    .find(|(v, _, _)| v == n)
+                {
+                    if !summary.is_empty() {
+                        lines.push(Line::from(summary));
+                    }
+                    lines.push(Line::from(format!(
+                        "{rules} rule{}",
+                        if rules == 1 { "" } else { "s" }
+                    )));
+                }
+                lines.push(Line::styled(
+                    "e edits the views and storage in the editor · d removes this view.",
+                    t.dim(),
+                ));
+            }
+            Row::Storage => {
+                title = "storage".into();
+                for e in confdb_storage(&self.draft) {
+                    lines.push(Line::from(format!("• {e}")));
+                }
+                lines.push(Line::styled(
+                    "The storage schema (the signed body). e edits it in the editor.",
                     t.dim(),
                 ));
             }
@@ -1280,6 +1422,9 @@ impl Sheet {
         match row {
             Row::SnapsHead => self.add_snap(),
             Row::Snap(n) => self.channel_menu(&n),
+            Row::View(_) | Row::Storage => {
+                self.say("views and storage are JSON — edit them with e", false)
+            }
             Row::Header(h) => {
                 if self.read_only(&h) {
                     self.say(format!("{h} is set when writing"), false);
@@ -1745,6 +1890,23 @@ impl Sheet {
 
     fn remove(&mut self) {
         match self.selected_row() {
+            Some(Row::View(n)) => {
+                let Some(HVal::X(j)) = self.draft.get("views") else {
+                    return;
+                };
+                let Ok(serde_json::Value::Object(mut views)) =
+                    serde_json::from_str::<serde_json::Value>(j)
+                else {
+                    return;
+                };
+                views.remove(&n);
+                self.draft.set(
+                    "views",
+                    Some(HVal::X(serde_json::Value::Object(views).to_string())),
+                );
+                self.refresh();
+                self.say(format!("removed view {n}"), false);
+            }
             Some(Row::Snap(n)) => {
                 self.draft.snaps.retain(|s| s.name != n);
                 self.pending.remove(&n);
@@ -1995,10 +2157,10 @@ impl Screen for Sheet {
             tabs: &[],
             active: 0,
             crumbs: &[],
-            keys: if self.ty() == "system-user" {
-                &USER_KEYS
-            } else {
-                &KEYS
+            keys: match self.ty() {
+                "system-user" => &USER_KEYS,
+                "confdb-schema" => &CONFDB_KEYS,
+                _ => &KEYS,
             },
             status,
             message,
@@ -2135,9 +2297,9 @@ impl Screen for Sheet {
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
             KeyCode::Enter => self.open_row(),
-            KeyCode::Char('a') if self.ty() != "system-user" => self.add_snap(),
+            KeyCode::Char('a') if self.has_snaps() => self.add_snap(),
             KeyCode::Char('d') | KeyCode::Delete => self.remove(),
-            KeyCode::Char('p') if self.ty() != "system-user" => self.presence(),
+            KeyCode::Char('p') if self.has_snaps() => self.presence(),
             KeyCode::Char('e') => return Flow::Suspend,
             KeyCode::Char('w') => return self.write(),
             KeyCode::Char('?') => self.help = true,
@@ -2864,5 +3026,76 @@ unknown\t\t\t
         println!("{}", screen(&mut s, 120, 30));
         let mut u = sheet(USER);
         println!("{}", screen(&mut u, 80, 24));
+    }
+
+    const CONFDB: &str = r#"{"type": "confdb-schema", "authority-id": "abc", "account-id": "abc",
+        "name": "network", "timestamp": "2026-11-30T10:00:00Z",
+        "views": {
+          "wifi-setup": {"summary": "Set up Wi-Fi", "rules": [
+            {"request": "ssid", "storage": "wifi.ssid", "access": "read-write"},
+            {"request": "psk", "storage": "wifi.psk", "access": "write"},
+            {"request": "status", "storage": "wifi.status", "access": "read"}]},
+          "wifi-state": {"rules": [{"request": "status", "storage": "wifi.status", "access": "read"}]}},
+        "storage": {"schema": {"wifi": "any"}, "aliases": {"n": {"type": "int", "min": 1}}}}"#;
+
+    #[test]
+    fn confdb_views_at_a_glance() {
+        let mut s = sheet(CONFDB);
+        assert!(s.rows.contains(&Row::View("wifi-setup".into())));
+        assert!(s.rows.contains(&Row::View("wifi-state".into())));
+        assert!(s.rows.contains(&Row::Storage));
+        assert!(!s.rows.contains(&Row::SnapsHead));
+        assert!(!s.rows.contains(&Row::Header("views".into())));
+        assert_eq!(s.blocking(), 0, "{:?}", s.problems);
+        let out = screen(&mut s, 120, 30);
+        let setup = out.lines().find(|l| l.contains("view wifi-setup")).unwrap();
+        assert!(
+            setup.contains("3 rules") && setup.contains("Set up Wi-Fi"),
+            "{setup}"
+        );
+        let state = out.lines().find(|l| l.contains("view wifi-state")).unwrap();
+        assert!(state.contains("1 rule"), "{state}");
+        let storage = out
+            .lines()
+            .find(|l| l.contains("storage") && l.contains("schema"))
+            .unwrap();
+        assert!(storage.contains("aliases, schema"), "{storage}");
+        assert!(out.contains("remove view"), "the keys line: {out}");
+    }
+
+    #[test]
+    fn confdb_d_removes_a_view_and_checks_again() {
+        let mut s = sheet(CONFDB);
+        select(&mut s, Row::View("wifi-state".into()));
+        send(&mut s, &keys("d"));
+        assert!(!s.rows.contains(&Row::View("wifi-state".into())));
+        assert!(s.rows.contains(&Row::View("wifi-setup".into())));
+        let j: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert!(j["views"].get("wifi-state").is_none());
+        assert_eq!(j["storage"]["aliases"]["n"]["min"], 1);
+        assert_eq!(s.blocking(), 0);
+        // the last view gone: the check flags it
+        select(&mut s, Row::View("wifi-setup".into()));
+        send(&mut s, &keys("d"));
+        assert!(s.blocking() > 0, "{:?}", s.problems);
+        assert!(s.problems.iter().any(|p| p.at == "views"));
+    }
+
+    #[test]
+    fn confdb_problem_on_its_view_row() {
+        let bad = CONFDB.replace(r#""access": "write""#, r#""access": "writ""#);
+        let s = sheet(&bad);
+        let i = s
+            .rows
+            .iter()
+            .position(|r| *r == Row::View("wifi-setup".into()))
+            .unwrap();
+        assert!(
+            s.row_problems(i)
+                .iter()
+                .any(|p| p.at == "views.wifi-setup.rules[1].access"),
+            "{:?}",
+            s.problems
+        );
     }
 }

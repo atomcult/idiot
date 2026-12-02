@@ -35,5 +35,5 @@
 
 ## 3. The sheet
 
-- [ ] 3.1 In `tools/idiot-helper/src/ui/draft.rs`, show a confdb schema's headers, one read-only row per view (name, rule count, summary), and a storage row of its top-level entries. `e` edits them, and `d` on a view row removes that view. The check runs after every change. Verify: `cargo test -p idiot-helper`, with render and key tests for the view rows and `d`.
-- [ ] 3.2 Run `make check` until it passes, then commit: `feat(ui): confdb schemas in the draft sheet`.
+- [x] 3.1 In `tools/idiot-helper/src/ui/draft.rs`, show a confdb schema's headers, one read-only row per view (name, rule count, summary), and a storage row of its top-level entries. `e` edits them, and `d` on a view row removes that view. The check runs after every change. Verify: `cargo test -p idiot-helper`, with render and key tests for the view rows and `d`.
+- [x] 3.2 Run `make check` until it passes, then commit: `feat(ui): confdb schemas in the draft sheet`.
