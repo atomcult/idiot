@@ -16,10 +16,10 @@
 
 ## 2. The shells
 
-- [ ] 2.1 In `cmd/init`, emit for bash a `_idiot_complete` function and `complete -F _idiot_complete idiot iot`: the words up to and including `COMP_CWORD`, `COMPREPLY` from `__complete`'s lines, and on `:files` `compopt -o filenames` with `compgen -f -- "$cur"`. Verify in a non-interactive bash by sourcing `idiot init bash` and calling `_idiot_complete` with `COMP_WORDS`/`COMP_CWORD` set (`store u` → `unset use`; `iot auth use ''` → the credentials; `inspect image ''` → files).
+- [x] 2.1 In `cmd/init`, emit for bash a `_idiot_complete` function and `complete -F _idiot_complete idiot iot`: the words up to and including `COMP_CWORD`, `COMPREPLY` from `__complete`'s lines, and on `:files` `compopt -o filenames` with `compgen -f -- "$cur"`. Verify in a non-interactive bash by sourcing `idiot init bash` and calling `_idiot_complete` with `COMP_WORDS`/`COMP_CWORD` set (`store u` → `unset use`; `iot auth use ''` → the credentials; `inspect image ''` → files).
 - [ ] 2.2 Emit for zsh a `_idiot` function (`words[2,CURRENT]`, `compadd -- …`, `_files` on `:files`) and `compdef _idiot idiot iot` only when `compdef` is a function. Verify with `zsh -fc` (when zsh is available here or in bare-host): no output or error without `compinit`; with `autoload -U compinit && compinit`, `_idiot` is registered for both names.
-- [ ] 2.3 Emit for fish `__idiot_complete` (`(commandline -opc)[2..]` and `(commandline -ct)`; `__fish_complete_path` on `:files`) and `complete -c idiot -c iot -f -a '(__idiot_complete)'`. Verify with `fish -c 'idiot init fish | source; complete -C "idiot store u"'`.
-- [ ] 2.4 Update `idiot init --help` (completion comes with the integration; for zsh, load it after `compinit`), the README's shell setup, and `skills/using-idiot/references/commands.md`'s `init` row. Run `make check`, then commit `feat(init): Tab completion for bash, zsh and fish`.
+- [x] 2.3 Emit for fish `__idiot_complete` (`(commandline -opc)[2..]` and `(commandline -ct)`; `__fish_complete_path` on `:files`) and `complete -c idiot -c iot -f -a '(__idiot_complete)'`. Verify with `fish -c 'idiot init fish | source; complete -C "idiot store u"'`.
+- [x] 2.4 Update `idiot init --help` (completion comes with the integration; for zsh, load it after `compinit`), the README's shell setup, and `skills/using-idiot/references/commands.md`'s `init` row. Run `make check`, then commit `feat(init): Tab completion for bash, zsh and fish`.
 
 ## 3. Tests
 

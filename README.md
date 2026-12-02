@@ -174,7 +174,10 @@ eval "$(idiot init bash)"   # or zsh
 idiot init fish | source    # fish
 ```
 
-The `iot` shorthand is also available.
+The `iot` shorthand is also available. Both complete on Tab: commands,
+subcommands, each command's options, and the names you saved
+(credentials, stores, profiles, VMs), architectures and the like. In zsh,
+put the line after `compinit`; before it, completion is left out.
 
 ---
 

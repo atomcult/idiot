@@ -57,6 +57,9 @@ main() {
 		help_command "bash" "Bash shell integration"
 		help_command "zsh" "Zsh shell integration"
 		help_command "fish" "Fish shell integration"
+		echo >&2
+		say "The integration also sets up Tab completion for idiot and iot. In"
+		say "zsh, load it after compinit (before it, completion is left out)."
 		exit 0
 		;;
 
@@ -108,6 +111,47 @@ _idiot_prompt() {
 }
 _idiot_prompt
 EOF
+		# Tab completion: the executable answers (idiot __complete), not
+		# the idiot function, so no eval file is made for a Tab
+		if [ "${shell}" = bash ]; then
+			cat <<EOF
+_idiot_complete() {
+    local _idiot_l _idiot_cur="\${COMP_WORDS[COMP_CWORD]}"
+    COMPREPLY=()
+    while IFS= read -r _idiot_l; do
+        if [ "\$_idiot_l" = :files ]; then
+            compopt -o filenames 2>/dev/null
+            COMPREPLY=()
+            while IFS= read -r _idiot_l; do
+                COMPREPLY+=("\$_idiot_l")
+            done < <(compgen -f -- "\$_idiot_cur")
+            return 0
+        fi
+        COMPREPLY+=("\$_idiot_l")
+    done < <(${bin_quoted} __complete "\${COMP_WORDS[@]:1:COMP_CWORD}" 2>/dev/null)
+}
+complete -F _idiot_complete idiot iot
+EOF
+		else
+			cat <<EOF
+# completion needs zsh's completion system: load this after compinit
+_idiot() {
+    local _idiot_l
+    local -a _idiot_c
+    for _idiot_l in "\${(@f)\$(${bin_quoted} __complete "\${(@)words[2,CURRENT]}" 2>/dev/null)}"; do
+        if [[ \$_idiot_l == :files ]]; then
+            _files
+            return
+        fi
+        [[ -n \$_idiot_l ]] && _idiot_c+=("\$_idiot_l")
+    done
+    (( \${#_idiot_c} )) && compadd -- "\${_idiot_c[@]}"
+}
+if (( \$+functions[compdef] )); then
+    compdef _idiot idiot iot
+fi
+EOF
+		fi
 		;;
 
 	fish)
@@ -163,6 +207,22 @@ function __idiot_prompt
     end
 end
 __idiot_prompt
+# Tab completion: the executable answers (idiot __complete), not the idiot
+# function, so no eval file is made for a Tab
+function __idiot_complete
+    set -l _w (commandline -opc)[2..-1]
+    set -l _c (commandline -ct)
+    set -q _c[1]; or set _c ''
+    for _l in (${bin_quoted} __complete \$_w "\$_c" 2>/dev/null)
+        if test "\$_l" = :files
+            __fish_complete_path "\$_c"
+            return
+        end
+        echo \$_l
+    end
+end
+complete -c idiot -f -a '(__idiot_complete)'
+complete -c iot -f -a '(__idiot_complete)'
 EOF
 		;;
 

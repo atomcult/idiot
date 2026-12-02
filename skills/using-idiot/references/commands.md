@@ -21,6 +21,7 @@ in the same shell (see SKILL.md). They run confined under the snap.
 
 | Command | Does |
 |---|---|
+| `idiot init bash\|zsh\|fish` | The shell integration: the `idiot`/`iot` functions, `IDIOT_PROMPT`, and Tab completion (zsh: after `compinit`). `idiot __complete <words>` is its internal helper; agents don't need it |
 | `idiot status` | Active store, credential (and expiry), arch, lp user, profile |
 | `idiot prompt [--format store,arch,cred,lp,profile] [--separator s]` | The same as one segment on stdout |
 | `idiot auth list` / `status` | Saved credentials with expiry and store; the active one's login status (`status` asks the store) |
