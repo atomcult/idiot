@@ -10,6 +10,13 @@ images it uses snapd's image code as a library, not the host's
 `UBUNTU_STORE_ID` and `UBUNTU_STORE_AUTH` (or
 `UBUNTU_STORE_AUTH_DATA_FILENAME`).
 
+**Checked (task 1.1, Dec 2026, ubuntu-image 3.10.10, as an ordinary
+user, no sudo):** `ubuntu-image snap -O <dir> -w <dir>` built Canonical's
+signed `ubuntu-core-24-amd64` (28 s, `pc.img`, 3.0 GB) and
+`ubuntu-core-24-pi-arm64` (24 s, `pi.img`, 3.4 GB) from the global store,
+anonymously. Root isn't needed for snap images, and each image is named
+after its gadget volume. The spec stands as written.
+
 `ubuntu-image snap -O <dir>` writes `<volume>.img` per gadget volume. Its
 README says it needs root. Its snap states (`internal/statemachine/snap*.go`)
 call no `mount` or `losetup`: the filesystems are built from directories

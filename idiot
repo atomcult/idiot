@@ -42,6 +42,7 @@ idiot_help() {
 	help_command "inspect" "Inspect snaps, images, snapd state and changes"
 	echo >&2
 	help_heading "VM & device:"
+	help_command "image" "Build an Ubuntu Core image from a signed model"
 	help_command "vm" "Run a QEMU VM: snapshots, snap installs, ssh"
 	echo >&2
 	help_heading "Get sources:"

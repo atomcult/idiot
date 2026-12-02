@@ -1,0 +1,15 @@
+#!/usr/bin/env sh
+# cmd/image/help - usage for the image subcommand group
+
+. "$(dirname "${0}")/../../share/common.sh"
+
+main() {
+	help_heading "Usage:" "idiot image <subcommand> [args...]"
+	echo >&2
+	help_heading "Subcommands:"
+	help_command "build" "Build an Ubuntu Core disk image from a signed model"
+	echo >&2
+	say "Then read it with ${CYAN}idiot inspect image <file>${RESET}, and boot it with"
+	say "${CYAN}idiot vm boot <file>${RESET}."
+}
+main "$@"

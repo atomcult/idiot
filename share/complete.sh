@@ -122,7 +122,10 @@ complete_values() {
         snap keys 2>/dev/null | awk 'NR > 1 && NF >= 2 { print $1 }'
         ;;
     "inspect state:--view") printf '%s\n' snaps connections changes systems tree ;;
-    "assertion new:#1" | "assertion edit:#1") printf '%s\n' model system-user validation-set ;;
+    "assertion new:#1") printf '%s\n' model system-user validation-set confdb-schema confdb-control ;;
+    # a file, or a type the store serves by key
+    "assertion edit:#1") printf '%s\n' model validation-set confdb-schema ;;
+    "image build:--validation") printf '%s\n' enforce ignore ;;
     "assertion list:#1") printf '%s\n' validation-set confdb-schema ;;
     "assertion fetch:#1")
         printf '%s\n' account account-key store model snap-declaration snap-revision \

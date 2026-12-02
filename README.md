@@ -254,6 +254,26 @@ style = "bold yellow"
 
 ---
 
+## Images
+
+From a signed model to a bootable disk image, with the store and
+credential this shell has:
+
+```
+$ idiot assertion new model                    # kiosk.json
+$ idiot assertion sign kiosk.json              # kiosk.model
+$ idiot image build kiosk.model                # kiosk.img (--snap, --channel, --validation, --cred, -o)
+$ idiot vm boot --detach kiosk.img
+```
+
+`image build` runs the host's `ubuntu-image snap` (`snap install
+ubuntu-image --classic`: a classic snap, which idiot can't bundle) as you,
+no root needed, with `UBUNTU_STORE_ID` and `UBUNTU_STORE_AUTH` as they are
+(`--cred <name>` gives it a saved credential, in its environment only).
+A gadget with several volumes gives `<model>-<volume>.img` each. It
+refuses unsigned drafts, classic models and an existing output, and warns
+when the model's store isn't the active one.
+
 ## VMs
 
 ```

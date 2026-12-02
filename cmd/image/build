@@ -1,0 +1,153 @@
+#!/usr/bin/env sh
+# cmd/image/build - build an Ubuntu Core disk image from a signed model
+# idiot: host
+# Runs the host's ubuntu-image snap, as the user, with the shell's store
+# (UBUNTU_STORE_ID, UBUNTU_STORE_AUTH) or a saved credential (--cred) in
+# its environment only.
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+include stores.sh
+
+USAGE="usage: idiot image build [options] <file.model>"
+
+usage() {
+	help_heading "Usage:" "idiot image build [options] <file.model>"
+	echo >&2
+	help_heading "Options:"
+	help_option "--snap <name>[=<channel>]" "Add a store snap (repeatable)"
+	help_option "--snap <file>.snap" "Add a local snap (repeatable)"
+	help_option "--channel <channel>" "Default channel for the model's snaps"
+	help_option "--validation <mode>" "The model's validation sets: enforce or ignore"
+	help_option "--cred <name>" "Download with this saved credential instead of the active one"
+	help_option "-o <file>" "Write the image here (default: <model>.img)"
+	echo >&2
+	say "Builds the image with ${BOLD}ubuntu-image snap${RESET} (${CYAN}snap install ubuntu-image --classic${RESET}),"
+	say "as you, from the active store with the active credential. A gadget with"
+	say "several volumes gives ${BOLD}<model>-<volume>.img${RESET} each. Classic models aren't"
+	say "built here. Boot the image with ${CYAN}idiot vm boot <file>${RESET}."
+}
+
+_cleanup() {
+	[ -z "${tmp:-}" ] || rm -rf "${tmp:?}"
+}
+
+main() {
+	model_file='' out='' channel='' validation='' cred=''
+	set_snaps=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--snap | --channel | --validation | --cred | -o)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			case "${1}" in
+			--snap) set_snaps="${set_snaps}${2}
+" ;;
+			--channel) channel="${2}" ;;
+			--validation)
+				case "${2}" in
+				enforce | ignore) validation="${2}" ;;
+				*) die "--validation is enforce or ignore, not '${2}'" ;;
+				esac
+				;;
+			--cred) cred="${2}" ;;
+			-o) out="${2}" ;;
+			esac
+			shift
+			;;
+		-*) die "unknown option: ${1}" ;;
+		*)
+			[ -z "${model_file}" ] || die "${USAGE}"
+			model_file="${1}"
+			;;
+		esac
+		shift
+	done
+	[ -n "${model_file}" ] || die "${USAGE}"
+	[ -f "${model_file}" ] || die "file not found: ${model_file}"
+	if [ "$(head -c 4096 "${model_file}" | tr -d ' \t\r\n' | head -c 1)" = '{' ]; then
+		die "${model_file} is an unsigned draft — sign it first: idiot assertion sign ${model_file}"
+	fi
+	h="$(helper idiot-helper)" || exit 1
+	read_out="$("${h}" draft read "${model_file}" 2>&1)" ||
+		die "${model_file} holds no model: $(printf '%s' "${read_out}" | sed 's/^idiot-helper draft: //')"
+	[ "$(printf '%s\n' "${read_out}" | sed -n '1s/^t\t//p')" = model ] ||
+		die "${model_file} holds no model (it holds a $(printf '%s\n' "${read_out}" | sed -n '1s/^t\t//p'))"
+	header() { printf '%s\n' "${read_out}" | awk -F '\t' -v k="${1}" '$1 == "h" && $2 == k { print $3; exit }'; }
+	model="$(header model)"
+	[ "$(header classic)" != true ] ||
+		die "${model_file} is a classic model — idiot image build makes Ubuntu Core images (ubuntu-image classic needs an image definition and root)"
+	[ -n "${model}" ] || die "${model_file}'s model has no model name"
+	# a single volume's file, refused before anything runs
+	[ -n "${out}" ] || out="${model}.img"
+	[ ! -e "${out}" ] || die "${out} already exists — pick another with -o <file>"
+	[ -z "${cred}" ] || query_cred "${cred}"
+	require ubuntu-image "snap install ubuntu-image --classic"
+
+	model_store="$(header store)"
+	if [ "${model_store}" != "${UBUNTU_STORE_ID:-}" ]; then
+		say "${YELLOW}warning:${RESET} ${model_file} is for $(store_label "${model_store}"), and $(store_label "${UBUNTU_STORE_ID:-}") is active — the build may not find its snaps"
+	fi
+
+	# built beside the output, so the image is moved, not copied
+	out_dir="$(dirname "${out}")"
+	tmp="$(mktemp -d "${out_dir}/.idiot-image.XXXXXX")" || die "can't write in ${out_dir}"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	set -- snap -O "${tmp}/out" -w "${tmp}/work"
+	_oifs="${IFS}"
+	IFS='
+'
+	for _s in ${set_snaps}; do
+		set -- "$@" --snap "${_s}"
+	done
+	IFS="${_oifs}"
+	[ -z "${channel}" ] || set -- "$@" --channel "${channel}"
+	[ -z "${validation}" ] || set -- "$@" --validation "${validation}"
+	set -- "$@" "${model_file}"
+
+	say "Building ${BOLD}${model}${RESET} with ubuntu-image ${DIM}(from $(store_label "${UBUNTU_STORE_ID:-}")${query_cred:+, as ${query_cred}})${RESET}"
+	rc=0
+	if [ -n "${cred}" ]; then
+		# the credential only in ubuntu-image's environment, never in argv
+		# shellcheck disable=SC2154 # query_file from query_cred (creds.sh)
+		(
+			UBUNTU_STORE_AUTH="$(cat "${query_file}")"
+			export UBUNTU_STORE_AUTH
+			exec ubuntu-image "$@"
+		) >&2 || rc=$?
+	else
+		ubuntu-image "$@" >&2 || rc=$?
+	fi
+	[ "${rc}" -eq 0 ] || die "ubuntu-image failed (above) — no image written"
+
+	set --
+	for _i in "${tmp}"/out/*.img; do
+		[ -f "${_i}" ] && set -- "$@" "${_i}"
+	done
+	[ $# -gt 0 ] || die "ubuntu-image wrote no image — nothing written"
+	if [ $# -eq 1 ]; then
+		mv "${1}" "${out}" || die "couldn't write ${out}"
+		say "Wrote ${BOLD}${out}${RESET} — boot it with: idiot vm boot ${out}"
+		return 0
+	fi
+	# several volumes: <model>-<volume>.img each, never over a file
+	[ "${out}" = "${model}.img" ] ||
+		die "the gadget gives $# volumes, and -o names one file — leave -o out to get ${model}-<volume>.img each"
+	for _i in "$@"; do
+		_v="$(basename "${_i}" .img)"
+		[ ! -e "${model}-${_v}.img" ] || die "${model}-${_v}.img already exists — nothing more written"
+	done
+	for _i in "$@"; do
+		_v="$(basename "${_i}" .img)"
+		mv "${_i}" "${model}-${_v}.img" || die "couldn't write ${model}-${_v}.img"
+		say "Wrote ${BOLD}${model}-${_v}.img${RESET}"
+	done
+	say "Boot one with: idiot vm boot <file>"
+}
+main "$@"

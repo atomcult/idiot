@@ -1,0 +1,104 @@
+#!/bin/bash
+# tests/bare-host.d/image - idiot image build
+#
+# Usage: image   (stub checks offline; a real build needs network and
+#                 snap install ubuntu-image --classic)
+# With a stub ubuntu-image on PATH (it records its argv and the length of
+# UBUNTU_STORE_AUTH, writes one image or two, or fails): a draft, a
+# validation set, a classic model and an existing output are refused
+# before it runs; --snap, --channel and --validation reach it as given;
+# --cred reaches only its environment; two volumes give
+# <model>-<volume>.img each and refuse -o; a failure leaves no image or
+# temporary directory. Then, when ubuntu-image installs, builds
+# Canonical's ubuntu-core-24-amd64 and reads it with inspect image.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+work="$(mktemp -d)"
+cd "${work}" || exit 1
+mkdir stub
+cat >stub/ubuntu-image <<STUB
+#!/bin/sh
+printf '%s\n' "\$*" >"${work}/argv"
+printf '%s\n' "\${#UBUNTU_STORE_AUTH}" >"${work}/authlen"
+[ "\${STUB_FAIL:-0}" = 1 ] && { echo "stub: failing" >&2; exit 3; }
+while [ \$# -gt 0 ]; do case "\$1" in -O) o="\$2"; shift ;; esac; shift; done
+mkdir -p "\$o"
+if [ -n "\${STUB_IMAGE:-}" ]; then cp "\${STUB_IMAGE}" "\$o/pc.img"; else echo pc >"\$o/pc.img"; fi
+[ "\${STUB_TWO:-0}" = 1 ] && echo boot >"\$o/boot.img"
+exit 0
+STUB
+chmod +x stub/ubuntu-image
+real_path="${PATH}"
+PATH="${work}/stub:${PATH}"
+
+# a signed model (Canonical's, from the store; else a hand-made stand-in
+# the stub needn't verify) and a classic one
+idiot assertion fetch --raw model canonical/ubuntu-core-24-amd64 >uc24.model 2>/dev/null ||
+	printf 'type: model\nauthority-id: canonical\nseries: 16\nbrand-id: canonical\nmodel: ubuntu-core-24-amd64\narchitecture: amd64\nbase: core24\ngrade: signed\nsign-key-sha3-384: k\n\nAXNpZw==\n' >uc24.model
+printf 'type: model\nauthority-id: b\nseries: 16\nbrand-id: b\nmodel: desk\nclassic: true\narchitecture: amd64\nsign-key-sha3-384: k\n\nAXNpZw==\n' >desk.model
+printf '{"type": "model", "model": "kiosk"}\n' >kiosk.json
+printf 'type: validation-set\nauthority-id: a\naccount-id: a\nseries: 16\nname: s\nsequence: 1\nsnaps:\n  -\n    name: hello\n    id: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n    presence: required\nsign-key-sha3-384: k\n\nAXNpZw==\n' >vs.assert
+
+# refused <label> <pattern> <args...>: fails saying it, the stub never runs
+refused() {
+	_l="${1}" _p="${2}"
+	shift 2
+	rm -f argv
+	_o="$(idiot image build "$@" 2>&1 </dev/null)" && _rc=0 || _rc=$?
+	[ "${_rc}" -ne 0 ] && printf '%s' "${_o}" | grep -qF -- "${_p}" && [ ! -e argv ] &&
+		ok "image: ${_l}" || fail "image: ${_l}: rc ${_rc}, ${_o}"
+}
+refused "a draft names assertion sign" "idiot assertion sign kiosk.json" kiosk.json
+refused "a validation set isn't a model" "holds no model" vs.assert
+refused "a classic model" "is a classic model" desk.model
+: >taken.img
+refused "an existing output" "taken.img already exists" -o taken.img uc24.model
+
+# a build: argv as given, the credential only in the environment
+mkdir -p "${HOME}/snap/idiot/common/auth"
+(umask 077 && printf 'bare-image-cred-value' >"${HOME}/snap/idiot/common/auth/bare-image")
+o="$(idiot image build --snap hello-world=edge --snap ./x.snap --channel edge --validation ignore \
+	--cred bare-image uc24.model 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && [ -f ubuntu-core-24-amd64.img ] &&
+	grep -q -- '--snap hello-world=edge --snap ./x.snap --channel edge --validation ignore uc24.model$' argv &&
+	printf '%s' "${o}" | grep -q 'idiot vm boot ubuntu-core-24-amd64.img' &&
+	ok "image: a build passes --snap/--channel/--validation through and names vm boot" ||
+	fail "image: build: rc ${rc}, $(cat argv 2>&1), ${o}"
+[ "$(cat authlen)" -eq 21 ] && ! grep -q 'bare-image-cred-value' argv &&
+	ok "image: --cred reaches ubuntu-image's environment, not its arguments" ||
+	fail "image: --cred: length $(cat authlen), argv $(cat argv)"
+rm -f "${HOME}/snap/idiot/common/auth/bare-image" ubuntu-core-24-amd64.img
+
+o="$(STUB_TWO=1 idiot image build uc24.model 2>&1 </dev/null)"
+[ -f ubuntu-core-24-amd64-pc.img ] && [ -f ubuntu-core-24-amd64-boot.img ] &&
+	ok "image: two volumes give <model>-<volume>.img each" || fail "image: two volumes: ${o}"
+rm -f ubuntu-core-24-amd64-*.img
+o="$(STUB_TWO=1 idiot image build -o one.img uc24.model 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'gives 2 volumes, and -o names one file' && [ ! -e one.img ] &&
+	ok "image: -o is refused for two volumes" || fail "image: -o with two volumes: rc ${rc}, ${o}"
+o="$(STUB_FAIL=1 idiot image build uc24.model 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'stub: failing' && [ ! -e ubuntu-core-24-amd64.img ] &&
+	! compgen -G '.idiot-image.*' >/dev/null &&
+	ok "image: a failed build shows its output and leaves nothing" || fail "image: failure: rc ${rc}, ${o}"
+
+# a real build, when ubuntu-image can be installed here
+PATH="${real_path}"
+if command -v ubuntu-image >/dev/null 2>&1 || snap install ubuntu-image --classic >/dev/null 2>&1; then
+	hash -r
+	if grep -q '^AXNpZw==$' uc24.model; then
+		ok "image: real build skipped (the store's model couldn't be fetched)"
+	else
+		o="$(idiot image build -o real.img uc24.model 2>&1 </dev/null)" && rc=0 || rc=$?
+		[ "${rc}" -eq 0 ] && idiot inspect image real.img 2>&1 | grep -q 'Model: *canonical/ubuntu-core-24-amd64' &&
+			ok "image: builds ubuntu-core-24-amd64, and inspect image reads it" ||
+			fail "image: real build: rc ${rc}, $(printf '%s' "${o}" | tail -n 3 | tr '\n' '|')"
+		rm -f real.img
+	fi
+else
+	ok "image: real build skipped (snap install ubuntu-image --classic failed here)"
+fi
+
+cd / || exit 1
+rm -rf "${work:?}"
