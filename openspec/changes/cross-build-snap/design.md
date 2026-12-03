@@ -122,6 +122,22 @@ pull and source copy.
 run the target binary. Rejected: an extra build dependency that's slow,
 and it depends on the build machine's kernel setup.
 
+### Patching the helpers with patchelf-host, not enable-patchelf
+
+The first arm64 cross pack showed that snapcraft's `enable-patchelf`
+gives cross-built binaries the build machine's loader:
+`/snap/core26/current/lib64/ld-linux-x86-64.so.2` on aarch64 helpers.
+That's the risk recorded below. The helpers part now patches its `bin/`
+with `snap/local/patchelf-host` for `CRAFT_ARCH_TRIPLET_BUILD_FOR`, as
+the components already are. `patchelf-host` keeps the loader each binary
+asks for, under core26, so an aarch64 helper gets
+`/snap/core26/current/lib/ld-linux-aarch64.so.1`, and a native build gets
+what `enable-patchelf` gave it.
+
+Since the staged helpers are now patched, `pkg-index` always runs
+`native/idiot-helper`, which is unpatched. In a native build it's a copy
+of the helper just built.
+
 ### Architecture check in check-components
 
 `check-components` unpacks the snap, and each `idiot+*.comp` beside it,

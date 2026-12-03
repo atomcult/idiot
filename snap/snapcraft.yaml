@@ -170,6 +170,8 @@ parts:
       - idiot-fetch
     build-packages:
       - git
+      - patchelf
+      - binutils # readelf, for patchelf-host's check
       # cross builds: the target's GCC links the helpers and compiles
       # ring's and liblzma's C (snap/local/rust-target)
       - on amd64 to arm64:
@@ -185,9 +187,13 @@ parts:
     # craftctl default runs the plugin's build in another process, which
     # an export here never reaches: cargo reads it from .cargo/config.toml.
     # Built for another architecture, the same file sets the target, its
-    # linker and C compiler (the plugin has no cross support), and a
-    # native idiot-helper is built too, for pkg-index to run: it is staged
-    # under native/ and never primed.
+    # linker and C compiler (the plugin has no cross support).
+    # pkg-index runs an unpatched idiot-helper for the build machine,
+    # staged under native/ and never primed: this build's own, or in a
+    # cross build one built for the build machine. The helpers run
+    # host-side only, so patchelf-host points them at core26's loader for
+    # the target (snapcraft's enable-patchelf gives a cross build the
+    # build machine's loader).
     override-build: |
       IDIOT_VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
@@ -209,11 +215,11 @@ parts:
             --target-dir "${CRAFT_PART_BUILD}/native-target"
         install -Dm755 "${CRAFT_PART_BUILD}/native-target/${host}/release/idiot-helper" \
             "${CRAFT_PART_INSTALL}/native/idiot-helper"
+      else
+        install -Dm755 "${CRAFT_PART_INSTALL}/bin/idiot-helper" "${CRAFT_PART_INSTALL}/native/idiot-helper"
       fi
-    # they run host-side only: load core26's loader and libc there, like
-    # the other host binaries
-    build-attributes:
-      - enable-patchelf
+      "${CRAFT_PROJECT_DIR}/snap/local/patchelf-host" "${CRAFT_PART_INSTALL}" \
+          "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" bin
     organize:
       bin/idiot-store: lib/idiot/libexec/idiot-store
       bin/idiot-helper: lib/idiot/libexec/idiot-helper
@@ -258,8 +264,8 @@ parts:
   # stripped to what the resolver reads. snapshot.ubuntu.com serves every
   # arch under /ubuntu (ports too) at a fixed time, so a rebuild gets the
   # same index; the release pocket never changes after release anyway.
-  # idiot-helper is run from the stage, before it is patched for the host
-  # (a cross build's native copy, see helpers).
+  # idiot-helper is run from the stage: the build machine's unpatched
+  # copy (see helpers).
   pkg-index:
     plugin: nil
     after:
@@ -296,9 +302,8 @@ parts:
         [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/${comp}.xz" | sha256sum -c --quiet
         set -- "$@" "${comp}=${work}/${comp}.xz"
       done
-      # a cross build's target helper can't run here: the build machine's
+      # the build machine's, unpatched (see helpers)
       helper="${CRAFT_STAGE}/native/idiot-helper"
-      [ -x "${helper}" ] || helper="${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper"
       "${helper}" pkg-strip "$@" |
           xz -9 >"${dest}/release.idx.xz"
       # the commands index (idiot pkg provides): command -> package, from
