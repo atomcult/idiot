@@ -216,6 +216,7 @@ complete_values() {
         ;;
     "store members:--role") printf '%s\n' admin review view access ;;
     "store browse:--confinement") printf '%s\n' strict classic devmode ;;
+    "assertion new:--for") printf '%s\n' 1h 8h 1d 1w 30d ;;
     "store browse:--type") printf '%s\n' app base gadget kernel snapd os ;;
     "kernel:--series" | "kernel:#1") _cp_column "${IDIOT_ROOT}/share/kernels/series" ;;
     "kernel:--flavour" | "kernel:#2") _cp_column "${IDIOT_ROOT}/share/kernels/flavours" ;;

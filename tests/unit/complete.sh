@@ -37,6 +37,7 @@ cpl "--memory" vm --mem
 cpl "--ssh-port" vm core.img --ssh
 cpl "scp snapshot ssh stop" vm s
 cpl ":files" assertion new model -o ''
+cpl "1d 1h 1w 30d 8h" assertion new system-user --for ''
 
 mkdir -p "${IDIOT_DATA_HOME}/examples" && printf 'https://example.com/x\n' >"${IDIOT_DATA_HOME}/examples/unit-ex"
 cpl "pc-gadget pi-gadget" example p

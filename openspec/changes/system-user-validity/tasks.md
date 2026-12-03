@@ -19,8 +19,8 @@
 
 ## 2. Defaults, plain mode and `--for`
 
-- [ ] 2.1 In `share/assertion.sh`, default a system-user's `since` to `draft time now -1h` and `until` to `draft time "<since>" 1d`. Drop `as_year_later` if nothing else uses it. Verify by checking that `idiot assertion new system-user --no-edit -o - --set email=a@b.c --set username=alice --set brand-id=x </dev/null` gives `until` exactly one day after `since` and `since` about an hour ago.
-- [ ] 2.2 In plain mode:
+- [x] 2.1 In `share/assertion.sh`, default a system-user's `since` to `draft time now -1h` and `until` to `draft time "<since>" 1d`. Drop `as_year_later` if nothing else uses it. Verify by checking that `idiot assertion new system-user --no-edit -o - --set email=a@b.c --set username=alice --set brand-id=x </dev/null` gives `until` exactly one day after `since` and `since` about an hour ago.
+- [x] 2.2 In plain mode:
   - pass the `Valid until` answer through `draft time "<since>"`, and
     the `Valid from` answer through `draft time now`, refusing a length
     there;
@@ -28,7 +28,7 @@
 
   Verify by answering `3d` to `Valid until` with `IDIOT_UI=plain` on a
   terminal.
-- [ ] 2.3 In `cmd/assertion/new`, add `--for <length>`:
+- [x] 2.3 In `cmd/assertion/new`, add `--for <length>`:
   - refuse it for other types ("is for a system-user");
   - refuse it with `--set until=` ("give only one of --for and until");
   - resolve it after `since`, so `until` isn't asked;
@@ -43,10 +43,10 @@
 
   Add a `tests/unit/complete.sh` case for `--for`. Verify with
   `make test-sh`.
-- [ ] 2.4 Update `skills/using-idiot/references/commands.md` (the
+- [x] 2.4 Update `skills/using-idiot/references/commands.md` (the
   `assertion new` row: `--for`, and the 1-day and one-hour-earlier
   defaults), then run `make check`.
-- [ ] 2.5 Commit: `feat(assertion): short system-user validity by default, --for`.
+- [x] 2.5 Commit: `feat(assertion): short system-user validity by default, --for`.
 
 ## 3. The sheet
 

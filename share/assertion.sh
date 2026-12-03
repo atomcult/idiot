@@ -171,6 +171,9 @@ as_ask() {
 
 # Header $1: the given value, else on a terminal the answer to prompt $2
 # (default $3), else the default. Required ($4 = 1) headers can't be empty.
+# With $5, the value is a time: a date or RFC 3339 time, or (unless $5 is
+# `now`) a length after the time $5, written as RFC 3339 UTC (as_when);
+# a bad answer is asked again.
 as_header() {
     if as_is_given "${1}"; then
         return 0
@@ -184,10 +187,22 @@ as_header() {
                 say "${YELLOW}${1} is required${RESET}"
                 continue
             }
+            if [ -n "${5:-}" ] && [ -n "${answer}" ]; then
+                _ah_t="$(as_when "${5}" "${answer}" 2>"${work}/when.err")" || {
+                    say "${YELLOW}${1}: $(sed 's/^idiot-helper draft: //' "${work}/when.err")${RESET}"
+                    continue
+                }
+                answer="${_ah_t}"
+            fi
             break
         done
     else
         answer="${_ah_def}"
+        # only the default ($3) is resolved: a value from the file stays
+        # as it is, for the check to judge
+        if [ -n "${5:-}" ] && [ -n "${answer}" ] && ! as_has "${1}"; then
+            answer="$(as_when "${5}" "${answer}")" || exit 1
+        fi
     fi
     as_unset "${1}"
     [ -z "${answer}" ] || as_set "${1}" "${answer}"
@@ -287,14 +302,18 @@ as_now() {
     date -u +%Y-%m-%dT%H:%M:%SZ
 }
 
-# RFC 3339 time $1 one year later (29 February becomes 28 February).
-as_year_later() {
-    _ay="${1%%-*}"
-    _ay_rest="${1#*-}"
-    case "${_ay_rest}" in
-    02-29*) _ay_rest="02-28${_ay_rest#02-29}" ;;
+# A length (90m, 8h, 3d, 2w) after time $1, or a date or RFC 3339 time $2
+# as given, printed as RFC 3339 UTC; with $1 `now`, a length is refused.
+# Fails with the helper's message on stderr.
+as_when() {
+    _aw_h="$(helper idiot-helper)" || exit 1
+    case "${1}:${2}" in
+    now:-* | now:[0-9]*[mhdw])
+        printf 'idiot-helper draft: expected a date or an RFC 3339 time, not %s\n' "'${2}'" >&2
+        return 1
+        ;;
     esac
-    printf '%s-%s' "$((_ay + 1))" "${_ay_rest}"
+    "${_aw_h}" draft time "${1}" "${2}"
 }
 
 # The snap's channel with a track: a bare risk gets latest/.
@@ -1449,9 +1468,32 @@ as_system_user_headers() {
             ;;
         esac
     fi
-    as_header since "Valid from" "$(as_now)" 1
-    as_header until "Valid until" "$(as_year_later "$(as_get since || as_now)")" 1
+    as_su_times
     as_su_format
+}
+
+# A system-user's since (an hour ago, for a device clock a little behind)
+# and until: --for's length, else the given or edited one, else 1 day
+# after since. as_until_for is the length the sheet keeps until to, and
+# as_until_set the until it was computed as (see as_sheet).
+as_su_times() {
+    as_until_for=''
+    _ast_ago="$("$(helper idiot-helper)" draft time now -1h)" || exit 1
+    as_header since "Valid from" "${_ast_ago}" 1 now
+    _ast_s="$(as_get since)"
+    if [ -n "${as_for:-}" ]; then
+        _ast_u="$(as_when "${_ast_s}" "${as_for}")" || exit 1
+        as_unset until
+        as_set until "${_ast_u}"
+        as_until_for="${as_for}"
+    elif as_is_given until || as_has until; then
+        as_header until "Valid until" '' 1 "${_ast_s}"
+    else
+        as_header until "Valid until" 1d 1 "${_ast_s}"
+        # a length typed in plain mode doesn't matter: no sheet follows
+        [ "${as_asking}" -eq 1 ] || as_until_for=1d
+    fi
+    as_until_set="$(as_get until || :)"
 }
 
 # A system-user's format: raised to what its headers need, unless given.
@@ -2053,7 +2095,7 @@ as_sheet() {
             --given "$(as_given_list)" --kept "${_as_kept}" \
             --problems "${work}/store.tsv" --pending "${work}/pending" \
             --snaps-cmd "${_as_snaps}" --channels-cmd "${_as_channels}" \
-            --accounts-cmd "${_as_accounts}" \
+            --accounts-cmd "${_as_accounts}" ${as_until_for:+--until-for "${as_until_for}"} \
             --result "${work}/result" >"${work}/sheet.json" 2>"${work}/sheet.err" || _as_rc=$?
         case "${_as_rc}" in
         0) ;;
@@ -2070,6 +2112,8 @@ as_sheet() {
         "${_as_h}" draft read "${work}/sheet.json" >"${work}/sheet.read" 2>"${work}/write.err" ||
             die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
         sed '/^[to]\t/d' "${work}/sheet.read" >"${as_rec}"
+        # until kept to a length only while the sheet left it as computed
+        [ "$(as_get until || :)" = "${as_until_set:-}" ] || as_until_for=''
         [ "${as_type}" != model ] || as_from_old_records "${as_rec}"
         : >"${work}/store.tsv"
         : >"${work}/pending"
