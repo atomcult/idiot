@@ -295,15 +295,49 @@ pkg_base_note() {
         "(${_pbn_was##*/} → ${_pbn_now##*/}) — run: idiot pkg upgrade${RESET}"
 }
 
-# The index to resolve against: the merged one if it's current, else the
-# release index alone.
+# The index to resolve against: the merged one, merged again from the
+# verified lists when it's out of date (after source remove or clean pkg:
+# no network needed), else the release index alone.
 pkg_index() {
-    if [ -f "${IDIOT_PKG_CACHE}/merged.idx" ] &&
-        [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" = "$(_pkg_merge_key)" ]; then
+    if pkg_merge 2>/dev/null; then
         printf '%s' "${IDIOT_PKG_CACHE}/merged.idx"
     else
         printf '%s' "${PKG_SHARE}/release.idx.xz"
     fi
+}
+
+# Merge the release index and each verified list into merged.idx, unless
+# merged.key says it's current. Fetches nothing (pkg_refresh does).
+pkg_merge() {
+    _pm_key="$(_pkg_merge_key)"
+    if [ -f "${IDIOT_PKG_CACHE}/merged.idx" ] &&
+        [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" = "${_pm_key}" ]; then
+        return 0
+    fi
+    _pm_helper="$(helper_path idiot-helper)" || return 1
+    _pm_series="$(pkg_suite)"
+    set --
+    for _pm_pocket in ${PKG_POCKETS}; do
+        for _pm_comp in ${PKG_COMPONENTS}; do
+            _pm_f="${IDIOT_PKG_CACHE}/lists/${_pm_series}-${_pm_pocket}/${_pm_comp}.xz"
+            [ -f "${_pm_f}" ] && set -- "$@" "${_pm_pocket}=${_pm_comp}=${_pm_f}"
+        done
+    done
+    for _pm_name in $(pkg_src_names); do
+        _pm_l="${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_pm_name}")"
+        for _pm_comp in $(pkg_src_get "${_pm_name}" components); do
+            [ -f "${_pm_l}/${_pm_comp}.xz" ] &&
+                set -- "$@" "src:${_pm_name}=${_pm_comp}=${_pm_l}/${_pm_comp}.xz"
+        done
+    done
+    mkdir -p "${IDIOT_PKG_CACHE}" || return 1
+    _pm_new="$(mktemp "${IDIOT_PKG_CACHE}/merged.idx.XXXXXX")" || return 1
+    if ! "${_pm_helper}" pkg-merge "${PKG_SHARE}/release.idx.xz" "$@" >"${_pm_new}"; then
+        rm -f "${_pm_new}"
+        return 1
+    fi
+    mv "${_pm_new}" "${IDIOT_PKG_CACHE}/merged.idx" || return 1
+    printf '%s\n' "${_pm_key}" >"${IDIOT_PKG_CACHE}/merged.key"
 }
 
 # What the merged index is built from: the release index and each verified
@@ -329,7 +363,7 @@ pkg_size() {
 # anything changed. $1: "quiet" to say only what's unusual.
 pkg_refresh() {
     _pr_quiet="${1:-}"
-    _pr_helper="$(helper idiot-helper)" || exit 1
+    helper idiot-helper >/dev/null || exit 1
     _pr_keyring="$(snap_root)/usr/share/keyrings/ubuntu-archive-keyring.gpg"
     [ -f "${_pr_keyring}" ] || die "no Ubuntu archive keyring at ${_pr_keyring}"
     _pr_series="$(pkg_suite)"
@@ -357,29 +391,7 @@ pkg_refresh() {
             "${_pr_sd}/keyring.gpg" "$(pkg_src_get "${_pr_name}" fingerprint)" \
             "${IDIOT_PKG_CACHE}/lists/src-${_pr_id}" "${_pr_quiet}" || :
     done
-    _pr_key="$(_pkg_merge_key)"
-    if [ "$(cat "${IDIOT_PKG_CACHE}/merged.key" 2>/dev/null)" != "${_pr_key}" ] ||
-        [ ! -f "${IDIOT_PKG_CACHE}/merged.idx" ]; then
-        set --
-        for _pr_pocket in ${PKG_POCKETS}; do
-            for _pr_comp in ${PKG_COMPONENTS}; do
-                _pr_f="${IDIOT_PKG_CACHE}/lists/${_pr_series}-${_pr_pocket}/${_pr_comp}.xz"
-                [ -f "${_pr_f}" ] && set -- "$@" "${_pr_pocket}=${_pr_comp}=${_pr_f}"
-            done
-        done
-        for _pr_name in $(pkg_src_names); do
-            _pr_l="${IDIOT_PKG_CACHE}/lists/src-$(pkg_src_id "${_pr_name}")"
-            for _pr_comp in $(pkg_src_get "${_pr_name}" components); do
-                [ -f "${_pr_l}/${_pr_comp}.xz" ] &&
-                    set -- "$@" "src:${_pr_name}=${_pr_comp}=${_pr_l}/${_pr_comp}.xz"
-            done
-        done
-        "${_pr_helper}" pkg-merge "${PKG_SHARE}/release.idx.xz" "$@" \
-            >"${IDIOT_PKG_CACHE}/merged.idx.new" ||
-            die "couldn't merge the package indexes"
-        mv "${IDIOT_PKG_CACHE}/merged.idx.new" "${IDIOT_PKG_CACHE}/merged.idx"
-        printf '%s\n' "${_pr_key}" >"${IDIOT_PKG_CACHE}/merged.key"
-    fi
+    pkg_merge || die "couldn't merge the package indexes"
 }
 
 # Fetch and verify one suite's lists into directory $7, replacing it only
