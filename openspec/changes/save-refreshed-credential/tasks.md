@@ -1,0 +1,22 @@
+# Tasks
+
+## 1. Saving a renewed credential in idiot-store
+
+- [ ] 1.1 `credential::save_renewed(path, fresh)`: compare the roots, write `.<name>.renew.<pid>` 0600 beside it, fsync, give it the old mtime, rename; on any failure remove the temp file and return quietly
+- [ ] 1.2 `Auth`/`SharedAuth` get `save_to`; `query::send`, `download_status`, `explore::send_shared` and download's redirect call `save_renewed` after a successful refresh
+- [ ] 1.3 Resolve the credential in one place: `--file` (save to it), else `UBUNTU_STORE_AUTH` with `IDIOT_STORE_SAVED` (same root: use the file's credential and save to it; else ignore the file); whoami and the cmd layer use it
+- [ ] 1.4 Tests with a local store/SSO stand-in: a renewal saved (content, 0600, mtime kept); mismatched root untouched; failed refresh writes nothing; no renewal writes nothing; two saves at once leave a valid credential
+- [ ] 1.5 `make check`, then commit `feat(store): keep a renewed credential in its saved file`
+
+## 2. The active credential's saved file
+
+- [ ] 2.1 `share/creds.sh` `query_cred`: export `IDIOT_STORE_SAVED` (the command's process only) when it chooses `UBUNTU_STORE_AUTH` and `IDIOT_ACTIVE_CRED` names a saved file; unset it otherwise
+- [ ] 2.2 `tests/unit/`: `query_cred` sets and clears `IDIOT_STORE_SAVED` as it should; nothing about it reaches the eval file
+- [ ] 2.3 CLAUDE.md (idiot-store's credentials note) and the using-idiot skill: renewed credentials are saved
+- [ ] 2.4 `make check`, then commit `feat(auth): renew the active credential into its saved file`
+
+## 3. Verify
+
+- [ ] 3.1 `make test` passes
+- [ ] 3.2 With Lauren's go-ahead, on her machine: `idiot auth status --refresh --cred admin` once (it renews and saves), then again: no SSO request, and `auth list --tsv` still shows the account current
+- [ ] 3.3 `openspec validate --all`
