@@ -2,7 +2,7 @@
 
 ## 1. Shorter `fetch` keys (no Model Service)
 
-- [ ] 1.1 `cmd/assertion/fetch`:
+- [x] 1.1 `cmd/assertion/fetch`:
   - `account` with no ID uses the credential in use's cached account
     (`cached_account_id`), else one whoami request through idiot-store;
     with no credential it fails before any request;
@@ -17,7 +17,7 @@
   checking the key words fetch builds. Expose them through a `--dry-run`
   only if one already exists; otherwise test the resolver functions,
   sourced. Verify with `make test-sh`.
-- [ ] 1.2 Update the help and the skill reference rows. Run `make check`,
+- [x] 1.2 Update the help and the skill reference rows. Run `make check`,
   then commit: `feat(assertion): fetch my account, keys by name, brands
   by name`.
 

@@ -7,6 +7,7 @@
 include arch.sh
 include creds.sh
 include stores.sh
+include assertcache.sh
 
 usage() {
 	help_heading "Usage:" "idiot assertion fetch [options] <type> [<key>...]"
@@ -15,10 +16,10 @@ usage() {
 	say "show does; --raw prints it as served, -o saves it."
 	echo >&2
 	help_heading "Types:"
-	help_option "account <id>" "An account"
-	help_option "account-key <sha3-384>" "A signing key"
+	help_option "account [<id>]" "An account (default: the credential in use's)"
+	help_option "account-key <sha3-384|name>" "A signing key, or one by name (snap keys, idiot store signing-keys)"
 	help_option "store [<id>]" "A store (default: the active one)"
-	help_option "model <brand>/<model>" "A model"
+	help_option "model <brand>/<model>" "A model; <brand>: an account ID, a saved login, a username or a store"
 	help_option "snap-declaration <snap>" "A snap's declaration, by name"
 	help_option "snap-revision <snap> <rev>" "A revision's assertion, by snap and revision"
 	help_option "snap-revision <snap> [<channel>]" "...or what is released in a channel (default: stable)"
@@ -33,6 +34,39 @@ usage() {
 	help_option "--no-verify" "Summarise without checking signatures"
 	help_option "--arch <arch>" "For revision and channel lookups (default: UBUNTU_STORE_ARCH, else the host's)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+# Print the account ID of the credential in use (--cred, else the active
+# one): its cached account status, else one whoami request. Dies with no
+# credential.
+_my_account() {
+	query_cred "${cred}" ||
+		die "no credential to take the account from — log in (idiot auth add <name>) or give an account ID"
+	if [ -n "${query_cred}" ] && _ma="$(cached_account_id "${query_cred}")"; then
+		printf '%s' "${_ma}"
+		return 0
+	fi
+	_ma_h="$(store_helper)" || exit 1
+	_ma="$("${_ma_h}" whoami ${query_file:+--file "${query_file}"} 2>/dev/null | sed -n 's/^id: //p' | head -n 1)"
+	[ -n "${_ma}" ] || die "couldn't ask the store which account the credential is — see: idiot auth status"
+	printf '%s' "${_ma}"
+}
+
+# Record what was fetched for completion (best-effort): a model's name
+# under its brand, a validation set's name under its account.
+_record() {
+	case "${kind}" in
+	model | validation-set) ;;
+	*) return 0 ;;
+	esac
+	awk '/^$/ { exit } /^(brand-id|account-id|model|name): / { sub(/: /, "\t"); print }' \
+		"${work}/stream" >"${work}/keys" 2>/dev/null || return 0
+	_r_acct="$(awk -F '\t' '$1 == "brand-id" || $1 == "account-id" { print $2; exit }' "${work}/keys")"
+	_r_name="$(awk -F '\t' '$1 == "model" || $1 == "name" { print $2; exit }' "${work}/keys")"
+	case "${kind}" in
+	model) assertcache_add "brand/${_r_acct}" models "${_r_name}" ;;
+	*) assertcache_add "account/${_r_acct}" validation-sets "${_r_name}" ;;
+	esac
 }
 
 main() {
@@ -81,13 +115,21 @@ main() {
 	case "${kind}:${k1}" in
 	*:*=*) words="${keys}" ;;
 	account:?*) words="account-id=${k1}" ;;
-	account-key:?*) words="public-key-sha3-384=${k1}" ;;
+	account:) words="account-id=$(_my_account)" || exit 1 ;;
+	account-key:?*)
+		sha="$(assertcache_key "${k1}")" ||
+			die "no key named '${k1}' — not in snap keys, nor in the signing keys idiot store signing-keys listed for the active store"
+		words="public-key-sha3-384=${sha}"
+		;;
 	store:*)
 		id="${k1:-${UBUNTU_STORE_ID:-}}"
 		[ -n "${id}" ] || die "no store is active — name one: idiot assertion fetch store <store-id>"
 		words="store=${id}"
 		;;
-	model:*/*) words="brand-id=${k1%%/*}${nl}model=${k1#*/}" ;;
+	model:*/*)
+		brand="$(assertcache_brand "${k1%%/*}")" || die "${brand}"
+		words="brand-id=${brand}${nl}model=${k1#*/}"
+		;;
 	model:*) die "a model is fetched by <brand-id>/<model>, e.g. idiot assertion fetch model canonical/ubuntu-core-26-amd64" ;;
 	snap-declaration:?*) words="snap-name=${k1}" ;;
 	snap-revision:?*)
@@ -160,6 +202,7 @@ EOF
 		*) die "${msg:-idiot-store failed (exit ${rc})}" ;;
 		esac
 	fi
+	_record
 	n="$(grep -c '^type: ' "${work}/stream")"
 	if [ -n "${used}" ]; then
 		given="${k2:-stable}"
