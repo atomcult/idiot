@@ -157,6 +157,123 @@ fn expiry_value(predicate: &[u8]) -> Option<String> {
     })
 }
 
+/// The saved credential file a renewal is kept in, set once per run by
+/// `resolve` (each idiot-store run uses one credential).
+static SAVE_TO: std::sync::OnceLock<std::path::PathBuf> = std::sync::OnceLock::new();
+
+/// The environment variable naming the active credential's saved file
+/// (set by idiot's sh for this process only, never in the user's shell).
+pub const SAVED_ENV: &str = "IDIOT_STORE_SAVED";
+
+/// The run's credential: `file`'s (a renewal is saved to it), else
+/// `UBUNTU_STORE_AUTH`'s. With the latter, when `IDIOT_STORE_SAVED` names
+/// a file holding the same root macaroon, that file's credential (its
+/// discharge may be fresher) and a renewal is saved to it; a file with
+/// another root is neither used nor written. Err: the file that can't be
+/// read, and why.
+pub fn resolve(file: Option<&std::path::Path>) -> Result<Option<String>, String> {
+    let env = std::env::var("UBUNTU_STORE_AUTH").ok();
+    let saved = std::env::var_os(SAVED_ENV).map(std::path::PathBuf::from);
+    let (cred, save_to) = choose(file, env.as_deref(), saved.as_deref())?;
+    if let Some(p) = save_to {
+        let _ = SAVE_TO.set(p);
+    }
+    Ok(cred)
+}
+
+/// `resolve` without the environment: the credential and the file a
+/// renewal is saved to, from `file`, `UBUNTU_STORE_AUTH`'s value `env`
+/// and `IDIOT_STORE_SAVED`'s `saved`.
+type Chosen = (Option<String>, Option<std::path::PathBuf>);
+fn choose(
+    file: Option<&std::path::Path>,
+    env: Option<&str>,
+    saved: Option<&std::path::Path>,
+) -> Result<Chosen, String> {
+    if let Some(path) = file {
+        let c = std::fs::read_to_string(path).map_err(|e| format!("{}: {e}", path.display()))?;
+        return Ok((Some(c), Some(path.to_path_buf())));
+    }
+    let Some(env) = env.filter(|v| !v.trim().is_empty()) else {
+        return Ok((None, None));
+    };
+    if let Some(path) = saved.filter(|p| !p.as_os_str().is_empty()) {
+        if let Ok(c) = std::fs::read_to_string(path) {
+            if same_root(&c, env) {
+                return Ok((Some(c), Some(path.to_path_buf())));
+            }
+        }
+    }
+    Ok((Some(env.to_string()), None))
+}
+
+/// Whether two credentials hold the same root macaroon (the same login).
+fn same_root(a: &str, b: &str) -> bool {
+    matches!((decode(a), decode(b)), (Ok((ra, _)), Ok((rb, _))) if unpad(&ra) == unpad(&rb))
+}
+
+/// After a renewal: keep `fresh` in the run's saved file (see `resolve`),
+/// if there is one.
+pub(crate) fn keep_renewed(fresh: &str) {
+    if let Some(path) = SAVE_TO.get() {
+        save_renewed(path, fresh);
+    }
+}
+
+/// Replace the saved credential at `path` with `fresh` when it holds the
+/// same root macaroon: a new 0600 file beside it, given the old file's
+/// modification time (a cached account status stays current), renamed
+/// over it. Any failure leaves the file as it was; the renewal is still
+/// used in memory, so nothing is reported.
+pub fn save_renewed(path: &std::path::Path, fresh: &str) -> bool {
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let Ok(old) = std::fs::read_to_string(path) else {
+        return false;
+    };
+    if !same_root(&old, fresh) || old.trim() == fresh.trim() {
+        return false;
+    }
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    let (Some(dir), Some(name)) = (path.parent(), path.file_name()) else {
+        return false;
+    };
+    // one name per save, even between threads of one run
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let tmp = dir.join(format!(
+        ".{}.renew.{}.{}",
+        name.to_string_lossy(),
+        std::process::id(),
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    ));
+    let Ok(mut f) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .open(&tmp)
+    else {
+        // not ours to remove
+        return false;
+    };
+    let written = (|| -> std::io::Result<()> {
+        f.write_all(fresh.trim().as_bytes())?;
+        f.write_all(b"\n")?;
+        f.sync_all()?;
+        let times = std::fs::FileTimes::new()
+            .set_accessed(meta.accessed()?)
+            .set_modified(meta.modified()?);
+        f.set_times(times)?;
+        std::fs::rename(&tmp, path)
+    })();
+    if written.is_err() {
+        let _ = std::fs::remove_file(&tmp);
+        return false;
+    }
+    true
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -170,6 +287,121 @@ pub(crate) mod tests {
 
     pub(crate) fn ser(m: &Macaroon) -> String {
         m.serialize(Format::V1).unwrap()
+    }
+
+    /// A credential with the given root and discharge ids.
+    fn cred(root: &str, discharge: &str) -> String {
+        encode(
+            &ser(&macaroon("dashboard.snapcraft.io", root)),
+            &ser(&macaroon("login.ubuntu.com", discharge)),
+        )
+        .unwrap()
+    }
+
+    /// A fresh directory for one test.
+    fn dir(tag: &str) -> std::path::PathBuf {
+        let d =
+            std::env::temp_dir().join(format!("idiot-store-renew-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&d);
+        std::fs::create_dir_all(&d).unwrap();
+        d
+    }
+
+    /// A saved credential file with mode 0600, dated 2020.
+    fn saved(d: &std::path::Path, c: &str) -> std::path::PathBuf {
+        use std::os::unix::fs::PermissionsExt;
+        let p = d.join("work");
+        std::fs::write(&p, format!("{c}\n")).unwrap();
+        std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let old = std::time::UNIX_EPOCH + std::time::Duration::from_secs(1_577_836_800);
+        let f = std::fs::File::options().write(true).open(&p).unwrap();
+        f.set_times(std::fs::FileTimes::new().set_modified(old))
+            .unwrap();
+        p
+    }
+
+    #[test]
+    fn a_renewal_is_saved_keeping_mode_and_time() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir("saved");
+        let p = saved(&d, &cred("root", "old"));
+        let before = std::fs::metadata(&p).unwrap().modified().unwrap();
+        assert!(save_renewed(&p, &cred("root", "new")));
+        let m = std::fs::metadata(&p).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap().trim(),
+            cred("root", "new")
+        );
+        assert_eq!(m.permissions().mode() & 0o777, 0o600);
+        assert_eq!(
+            m.modified().unwrap(),
+            before,
+            "the account cache stays current"
+        );
+        let left: Vec<_> = std::fs::read_dir(&d).unwrap().collect();
+        assert_eq!(left.len(), 1, "no temporary file left");
+    }
+
+    #[test]
+    fn another_login_is_not_overwritten() {
+        let d = dir("other");
+        let p = saved(&d, &cred("root", "old"));
+        assert!(!save_renewed(&p, &cred("another-root", "new")));
+        assert_eq!(
+            std::fs::read_to_string(&p).unwrap().trim(),
+            cred("root", "old")
+        );
+        // nor a file that isn't a credential
+        std::fs::write(&p, "junk\n").unwrap();
+        assert!(!save_renewed(&p, &cred("root", "new")));
+        assert_eq!(std::fs::read_to_string(&p).unwrap(), "junk\n");
+    }
+
+    #[test]
+    fn two_saves_at_once_leave_a_whole_credential() {
+        let d = dir("race");
+        let p = saved(&d, &cred("root", "old"));
+        let hs: Vec<_> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|x| {
+                let p = p.clone();
+                let c = cred("root", x);
+                std::thread::spawn(move || save_renewed(&p, &c))
+            })
+            .collect();
+        for h in hs {
+            h.join().unwrap();
+        }
+        let now = std::fs::read_to_string(&p).unwrap();
+        let (_, dis) = decode(now.trim()).unwrap();
+        let ok: Vec<String> = ["a", "b", "c", "d"]
+            .iter()
+            .map(|x| unpad(&ser(&macaroon("login.ubuntu.com", x))).to_string())
+            .collect();
+        assert!(ok.contains(&dis), "one of the renewals, whole");
+    }
+
+    #[test]
+    fn the_active_credential_and_its_saved_file() {
+        let d = dir("active");
+        let p = saved(&d, &cred("root", "fresher"));
+        // the same login: the file's credential, saved to it
+        let (c, to) = choose(None, Some(&cred("root", "stale")), Some(&p)).unwrap();
+        assert_eq!(c.unwrap().trim(), cred("root", "fresher"));
+        assert_eq!(to.as_deref(), Some(p.as_path()));
+        // set by hand to another login: the environment's, nothing saved
+        let (c, to) = choose(None, Some(&cred("hand", "x")), Some(&p)).unwrap();
+        assert_eq!(c.unwrap(), cred("hand", "x"));
+        assert!(to.is_none());
+        // no saved file named, or one that's gone
+        let (_, to) = choose(None, Some(&cred("root", "x")), None).unwrap();
+        assert!(to.is_none());
+        let (_, to) = choose(None, Some(&cred("root", "x")), Some(&d.join("gone"))).unwrap();
+        assert!(to.is_none());
+        // --file wins, and is saved to
+        let (_, to) = choose(Some(&p), Some(&cred("hand", "x")), None).unwrap();
+        assert_eq!(to.as_deref(), Some(p.as_path()));
+        assert_eq!(choose(None, None, Some(&p)).unwrap(), (None, None));
     }
 
     /// A macaroon whose V1 serialisation the crate pads, as it did when

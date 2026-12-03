@@ -5,8 +5,9 @@
 //!
 //! Authorised calls send the header snapd builds (`credential::auth_header`)
 //! and, when the store answers `macaroon-needs-refresh`, refresh the
-//! discharge with Ubuntu SSO and retry once. The fresh discharge is kept in
-//! memory only, as craft-store does with credentials from the environment.
+//! discharge with Ubuntu SSO and retry once. The fresh discharge is used
+//! for the rest of the run and kept in the saved credential file it came
+//! from, when there is one (`credential::resolve`).
 
 use super::{assertion, credential, error_message, USER_AGENT};
 use crate::error::StoreError;
@@ -146,7 +147,9 @@ pub(crate) fn refresh_at(
         .get("discharge_macaroon")
         .and_then(Value::as_str)
         .ok_or_else(|| StoreError::Store("no discharge in SSO's refresh answer".into()))?;
-    credential::with_discharge(cred, fresh)
+    let renewed = credential::with_discharge(cred, fresh)?;
+    credential::keep_renewed(&renewed);
+    Ok(renewed)
 }
 
 pub(crate) fn rejected_or(reply: &Reply) -> StoreError {

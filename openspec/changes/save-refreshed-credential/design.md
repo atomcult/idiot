@@ -36,14 +36,18 @@ as stale, which is why a rewrite has to keep the modification time.
 
 ## Decisions
 
-- **The save target lives in `Auth`/`SharedAuth`**, as
-  `save_to: Option<PathBuf>`, set by the command layer when it resolves
-  the credential. The four renewal points call one function,
-  `credential::save_renewed(path, &fresh)`, after a successful refresh.
-  The alternative was saving at each command's end, which would mean
-  about 20 call sites and is easy to miss.
+- **The save target is the run's, set once** (a `OnceLock` in
+  `credential`), by `credential::resolve` when the command resolves its
+  credential: each idiot-store run uses exactly one credential. Every
+  renewal (`query::send`, `download_status`, `explore::send_shared`,
+  download's redirect) goes through `query::refresh_at`, which saves
+  after a successful refresh. So there's one place to save, and none of
+  the ~20 `Auth::new` call sites change. (First planned as a `save_to`
+  field in `Auth`/`SharedAuth`; the run-wide target does the same with
+  less to miss.) A failed refresh returns before saving.
 - **Atomic write with mtime kept.** Read the old file's mtime, write
-  `<dir>/.<name>.renew.<pid>` with mode 0600 (created with
+  `<dir>/.<name>.renew.<pid>.<seq>` with mode 0600 (one name per save, even
+  between threads; a save removes only a file it created) (created with
   `OpenOptions::mode(0o600)`, so it's never wider), fsync, set its
   mtime to the old one, then rename it over the file. A leading dot
   keeps the half-written file out of `auth list` and pickers, which skip

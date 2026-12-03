@@ -15,16 +15,10 @@ use idiot_store::store::explore::{
 use idiot_store::store::query::{self, Auth, Channel, Component, Refusal, StoreMember, StoreSnap};
 use idiot_store::store::{find, tracks};
 
-/// The credential from --file, else UBUNTU_STORE_AUTH; None when neither.
+/// The credential from --file, else UBUNTU_STORE_AUTH (or the active
+/// credential's saved file: `credential::resolve`); None when neither.
 pub(super) fn credential(args: &CredArgs) -> Result<Option<String>, Failure> {
-    match &args.file {
-        Some(path) => std::fs::read_to_string(path)
-            .map(Some)
-            .map_err(|e| Failure::local(format!("{}: {e}", path.display()))),
-        None => Ok(std::env::var("UBUNTU_STORE_AUTH")
-            .ok()
-            .filter(|v| !v.is_empty())),
-    }
+    idiot_store::store::credential::resolve(args.file.as_deref()).map_err(Failure::local)
 }
 
 fn required(args: &CredArgs) -> Result<String, Failure> {

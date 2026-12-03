@@ -2,11 +2,11 @@
 
 ## 1. Saving a renewed credential in idiot-store
 
-- [ ] 1.1 `credential::save_renewed(path, fresh)`: compare the roots, write `.<name>.renew.<pid>` 0600 beside it, fsync, give it the old mtime, rename; on any failure remove the temp file and return quietly
-- [ ] 1.2 `Auth`/`SharedAuth` get `save_to`; `query::send`, `download_status`, `explore::send_shared` and download's redirect call `save_renewed` after a successful refresh
-- [ ] 1.3 Resolve the credential in one place: `--file` (save to it), else `UBUNTU_STORE_AUTH` with `IDIOT_STORE_SAVED` (same root: use the file's credential and save to it; else ignore the file); whoami and the cmd layer use it
-- [ ] 1.4 Tests with a local store/SSO stand-in: a renewal saved (content, 0600, mtime kept); mismatched root untouched; failed refresh writes nothing; no renewal writes nothing; two saves at once leave a valid credential
-- [ ] 1.5 `make check`, then commit `feat(store): keep a renewed credential in its saved file`
+- [x] 1.1 `credential::save_renewed(path, fresh)`: compare the roots, write `.<name>.renew.<pid>.<seq>` 0600 beside it, fsync, give it the old mtime, rename; on any failure remove the temp file and return quietly
+- [x] 1.2 The run's save target (set by `resolve`); every renewal goes through `query::refresh_at`, which saves after a successful refresh (covers `query::send`, `download_status`, `explore::send_shared` and download's redirect)
+- [x] 1.3 Resolve the credential in one place: `--file` (save to it), else `UBUNTU_STORE_AUTH` with `IDIOT_STORE_SAVED` (same root: use the file's credential and save to it; else ignore the file); whoami and the cmd layer use it
+- [x] 1.4 Tests: a renewal saved (content, 0600, mtime kept, no temp file left); another login or a non-credential untouched; two saves at once leave a whole credential; the active credential's file chosen only for the same root. A failed or absent renewal never reaches the save (it's after `refresh_at`'s success), so that's covered by construction, not a server stand-in
+- [x] 1.5 `make check`, then commit `feat(store): keep a renewed credential in its saved file`
 
 ## 2. The active credential's saved file
 
