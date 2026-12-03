@@ -75,6 +75,6 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Run `make test`, then `openspec validate --all`. Lauren
+- [x] 5.1 Run `make test`, then `openspec validate --all`. Lauren
   rebuilds the snap (`snapcraft clean idiot` first) and runs bare-host's
   `vm` and `complete` checks.
