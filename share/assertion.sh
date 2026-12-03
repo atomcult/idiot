@@ -1304,8 +1304,9 @@ as_switch_cred() {
     as_prefetch
 }
 
-# brand-id/account-id ($1, prompt $2) and authority-id, defaulting to the
-# account behind the credential.
+# brand-id/account-id ($1, prompt $2), defaulting to the account behind
+# the credential, and authority-id: given (--set, or from the file being
+# edited), else the same account; never asked for.
 as_account_headers() {
     _ah_acct=''
     as_is_given "${1}" || as_has "${1}" || _ah_acct="$(as_account_id)"
@@ -1316,7 +1317,7 @@ as_account_headers() {
         as_header "${1}" "${2}" "${_ah_acct}" 1
     fi
     as_require "${1}" "no credential to take it from"
-    as_header authority-id "Signed by (authority-id)" "$(as_get "${1}")" 1
+    as_is_given authority-id || as_has authority-id || as_set authority-id "$(as_get "${1}")"
 }
 
 # A timestamp header $1: now, unless given (new: unless given; edit: moved
@@ -1333,14 +1334,14 @@ as_model_kind() {
     if [ "${as_mode}" = new ] && [ -z "${as_src_type:-}" ] && ! as_is_given classic &&
         ! as_has classic && [ "${as_asking}" -eq 1 ]; then
         while :; do
-            as_ask "Ubuntu Core or classic model (core/classic)" core
+            as_ask "Ubuntu Core or Classic model (core/classic)" core
             case "${answer}" in
             core) break ;;
             classic)
                 as_set classic true
                 break
                 ;;
-            *) say "${YELLOW}answer core or classic${RESET}" ;;
+            *) say "${YELLOW}answer core (Ubuntu Core) or classic (Classic)${RESET}" ;;
             esac
         done
     fi

@@ -29,11 +29,11 @@
 
 ## 4. Plain mode
 
-- [ ] 4.1 `as_account_headers`: stop asking for `authority-id`; take it from `--set`, the file being edited, else brand-id/account-id
-- [ ] 4.2 `as_model_kind`: "Ubuntu Core or Classic model (core/classic)" and "answer core or classic" wording with Classic capitalised
-- [ ] 4.3 `tests/bare-host.d/assertion-writer`: drop the authority-id answer from plain-mode prompt sequences; add a check that it follows brand-id
-- [ ] 4.4 `cmd/assertion/new` help and the using-idiot skill: authority-id isn't asked for
-- [ ] 4.5 `make check`, then commit `feat(assertion): plain mode takes authority-id from the brand`
+- [x] 4.1 `as_account_headers`: stop asking for `authority-id`; take it from `--set`, the file being edited, else brand-id/account-id
+- [x] 4.2 `as_model_kind`: "Ubuntu Core or Classic model (core/classic)" and "answer core or classic" wording with Classic capitalised
+- [x] 4.3 Test that authority-id isn't asked and follows brand-id (`tests/unit/pick-account.sh`: bare-host has no terminal plain-mode prompt sequences to change)
+- [x] 4.4 `cmd/assertion/new` help and the using-idiot skill: authority-id isn't asked for
+- [x] 4.5 `make check`, then commit `feat(assertion): plain mode takes authority-id from the brand`
 
 ## 5. Verify
 

@@ -80,3 +80,30 @@ a="$(as_account_id 2>"${TMPDIR}/pa-err")"
 [ "${a}" = staleAcct ] && grep -q "not checked" "${TMPDIR}/pa-err" &&
     ok "account id: the stale cached account when the store can't say, said so" ||
     fail "account id: '${a}', err: $(cat "${TMPDIR}/pa-err")"
+
+# plain mode on a terminal: brand-id asked, authority-id not (it follows,
+# unless given)
+work="${TMPDIR}/pa-work"
+mkdir -p "${work}"
+unset UBUNTU_STORE_AUTH
+cred=''
+as_init
+as_asking=1
+as_account_done=0
+as_pick_account() { return 1; }
+as_ask() {
+    printf '%s\n' "${1}" >>"${work}/asked"
+    answer=brandAcct
+}
+as_account_headers brand-id "Brand (account ID)" 2>/dev/null
+[ "$(as_get authority-id)" = brandAcct ] && ! grep -qi authority "${work}/asked" &&
+    grep -q '^Brand' "${work}/asked" &&
+    ok "plain mode: authority-id isn't asked for, it follows brand-id" ||
+    fail "plain mode authority: '$(as_get authority-id)', asked: $(tr '\n' '|' <"${work}/asked")"
+: >"${work}/asked"
+: >"${as_rec}"
+as_set authority-id canonical
+as_account_headers brand-id "Brand (account ID)" 2>/dev/null
+[ "$(as_get authority-id)" = canonical ] &&
+    ok "plain mode: an authority-id read from the file stays" ||
+    fail "plain mode authority kept: '$(as_get authority-id)'"
