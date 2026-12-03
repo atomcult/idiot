@@ -140,7 +140,7 @@ rm -f "${HOME}/r1.out" "${HOME}/r2.out"
 idiot pkg upgrade >/dev/null 2>&1 &
 up=$!
 sleep 1
-pkill -KILL -f 'lib/idiot/idiot pkg upgrade' 2>/dev/null || :
+pkill -KILL -f 'cmd/pkg/upgrade' 2>/dev/null || :
 wait "${up}" 2>/dev/null
 for _ in $(seq 60); do
 	o="$(idiot pkg list 2>&1)" && ! printf '%s' "${o}" | grep -q 'try again in a moment' && break
@@ -360,13 +360,19 @@ printf '%s\n' "${o}" | grep -q '! an interrupted idiot pkg change is waiting' &&
 
 # an install stopped after its commit point: pkg list still shows what
 # was there, and the next pkg command finishes it
+# (the dispatcher execs cmd/pkg/install: that's the process to stop)
 idiot pkg install htop >/dev/null 2>&1 &
 inst=$!
+ipid=''
 for _ in $(seq 600); do
-	[ -e "${prefix}/stage/commit" ] && break
+	ipid="$(pgrep -f 'cmd/pkg/install htop' | head -n 1)" && [ -n "${ipid}" ] && break
 	sleep 0.1
 done
-pkill -KILL -f 'lib/idiot/idiot pkg install htop' 2>/dev/null || :
+# builtins only, so the kill lands moments after the commit, before
+# the install can finish by itself
+end=$((SECONDS + 120))
+while [ ! -e "${prefix}/stage/commit" ] && [ "${SECONDS}" -lt "${end}" ]; do :; done
+[ -z "${ipid}" ] || kill -KILL "${ipid}" 2>/dev/null || :
 wait "${inst}" 2>/dev/null
 before="$(idiot pkg list 2>/dev/null | grep -c '^htop	')"
 o="$(idiot pkg install tmux 2>&1)"
@@ -375,11 +381,17 @@ o="$(idiot pkg install tmux 2>&1)"
 	ok "pkg: an install stopped after its commit is finished by the next command" ||
 	fail "pkg: interrupted install: listed before ${before}, ${o}"
 idiot pkg remove htop >/dev/null 2>&1
-# one stopped while downloading (before its commit point): nothing changes
+# one stopped while downloading (before its commit point): nothing
+# changes. TERM, not INT: a background job here starts with INT ignored,
+# which no trap can undo
+rm -f "${cache}/debs/mc_"* "${cache}/debs/mc-data_"*
 idiot pkg install mc >/dev/null 2>&1 &
 inst=$!
-sleep 1
-pkill -INT -f 'lib/idiot/idiot pkg install mc' 2>/dev/null || :
+for _ in $(seq 600); do
+	[ -d "${prefix}/stage" ] && break
+	sleep 0.1
+done
+pkill -TERM -f 'cmd/pkg/install mc' 2>/dev/null || :
 wait "${inst}" 2>/dev/null
 ! idiot pkg list | grep -q '^mc	' && [ ! -e "${prefix}/stage" ] && [ ! -e "${prefix}/root/usr/bin/mc" ] &&
 	ok "pkg: an install stopped while downloading changes nothing" ||
