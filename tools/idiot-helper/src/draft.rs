@@ -801,6 +801,34 @@ pub fn fmt_rfc3339(t: i64) -> String {
     )
 }
 
+/// Unix seconds for a person: `Fri 4 Dec 2026, 09:00 UTC`, with `:ss`
+/// only when the seconds aren't zero.
+pub fn fmt_human(t: i64) -> String {
+    const DAYS: [&str; 7] = ["Thu", "Fri", "Sat", "Sun", "Mon", "Tue", "Wed"];
+    const MONTHS: [&str; 12] = [
+        "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+    ];
+    let r = fmt_rfc3339(t);
+    let (y, m, d) = (&r[0..4], &r[5..7], &r[8..10]);
+    let (hh, mm, ss) = (&r[11..13], &r[14..16], &r[17..19]);
+    let wd = DAYS[t.div_euclid(86400).rem_euclid(7) as usize];
+    let mon = MONTHS[m.parse::<usize>().unwrap_or(1) - 1];
+    let day = d.trim_start_matches('0');
+    let secs = if ss == "00" {
+        String::new()
+    } else {
+        format!(":{ss}")
+    };
+    format!("{wd} {day} {mon} {y}, {hh}:{mm}{secs} UTC")
+}
+
+/// `fmt_human` for a narrow row: no weekday or comma (`4 Dec 2026 09:00 UTC`).
+pub fn fmt_human_short(t: i64) -> String {
+    let h = fmt_human(t);
+    let rest = h.split_once(' ').map_or(h.as_str(), |(_, r)| r);
+    rest.replacen(", ", " ", 1)
+}
+
 /// A span in the largest whole unit that divides it evenly (`1 day`,
 /// `36 hours`, `90 minutes`); seconds round down to minutes.
 pub fn human_span(secs: i64) -> String {
@@ -1804,6 +1832,20 @@ mod tests {
         assert_eq!(
             fmt_rfc3339(parse_when("2026-12-03T12:00:00+02:00").unwrap()),
             "2026-12-03T10:00:00Z"
+        );
+    }
+
+    #[test]
+    fn human_times() {
+        let h = |s: &str| fmt_human(rfc3339(s).unwrap());
+        assert_eq!(h("2026-12-04T09:00:00Z"), "Fri 4 Dec 2026, 09:00 UTC");
+        assert_eq!(h("2026-12-03T17:30:22Z"), "Thu 3 Dec 2026, 17:30:22 UTC");
+        assert_eq!(h("2028-02-29T00:00:00Z"), "Tue 29 Feb 2028, 00:00 UTC");
+        assert_eq!(h("1970-01-01T00:00:00Z"), "Thu 1 Jan 1970, 00:00 UTC");
+        assert_eq!(h("1969-12-31T23:59:59Z"), "Wed 31 Dec 1969, 23:59:59 UTC");
+        assert_eq!(
+            fmt_human_short(rfc3339("2026-12-04T09:00:00Z").unwrap()),
+            "4 Dec 2026 09:00 UTC"
         );
     }
 

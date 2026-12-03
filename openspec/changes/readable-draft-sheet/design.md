@@ -39,7 +39,10 @@ when the value parses. A value that doesn't parse is shown as it is, so
 the check's error stays readable. The side pane always shows the raw
 value for these headers, as it does for a value cut short.
 
-The value now fits easily on the row. The `+1 day` and `1 hour ago`
+A row too narrow for it uses `fmt_human_short` (`4 Dec 2026 09:00 UTC`,
+no weekday or comma: 20 characters, as long as RFC 3339). At 80 columns,
+with the side pane, the full form didn't fit beside the `+8 hours` and
+`10 hours ago` notes. The `+1 day` and `1 hour ago`
 notes from system-user-validity stay.
 
 ### 2. Names

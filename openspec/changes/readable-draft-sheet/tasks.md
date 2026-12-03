@@ -13,16 +13,16 @@
 
 ## 2. Readable times
 
-- [ ] 2.1 Add `draft::fmt_human`, with unit tests:
+- [x] 2.1 Add `draft::fmt_human`, with unit tests:
   - `2026-12-04T09:00:00Z` → `Fri 4 Dec 2026, 09:00 UTC`;
   - non-zero seconds;
   - 29 February;
   - 1970-01-01, which is a Thursday.
-- [ ] 2.2 Make `shown()` use it for `since`, `until` and `timestamp`,
+- [x] 2.2 Make `shown()` use it for `since`, `until` and `timestamp`,
   and make the side pane show their raw value. Add ui tests for the
   spec scenarios "A readable until" (the row, the side pane, and the
   draft's JSON) and "Seconds shown only when set".
-- [ ] 2.3 Run `make check` and commit: `feat(ui): show the draft's
+- [x] 2.3 Run `make check` and commit: `feat(ui): show the draft's
   times readably`.
 
 ## 3. Account names

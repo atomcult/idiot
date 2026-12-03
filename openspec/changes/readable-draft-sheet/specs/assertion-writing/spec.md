@@ -104,7 +104,8 @@ them exactly as the assertion needs them.
 Times (a system-user's `since` and `until`, and a `timestamp`):
 - A row SHALL show the time as `<weekday> <day> <month> <year>, <hh:mm>
   UTC` (for example `Fri 4 Dec 2026, 09:00 UTC`), adding `:ss` only when
-  the seconds aren't zero.
+  the seconds aren't zero. A row too narrow for it SHALL drop the
+  weekday and comma (`4 Dec 2026 09:00 UTC`).
 - The side pane SHALL show the exact RFC 3339 value for the highlighted
   time.
 - Typing a time SHALL still accept what it accepted before. The written
@@ -134,11 +135,11 @@ Accounts (`brand-id`, `authority-id`, `account-id`):
   `same as <header>` is picked again.
 
 #### Scenario: A readable until
-- **WHEN** a system-user's `until` is `2026-12-04T09:00:00Z`
-- **THEN** its row shows `Fri 4 Dec 2026, 09:00 UTC`, the side pane shows `2026-12-04T09:00:00Z`, and the written draft has `"until": "2026-12-04T09:00:00Z"`
+- **WHEN** a system-user's `until` is `2026-12-04T09:00:00Z`, on a terminal wide enough for it
+- **THEN** its row shows `Fri 4 Dec 2026, 09:00 UTC` (`4 Dec 2026 09:00 UTC` on a narrower one), the side pane shows `2026-12-04T09:00:00Z`, and the written draft has `"until": "2026-12-04T09:00:00Z"`
 
 #### Scenario: Seconds shown only when set
-- **WHEN** a model's `timestamp` is `2026-12-03T17:30:22Z`
+- **WHEN** a model's `timestamp` is `2026-12-03T17:30:22Z`, on a wide terminal
 - **THEN** its row shows `Thu 3 Dec 2026, 17:30:22 UTC`
 
 #### Scenario: Whose account

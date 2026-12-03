@@ -341,6 +341,11 @@ fn required(ty: &str, h: &str) -> bool {
     }
 }
 
+/// Headers holding a time, shown for a person (`Fri 4 Dec 2026, 09:00 UTC`).
+fn is_time(h: &str) -> bool {
+    matches!(h, "since" | "until" | "timestamp")
+}
+
 /// Headers the sheet edits as a comma-separated list.
 fn is_list(h: &str) -> bool {
     matches!(
@@ -1088,6 +1093,9 @@ impl Sheet {
                     .map(|(.., l)| l)
             }
             _ => match self.draft.get(h)? {
+                HVal::S(s) if is_time(h) => {
+                    Some(d::parse_when(s).map_or_else(|| s.clone(), d::fmt_human))
+                }
                 HVal::S(s) => Some(s.clone()),
                 HVal::L(l) if h == "ssh-keys" => Some(
                     l.iter()
@@ -1540,6 +1548,13 @@ impl Sheet {
                 }
                 match self.shown(h) {
                     Some(v) if !v.is_empty() => {
+                        // a time too long for the row: the short form
+                        let v = match self.draft.scalar(h).and_then(d::parse_when) {
+                            Some(tm) if is_time(h) && v.chars().count() >= room => {
+                                d::fmt_human_short(tm)
+                            }
+                            _ => v,
+                        };
                         let mut v: String = v.chars().take(room).collect();
                         if v.chars().count() >= room {
                             v.pop();
@@ -1670,6 +1685,11 @@ impl Sheet {
                     if let Some(HVal::L(l)) = self.draft.get(h) {
                         for item in l {
                             lines.push(Line::from(format!("• {item}")));
+                        }
+                    } else if is_time(h) {
+                        // a time's row is for a person: here, what is written
+                        if let Some(raw) = self.draft.scalar(h).filter(|r| *r != v) {
+                            lines.push(Line::from(raw.to_string()));
                         }
                     } else if v.chars().count() >= self.value_room(h, width) {
                         // only what the row cut short
@@ -3375,6 +3395,30 @@ mod tests {
     }
 
     #[test]
+    fn a_readable_until() {
+        let mut s = user_sheet();
+        select(&mut s, Row::Header("until".into()));
+        let out = screen(&mut s, 100, 30);
+        let row = out.lines().find(|l| l.contains("until   ")).unwrap_or("");
+        assert!(row.contains("Fri 4 Dec 2026, 09:00 UTC"), "{out}");
+        let (_, text) = s.detail(40);
+        let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        assert!(said.contains("2026-12-04T09:00:00Z"), "{said}");
+        assert!(s
+            .output()
+            .unwrap()
+            .contains(r#""until": "2026-12-04T09:00:00Z""#));
+    }
+
+    #[test]
+    fn seconds_only_when_set() {
+        let j = MODEL.replace("2026-12-01T10:00:00Z", "2026-12-03T17:30:22Z");
+        let mut s = sheet(&j);
+        let out = screen(&mut s, 160, 30);
+        assert!(out.contains("Thu 3 Dec 2026, 17:30:22 UTC"), "{out}");
+    }
+
+    #[test]
     fn picking_a_length() {
         let mut s = user_sheet();
         select(&mut s, Row::Header("until".into()));
@@ -3390,11 +3434,11 @@ mod tests {
         let small = screen(&mut s, 80, 24);
         let r80 = small.lines().find(|l| l.contains("until   ")).unwrap_or("");
         assert!(
-            r80.contains("2026-12-03T17:00:00Z") && r80.contains("+8 hours"),
+            r80.contains("3 Dec 2026") && r80.contains("17:00 UTC") && r80.contains("+8 hours"),
             "{small}"
         );
         assert!(
-            row.contains("2026-12-03T17:00:00Z") && row.contains("+8 hours"),
+            row.contains("3 Dec 2026") && row.contains("17:00 UTC") && row.contains("+8 hours"),
             "{out}"
         );
     }
@@ -3976,8 +4020,9 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         select(&mut s, Row::Header("timestamp".into()));
         let (_, text) = s.detail(60);
         let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        // a time's row is for a person: the pane gives what is written
         assert!(
-            !said.contains("2026") && !said.to_lowercase().contains("when writing"),
+            said.contains("T10:00:00Z") && !said.to_lowercase().contains("when writing"),
             "{said}"
         );
         let out = screen(&mut s, 110, 30);
