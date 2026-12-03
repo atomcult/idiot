@@ -2,7 +2,7 @@
 
 ## 1. `assertion sign --force`
 
-- [ ] 1.1 Add `--force` to `cmd/assertion/sign`:
+- [x] 1.1 Add `--force` to `cmd/assertion/sign`:
   - the help, and `USAGE`;
   - it replaces an existing output file (`as_write … 1`) and says
     `Replaced <file>`;
@@ -12,7 +12,7 @@
   on PATH that prints a fixed signed assertion and lists one key. The
   test checks that sign refuses an existing `.assert` without `--force`
   and replaces it with `--force`. Verify with `make test-sh`.
-- [ ] 1.2 Commit: `feat(assertion): sign --force replaces the signed file`.
+- [x] 1.2 Commit: `feat(assertion): sign --force replaces the signed file`.
 
 ## 2. `--sign` on the command line
 

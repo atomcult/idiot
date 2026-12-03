@@ -1083,11 +1083,13 @@ as_write() {
         rm -f "${_aw_tmp}"
         die "${2} already exists — pick another with -o <file>"
     fi
+    _aw_verb=Wrote
+    [ ! -e "${2}" ] || _aw_verb=Replaced
     mv -f "${_aw_tmp}" "${2}" || {
         rm -f "${_aw_tmp}"
         die "can't write ${2}"
     }
-    say "Wrote ${BOLD}${2}${RESET}"
+    say "${_aw_verb} ${BOLD}${2}${RESET}"
 }
 
 # The model names saved in model repositories for brand $1, one per line.

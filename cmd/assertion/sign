@@ -9,10 +9,10 @@ include assertion.sh
 include fzf.sh
 include keys.sh
 
-USAGE="usage: idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -]"
+USAGE="usage: idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>|-o -] [--force]"
 
 usage() {
-	help_heading "Usage:" "idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>]"
+	help_heading "Usage:" "idiot assertion sign <file.json> [-k <key>] [--chain] [-o <file>] [--force]"
 	echo >&2
 	say "Signs an unsigned assertion: checks the draft, checks in the store which"
 	say "account the key is registered to, signs with snap sign (which asks for"
@@ -25,6 +25,7 @@ usage() {
 	help_option "-k <key>" "The snap key to sign with (default: pick one; without a terminal: default)"
 	help_option "--chain" "Append the account and account-key assertions (snap sign --chain)"
 	help_option "-o <file>" "Write here (- for stdout; default: beside it, .model or .assert)"
+	help_option "--force" "Replace the signed file if it exists (to sign again after an edit)"
 }
 
 _cleanup() {
@@ -53,7 +54,7 @@ _pick_key() {
 }
 
 main() {
-	file='' key='' chain='' out=''
+	file='' key='' chain='' out='' force=0
 	case "${1:-}" in
 	'' | -h | --help | help)
 		usage
@@ -76,6 +77,7 @@ main() {
 			shift
 			;;
 		--chain) chain=--chain ;;
+		--force) force=1 ;;
 		-*) die "unknown option: ${1}" ;;
 		*)
 			[ -z "${file}" ] || die "${USAGE}"
@@ -110,7 +112,8 @@ main() {
 		*) out="${base}.assert" ;;
 		esac
 	fi
-	[ "${out}" = - ] || [ ! -e "${out}" ] || die "${out} already exists — pick another with -o <file>"
+	[ "${out}" = - ] || [ ! -e "${out}" ] || [ "${force}" -eq 1 ] ||
+		die "${out} already exists — replace it with --force, or pick another with -o <file>"
 
 	require snap "install snapd"
 	keys_local >"${work}/keys"
@@ -164,7 +167,7 @@ main() {
 	if [ "${out}" = - ]; then
 		cat "${work}/signed"
 	else
-		as_write "${work}/signed" "${out}"
+		as_write "${work}/signed" "${out}" "${force}"
 	fi
 
 	# the verdict, as idiot assertion show --remote gives it
