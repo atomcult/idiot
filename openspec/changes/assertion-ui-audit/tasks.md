@@ -38,5 +38,5 @@
 ## 5. Verify
 
 - [x] 5.1 `make test` passes
-- [ ] 5.2 After Lauren rebuilds the snap: bare-host assertion-writer on `local:`
+- [x] 5.2 After Lauren rebuilds the snap: bare-host assertion-writer on `local:`
 - [x] 5.3 `openspec validate --all`
