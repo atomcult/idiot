@@ -16,7 +16,7 @@
 
 ## 2. `--sign` on the command line
 
-- [ ] 2.1 In `cmd/assertion/new` and `cmd/assertion/edit`:
+- [x] 2.1 In `cmd/assertion/new` and `cmd/assertion/edit`:
   - parse `--sign`, `-k`, `--chain` and `--no-chain`;
   - refuse `--sign -o -`, `--sign` on a confdb-control, and `-k`/chain
     options without `--sign` and without a terminal;
@@ -33,15 +33,15 @@
   - `--no-chain`;
   - `--sign -o -` refused;
   - a failing stub leaving the draft and naming the retry.
-- [ ] 2.2 After a plain write in `share/assertion.sh` (`as_write`'s
+- [x] 2.2 After a plain write in `share/assertion.sh` (`as_write`'s
   callers in new and edit, not sign), say `Sign it with: idiot assertion
   sign <draft>`, or for a confdb-control the `idiot vm control` line.
   Unit-test the hint for a system-user written with `--no-edit`.
-- [ ] 2.3 Add `--sign --chain --no-chain` to completion (`-k` completes
+- [x] 2.3 Add `--sign --chain --no-chain` to completion (`-k` completes
   nothing, as now). Update `skills/using-idiot/references/commands.md`
   (the `assertion new`, `assertion edit` and `assertion sign` rows). Run
   `make check`.
-- [ ] 2.4 Commit: `feat(assertion): --sign writes and signs in one go`.
+- [x] 2.4 Commit: `feat(assertion): --sign writes and signs in one go`.
 
 ## 3. The `s` key in the sheet
 

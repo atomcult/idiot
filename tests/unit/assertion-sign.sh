@@ -79,3 +79,55 @@ rc=$?
 [ "${rc}" -eq 0 ] && grep -q '^signed: yes' "${w}/alice.assert" && grep -q 'Replaced' "${err}" &&
     ok "assertion sign --force: replaces it and says so" ||
     fail "assertion sign --force: rc ${rc}: $(head -n 2 "${err}")"
+
+# new --sign: the draft and the signed file, with --chain for a system-user
+rm -f "${w}"/bob.*
+: >"${SIGN_LOG}"
+user --set username=bob --sign -k brand-key >/dev/null
+rc=$?
+[ "${rc}" -eq 0 ] && [ -f "${w}/bob.json" ] && grep -q '^signed: yes' "${w}/bob.assert" &&
+    grep -q -- '--chain' "${SIGN_LOG}" && grep -q -- '-k brand-key' "${SIGN_LOG}" &&
+    ok "new --sign: writes the draft and signs it, with --chain for a system-user" ||
+    fail "new --sign: rc ${rc}, log '$(cat "${SIGN_LOG}")': $(head -n 3 "${err}")"
+
+rm -f "${w}"/bob.*
+: >"${SIGN_LOG}"
+user --set username=bob --sign --no-chain -k brand-key >/dev/null
+[ -f "${w}/bob.assert" ] && ! grep -q -- '--chain' "${SIGN_LOG}" &&
+    ok "new --sign --no-chain: no chain" ||
+    fail "new --sign --no-chain: log '$(cat "${SIGN_LOG}")'"
+
+rm -f "${w}"/bob.*
+out="$(user --set username=bob --sign -o -)"
+rc=$?
+[ "${rc}" -ne 0 ] && [ -z "${out}" ] && grep -q 'written to a file' "${err}" && [ ! -e "${w}/bob.json" ] &&
+    ok "new --sign -o -: refused before anything is written" ||
+    fail "new --sign -o -: rc ${rc}: $(head -n 2 "${err}")"
+
+rm -f "${w}"/bob.*
+SIGN_FAIL=1 user --set username=bob --sign -k brand-key >/dev/null
+rc=$?
+[ "${rc}" -ne 0 ] && [ -f "${w}/bob.json" ] && [ ! -e "${w}/bob.assert" ] &&
+    grep -q 'sign it later with: idiot assertion sign bob.json' "${err}" &&
+    ok "new --sign: a failed sign leaves the draft and says how to retry" ||
+    fail "new --sign failing: rc ${rc}: $(tail -n 2 "${err}")"
+
+rm -f "${w}"/bob.*
+user --set username=bob >/dev/null
+tail -n 1 "${err}" | grep -q 'Sign it with: idiot assertion sign bob.json' &&
+    ok "new: a plain write ends saying how to sign it" ||
+    fail "new hint: $(tail -n 1 "${err}")"
+
+out="$(run assertion new model --no-edit -k brand-key)"
+rc=$?
+[ "${rc}" -ne 0 ] && grep -q 'go with --sign' "${err}" &&
+    ok "new: -k without --sign and no terminal is refused" ||
+    fail "new -k alone: rc ${rc}: $(head -n 2 "${err}")"
+
+# edit --sign replaces the signed file beside it
+printf 'old\n' >"${w}/alice.assert"
+run assertion edit alice.json --no-edit --sign -k brand-key >/dev/null
+rc=$?
+[ "${rc}" -eq 0 ] && grep -q '^signed: yes' "${w}/alice.assert" && grep -q 'Replaced.*alice.assert' "${err}" &&
+    ok "edit --sign: replaces the signed file, saying so" ||
+    fail "edit --sign: rc ${rc}: $(tail -n 3 "${err}")"

@@ -42,6 +42,9 @@ usage() {
 	help_option "--delegate <op>=<views>[:<auths>]" "Confdb control: delegate views (a,b) to an operator (auth: operator-key, store)"
 	help_option "--name <vm>" "Confdb control: the device and its delegations from this VM"
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
+	help_option "--sign" "Sign it after writing (as idiot assertion sign; s in the sheet)"
+	help_option "-k <key>" "With --sign or s: the snap key to sign with (default: pick one)"
+	help_option "--chain / --no-chain" "With --sign or s: append the account and key (default: a system-user only)"
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
 	echo >&2
 	help_heading "Sheet keys:"
@@ -197,6 +200,14 @@ main() {
 			esac
 			shift
 			;;
+		--sign) as_sign=1 ;;
+		-k)
+			[ -n "${2:-}" ] || die "-k needs a key name (see: snap keys)"
+			as_sign_key="${2}"
+			shift
+			;;
+		--chain) as_chain=1 ;;
+		--no-chain) as_chain=0 ;;
 		--no-edit) no_edit=1 ;;
 		--classic)
 			[ "${type}" = model ] || die "--classic is for a model"
@@ -207,6 +218,7 @@ main() {
 		shift
 	done
 	[ -z "${from}" ] || [ -z "${from_store}" ] || die "--from and --from-store can't both be given"
+	as_sign_check "${type}" "${out}"
 	[ -z "${as_for}" ] || ! grep -Eq '^--set	until=' "${work}/opts" ||
 		die "give only one of --for and until (--set until=…)"
 	[ -z "${from_store}" ] || [ "${type}" != system-user ] ||
@@ -279,5 +291,6 @@ main() {
 	fi
 	[ -n "${out}" ] || out="$(as_default_name "${work}/draft.json")"
 	as_write "${work}/draft.json" "${out}"
+	as_after_write 0
 }
 main "$@"

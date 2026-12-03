@@ -35,6 +35,8 @@ as_init() {
     : >"${work}/pending"
     as_account_done=0
     as_account=''
+    # signing after writing (--sign, or s in the sheet): new and edit
+    as_sign=0 as_sign_key='' as_chain='' as_written=''
 }
 
 # Append record $1 with fields $2 [$3]; dies on a tab or newline in them.
@@ -1085,11 +1087,59 @@ as_write() {
     fi
     _aw_verb=Wrote
     [ ! -e "${2}" ] || _aw_verb=Replaced
+    as_written="${2}"
     mv -f "${_aw_tmp}" "${2}" || {
         rm -f "${_aw_tmp}"
         die "can't write ${2}"
     }
     say "${_aw_verb} ${BOLD}${2}${RESET}"
+}
+
+# Refuse sign options that can't work, before anything is asked or written:
+# --sign with -o - (a signed assertion goes to a file), --sign for type $1
+# confdb-control (the device signs it), and -k/--chain/--no-chain without
+# --sign when there is no terminal (no sheet to press s in). $2: -o's value.
+as_sign_check() {
+    if [ "${as_sign}" -eq 1 ]; then
+        [ "${2:-}" != - ] || die "a signed assertion is written to a file — leave out -o - to use --sign"
+        [ "${1}" != confdb-control ] ||
+            die "a confdb-control is signed by the device itself — apply it with: idiot vm control <vm> <file>"
+    elif [ -n "${as_sign_key}${as_chain}" ] && [ "${as_tty}" -eq 0 ]; then
+        die "-k, --chain and --no-chain go with --sign"
+    fi
+}
+
+# After the draft is written (as_written): sign it when asked (--sign, or s
+# in the sheet) with cmd/assertion/sign, replacing the signed file when $1
+# is 1 (edit); else say how to sign it. A system-user is signed with
+# --chain unless --no-chain. Exits with sign's status when it fails.
+as_after_write() {
+    _aaw_edit="${1:-0}"
+    [ -n "${as_written}" ] || return 0
+    case "${as_written}" in
+    *[!A-Za-z0-9._/+-]*) _aaw_w="$(shell_quote "${as_written}")" ;;
+    *) _aaw_w="${as_written}" ;;
+    esac
+    if [ "${as_sign}" -ne 1 ]; then
+        case "${as_type}" in
+        confdb-control) say "Apply it to a VM with: idiot vm control <vm> ${_aaw_w}" ;;
+        *) say "Sign it with: idiot assertion sign ${_aaw_w}" ;;
+        esac
+        return 0
+    fi
+    set -- "${as_written}"
+    [ -z "${as_sign_key}" ] || set -- "$@" -k "${as_sign_key}"
+    case "${as_chain}:${as_type}" in
+    1:* | :system-user) set -- "$@" --chain ;;
+    esac
+    _aaw_force=''
+    [ "${_aaw_edit}" != 1 ] || _aaw_force=--force
+    [ -z "${_aaw_force}" ] || set -- "$@" --force
+    _aaw_rc=0
+    "${IDIOT_ROOT}/cmd/assertion/sign" "$@" || _aaw_rc=$?
+    [ "${_aaw_rc}" -eq 0 ] && return 0
+    say "${YELLOW}!${RESET} the draft is written — sign it later with: idiot assertion sign ${_aaw_w}${_aaw_force:+ --force}"
+    exit "${_aaw_rc}"
 }
 
 # The model names saved in model repositories for brand $1, one per line.

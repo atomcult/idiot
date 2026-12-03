@@ -35,6 +35,9 @@ usage() {
 	help_option "--arch <arch>" "Target architecture (default: the model's, else UBUNTU_STORE_ARCH or the host's)"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
 	help_option "--no-edit" "Ask line by line, without the sheet or an editor"
+	help_option "--sign" "Sign it after writing (as idiot assertion sign; s in the sheet)"
+	help_option "-k <key>" "With --sign or s: the snap key to sign with (default: pick one)"
+	help_option "--chain / --no-chain" "With --sign or s: append the account and key (default: a system-user only)"
 	help_option "-o <file>" "Write here instead of back to <file.json> (- for stdout)"
 	echo >&2
 	say "The input can be a JSON draft or a signed assertion (a .model, or a"
@@ -97,6 +100,14 @@ main() {
 			esac
 			shift
 			;;
+		--sign) as_sign=1 ;;
+		-k)
+			[ -n "${2:-}" ] || die "-k needs a key name (see: snap keys)"
+			as_sign_key="${2}"
+			shift
+			;;
+		--chain) as_chain=1 ;;
+		--no-chain) as_chain=0 ;;
 		--no-edit) no_edit=1 ;;
 		-)
 			[ -z "${file}" ] || die "${USAGE}"
@@ -150,6 +161,7 @@ main() {
 	as_choose_ui
 	[ "${as_asking}" -eq 0 ] || [ "${type}" = system-user ] || require fzf "install fzf for the snap pickers"
 
+	as_sign_check "${type}" "${out}"
 	as_mode=edit as_type="${type}"
 	as_prefetch_all="${refresh}"
 	as_prefetch
@@ -188,5 +200,6 @@ main() {
 	else
 		as_write "${work}/draft.json" "$(as_default_name "${work}/draft.json")"
 	fi
+	as_after_write 1
 }
 main "$@"
