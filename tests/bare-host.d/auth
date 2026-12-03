@@ -69,7 +69,7 @@ mkdir -p "${whoami_dir}"
 rm -f "${auth}/.store.bare-auth"
 line="$(idiot auth list --tsv 2>"${work}/err" | grep '^bare-auth	')"
 exp="$(cat "${auth}/.expires.bare-auth" 2>/dev/null)"
-[ "${line}" = "$(printf 'bare-auth\tbareAuthAcct\t*\t%s\t' "${exp}")" ] && [ -n "${exp}" ] && [ ! -s "${work}/err" ] &&
+[ "${line}" = "$(printf 'bare-auth\tbareAuthAcct\t*\t%s\t\t' "${exp}")" ] && [ -n "${exp}" ] && [ ! -s "${work}/err" ] &&
 	ok "auth: list --tsv gives the cached account, * for no pairing, the expiry" ||
 	fail "auth: list --tsv: '${line}', stderr '$(cat "${work}/err")'"
 (umask 077 && printf 'store: \n' >"${auth}/.store.bare-auth")
