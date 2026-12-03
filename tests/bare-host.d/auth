@@ -62,7 +62,8 @@ cmp -s "${work}/out" "${auth}/bare-auth" &&
 
 # auth list --tsv: name, the cached account, the store (* with no pairing
 # recorded), the expiry, an empty state (the cache is newer than the
-# credential); on stdout only, without asking the store
+# credential), the cached username (none here); on stdout only, without
+# asking the store
 whoami_dir="${HOME}/snap/idiot/common/cache/whoami"
 mkdir -p "${whoami_dir}"
 (umask 077 && printf 'id: bareAuthAcct\n' >"${whoami_dir}/bare-auth")
