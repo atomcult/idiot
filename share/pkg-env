@@ -5,3 +5,4 @@
 vim-runtime VIMRUNTIME ${root}/usr/share/vim/vim91
 git GIT_EXEC_PATH ${root}/usr/lib/git-core
 libmagic-mgc MAGIC ${root}/usr/lib/file/magic.mgc
+cowsay COWPATH ${root}/usr/share/cowsay/cows
