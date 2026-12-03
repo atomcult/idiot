@@ -116,7 +116,7 @@ checks that need the host as skipped with `!`.
 - **THEN** an install line is `✗` naming `idiot-fetch` and the pkg commands that need it, with `make install` to rebuild it, and the exit status is 1
 
 ### Requirement: Tool and component checks
-For each command that needs host tools (`vm`, `vm --tpm`, `vm ssh`,
+For each command that needs host tools (`vm boot`, `vm boot --tpm`, `vm ssh`,
 `inspect image`, `inspect diff`, `inspect state`, `inspect snap`,
 `kernel`, `example`, `model update`, `assertion sign`, `auth keys`,
 `run --sudo`, `clean`), `idiot doctor` SHALL check every tool that
@@ -133,7 +133,7 @@ which components are installed and which are available.
 
 #### Scenario: Missing tool
 - **WHEN** the host has no swtpm and `idiot+tpm` is not installed
-- **THEN** a `!` line says `idiot vm --tpm` needs swtpm and suggests `snap install idiot+tpm` (under the snap) or the swtpm package
+- **THEN** a `!` line says `idiot vm boot --tpm` needs swtpm and suggests `snap install idiot+tpm` (under the snap) or the swtpm package
 
 #### Scenario: Source install
 - **WHEN** idiot is installed from source

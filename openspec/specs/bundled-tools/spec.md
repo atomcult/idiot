@@ -53,7 +53,7 @@ installed, including on Ubuntu Core.
 - **THEN** the bundled ltrace prints its version
 
 #### Scenario: armhf firmware
-- **WHEN** `idiot+vm` is installed on a host without qemu or firmware and the user runs `idiot vm --arch armhf image.img`
+- **WHEN** `idiot+vm` is installed on a host without qemu or firmware and the user runs `idiot vm boot --arch armhf image.img`
 - **THEN** it boots with the component's armhf UEFI firmware, as before core26
 
 #### Scenario: idiot pkg's tools without the component

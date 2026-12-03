@@ -18,7 +18,7 @@ it, it SHALL say on stderr that it is emulating the CPU because it can't
 use `/dev/kvm`, naming the `kvm` group, and boot.
 
 #### Scenario: arm64 image on an amd64 host
-- **WHEN** the user runs `idiot vm --arch arm64 core-arm64.img` on an amd64 host
+- **WHEN** the user runs `idiot vm boot --arch arm64 core-arm64.img` on an amd64 host
 - **THEN** QEMU emulates a 64-bit arm64 CPU and the image's firmware starts
 
 #### Scenario: Native with KVM
@@ -44,7 +44,7 @@ neither, it SHALL fail naming the package that provides it and the `vm`
 component.
 
 #### Scenario: No secure boot on arm64
-- **WHEN** the user runs `idiot vm --arch arm64 --no-sb image.img`
+- **WHEN** the user runs `idiot vm boot --arch arm64 --no-sb image.img`
 - **THEN** the VM boots non-secure-boot UEFI firmware
 
 #### Scenario: Firmware missing
@@ -52,16 +52,16 @@ component.
 - **THEN** the command fails naming `qemu-efi-aarch64` and `snap install idiot+vm`
 
 #### Scenario: Secure boot unavailable
-- **WHEN** the user runs `idiot vm --arch armhf image.img`
+- **WHEN** the user runs `idiot vm boot --arch armhf image.img`
 - **THEN** it says no secure boot firmware exists for armhf and boots armhf's UEFI firmware
 
 #### Scenario: i386 with the default secure boot
-- **WHEN** the user runs `idiot vm --arch i386 image.img`
+- **WHEN** the user runs `idiot vm boot --arch i386 image.img`
 - **THEN** it says i386 boots QEMU's BIOS without secure boot, and the VM boots instead of failing with "UEFI firmware is not supported"
 
 #### Scenario: Firmware from the component
 - **WHEN** the host has no OVMF and `idiot+vm` is installed
-- **THEN** `idiot vm image.img` boots with secure boot using the component's firmware
+- **THEN** `idiot vm boot image.img` boots with secure boot using the component's firmware
 
 ### Requirement: Emulated TPM lifetime
 With `--tpm`, the emulated TPM SHALL run only for the lifetime of the VM: it
@@ -80,19 +80,19 @@ when the host has none. A missing emulator SHALL fail naming
 `snap install idiot+vm`, and a missing swtpm `snap install idiot+tpm`.
 
 #### Scenario: VM on Ubuntu Core
-- **WHEN** an Ubuntu Core device has `idiot+vm` and `idiot+tpm` installed and the user runs `idiot vm --tpm core.img`
+- **WHEN** an Ubuntu Core device has `idiot+vm` and `idiot+tpm` installed and the user runs `idiot vm boot --tpm core.img`
 - **THEN** the image boots with secure boot and an emulated TPM, with no host packages installed
 
 #### Scenario: Foreign architecture from the component
-- **WHEN** the host has no qemu, `idiot+vm` is installed, and the user runs `idiot vm --arch riscv64 --no-sb image.img` on an amd64 host
+- **WHEN** the host has no qemu, `idiot+vm` is installed, and the user runs `idiot vm boot --arch riscv64 --no-sb image.img` on an amd64 host
 - **THEN** the component's `qemu-system-riscv64` boots the image with the component's RISC-V firmware
 
 #### Scenario: No emulator
 - **WHEN** the host has no qemu and `idiot+vm` is not installed
-- **THEN** `idiot vm image.img` fails naming `snap install idiot+vm`
+- **THEN** `idiot vm boot image.img` fails naming `snap install idiot+vm`
 
 #### Scenario: TPM without swtpm
-- **WHEN** the host has no swtpm, `idiot+tpm` is not installed, and the user runs `idiot vm --tpm image.img`
+- **WHEN** the host has no swtpm, `idiot+tpm` is not installed, and the user runs `idiot vm boot --tpm image.img`
 - **THEN** the command fails naming `snap install idiot+tpm` before starting qemu
 
 ### Requirement: Saved UEFI variables
@@ -108,7 +108,7 @@ directory, an unknown VM, a state directory without `fw_vars.fd`, or a
 file that isn't a variable store SHALL fail with an error on stderr.
 
 #### Scenario: Secure boot keys of a VM
-- **WHEN** a VM was booted with `idiot vm --state-dir ./state image.img` (secure boot) and the user runs `idiot vm vars ./state`
+- **WHEN** a VM was booted with `idiot vm boot --state-dir ./state image.img` (secure boot) and the user runs `idiot vm vars ./state`
 - **THEN** stdout lists the VM's variables, with PK, KEK and db showing the enrolled certificates' subjects (for Ubuntu's OVMF: the Ubuntu OVMF key and Microsoft's KEK and UEFI CAs)
 
 #### Scenario: Named VM
@@ -155,7 +155,7 @@ directory SHALL be
 `${IDIOT_DATA_HOME}/vm/<name>`, or the directory given with
 `--state-dir <dir>`, which the VM's name SHALL then refer to until the VM
 is deleted. State directories and the files in them SHALL be readable and
-writable by the user only. `idiot vm --name <name>` without an image SHALL
+writable by the user only. `idiot vm boot --name <name>` without an image SHALL
 boot that existing VM again with its recorded settings. `--tpm`/`--no-tpm`,
 `--gfx`/`--no-gfx`, `--ssh-port` and `--port` given on the command line
 SHALL replace the recorded ones; the image, `--arch`, `--sb`/`--no-sb` and
@@ -166,43 +166,43 @@ SHALL fail, naming its ssh port. Booting a VM that another `idiot vm boot`
 is still starting SHALL fail saying so, before anything is written.
 
 #### Scenario: Today's invocation
-- **WHEN** the user runs `idiot vm ubuntu-core-24-amd64.img`
+- **WHEN** the user runs `idiot vm boot ubuntu-core-24-amd64.img`
 - **THEN** the image boots as the VM `ubuntu-core-24-amd64`, with its state in `${IDIOT_DATA_HOME}/vm/ubuntu-core-24-amd64`
 
 #### Scenario: Two VMs from one image
-- **WHEN** the user runs `idiot vm --name a core.img` in one terminal and `idiot vm --name b core.img` in another
+- **WHEN** the user runs `idiot vm boot --name a core.img` in one terminal and `idiot vm boot --name b core.img` in another
 - **THEN** both VMs run at the same time, each with its own disk overlay, UEFI variables, TPM state and ssh port
 
 #### Scenario: Boot again by name
-- **WHEN** the VM `gadget-test` was booted with `--tpm --arch arm64` and has stopped, and the user runs `idiot vm --name gadget-test`
+- **WHEN** the VM `gadget-test` was booted with `--tpm --arch arm64` and has stopped, and the user runs `idiot vm boot --name gadget-test`
 - **THEN** it boots the same image again for arm64 with its TPM, with what the guest wrote last time
 
 #### Scenario: Different image
-- **WHEN** the VM `a` was created from `core.img` and the user runs `idiot vm --name a other.img`
+- **WHEN** the VM `a` was created from `core.img` and the user runs `idiot vm boot --name a other.img`
 - **THEN** the command fails naming `core.img` and `idiot vm delete a`, and nothing is booted
 
 #### Scenario: Different architecture
-- **WHEN** the VM `a` was created for amd64 and the user runs `idiot vm --name a --arch arm64`
+- **WHEN** the VM `a` was created for amd64 and the user runs `idiot vm boot --name a --arch arm64`
 - **THEN** the command fails naming `amd64` and `idiot vm delete a`
 
 #### Scenario: Unknown architecture
-- **WHEN** no VM `core` exists and the user runs `idiot vm --arch x86 core.img`
+- **WHEN** no VM `core` exists and the user runs `idiot vm boot --arch x86 core.img`
 - **THEN** the command fails saying `x86` isn't an architecture `idiot vm` boots and listing amd64, arm64, armhf, i386 and riscv64, and no VM `core` exists afterwards
 
 #### Scenario: Already running
-- **WHEN** the VM `a` is running and the user runs `idiot vm --name a`
+- **WHEN** the VM `a` is running and the user runs `idiot vm boot --name a`
 - **THEN** the command fails saying `a` is running, with its ssh port
 
 #### Scenario: Booted twice at once
-- **WHEN** the user runs `idiot vm --name a core.img` in two terminals at the same moment
+- **WHEN** the user runs `idiot vm boot --name a core.img` in two terminals at the same moment
 - **THEN** one boots the VM and the other fails saying `a` is being booted, and only one qemu runs for `a`
 
 #### Scenario: Invalid name
-- **WHEN** the user runs `idiot vm --name '../x' core.img`
+- **WHEN** the user runs `idiot vm boot --name '../x' core.img`
 - **THEN** the command fails saying the name is invalid, and nothing is created
 
 #### Scenario: Explicit state directory
-- **WHEN** the user runs `idiot vm --tpm --state-dir ./state core.img`
+- **WHEN** the user runs `idiot vm boot --tpm --state-dir ./state core.img`
 - **THEN** the TPM state and UEFI variables are kept in `./state`, and `idiot vm list` shows the VM `core`
 
 ### Requirement: Disk overlay
@@ -220,11 +220,11 @@ base. A missing image SHALL fail naming the path the VM was created from.
 - **THEN** `core.img` is byte-for-byte what it was before, and booting the VM again continues from where the guest left off
 
 #### Scenario: Writing the image
-- **WHEN** the user runs `idiot vm --in-place core.img` and the guest completes its first boot
+- **WHEN** the user runs `idiot vm boot --in-place core.img` and the guest completes its first boot
 - **THEN** `core.img` holds the booted system, and `idiot inspect image core.img` reports `First boot: complete`
 
 #### Scenario: Image replaced underneath
-- **WHEN** the user decompresses a new `core.img` over the one the VM `core` was created from and runs `idiot vm core.img`
+- **WHEN** the user decompresses a new `core.img` over the one the VM `core` was created from and runs `idiot vm boot core.img`
 - **THEN** the command fails naming `idiot vm reset core`, and the overlay is not used
 
 ### Requirement: SSH port per VM
@@ -239,23 +239,23 @@ that is not free SHALL fail before qemu starts. The same holds for the
 host ports of `--port` forwards.
 
 #### Scenario: First VM
-- **WHEN** no VM is running, 8022 is free, and the user runs `idiot vm core.img`
+- **WHEN** no VM is running, 8022 is free, and the user runs `idiot vm boot core.img`
 - **THEN** the VM's ssh is forwarded from host port 8022
 
 #### Scenario: Second VM
-- **WHEN** the VM `a` is running on 8022 and the user runs `idiot vm --name b core.img`
+- **WHEN** the VM `a` is running on 8022 and the user runs `idiot vm boot --name b core.img`
 - **THEN** `b` is forwarded from a different free port, which idiot says and `idiot vm list` shows
 
 #### Scenario: Two boots at once
-- **WHEN** no VM is running and the user starts `idiot vm --detach --name a core.img` and `idiot vm --detach --name b core.img` at the same moment
+- **WHEN** no VM is running and the user starts `idiot vm boot --detach --name a core.img` and `idiot vm boot --detach --name b core.img` at the same moment
 - **THEN** `a` and `b` get different ssh ports, and both VMs start
 
 #### Scenario: Port taken
-- **WHEN** something listens on 9000 and the user runs `idiot vm --ssh-port 9000 core.img`
+- **WHEN** something listens on 9000 and the user runs `idiot vm boot --ssh-port 9000 core.img`
 - **THEN** the command fails saying port 9000 is in use, and qemu is not started
 
 #### Scenario: Port taken, host without Python
-- **WHEN** the host has no python3, something listens on 9000, and the user runs `idiot vm --ssh-port 9000 core.img`
+- **WHEN** the host has no python3, something listens on 9000, and the user runs `idiot vm boot --ssh-port 9000 core.img`
 - **THEN** the command fails saying port 9000 is in use, and qemu is not started
 
 ### Requirement: Listing VMs
@@ -321,7 +321,7 @@ Resetting a running VM SHALL fail, naming `idiot vm stop <name>`. For an
 that the image itself cannot be reset.
 
 #### Scenario: Freshly flashed
-- **WHEN** the VM `a` has completed its first boot and the user runs `idiot vm stop a`, `idiot vm reset a` and `idiot vm --name a`
+- **WHEN** the VM `a` has completed its first boot and the user runs `idiot vm stop a`, `idiot vm reset a` and `idiot vm boot --name a`
 - **THEN** the guest runs install mode again, as on a newly flashed device, from the unchanged image
 
 #### Scenario: Running VM
@@ -532,7 +532,7 @@ VM, naming `idiot vm stop <vm>`, and SHALL change nothing; there are no
 snapshots of running VMs. `create` and `restore` SHALL refuse a VM created
 with `--in-place`, saying that snapshots need a disk overlay. `create`
 SHALL refuse a VM that has no disk overlay yet (never booted, or reset
-since), naming `idiot vm --name <vm>` to boot it. `list` SHALL work
+since), naming `idiot vm boot --name <vm>` to boot it. `list` SHALL work
 whether or not the VM is running.
 
 #### Scenario: Running VM
@@ -545,7 +545,7 @@ whether or not the VM is running.
 
 #### Scenario: Never booted
 - **WHEN** the VM `a` was reset and the user runs `idiot vm snapshot create --name a clean`
-- **THEN** the command fails naming `idiot vm --name a`
+- **THEN** the command fails naming `idiot vm boot --name a`
 
 #### Scenario: Listing while running
 - **WHEN** the VM `a` is running and has the snapshot `clean`
@@ -722,7 +722,7 @@ same architecture and channel. Download progress SHALL go to stderr.
 - **THEN** the snap is downloaded and verified, no assertions are fetched, and it is installed with `--dangerous`
 
 ### Requirement: Detached VMs
-`idiot vm boot --detach` (and `idiot vm --detach <image>`) SHALL start the
+`idiot vm boot --detach` (and `idiot vm boot --detach <image>`) SHALL start the
 VM in the background and return once QEMU has started it, leaving the VM
 running after the command, and the shell it ran in, have gone. It SHALL
 check and refuse what a foreground boot checks and refuses, and fail with
@@ -791,7 +791,7 @@ image. VMs booting from overlays of one image SHALL run side by side.
 - **THEN** the command fails saying `a` writes `core.img` in place, and qemu is not started
 
 ### Requirement: VM size
-`idiot vm boot` (and `idiot vm <image>`) SHALL take `--memory <size>`, a
+`idiot vm boot` (and `idiot vm boot <image>`) SHALL take `--memory <size>`, a
 number of megabytes or a number followed by `M` or `G`, and `--cpus <n>`. A
 VM SHALL get 2 GB of memory and all of the host's CPUs unless told
 otherwise. The values a boot is given SHALL be recorded in the VM's
@@ -852,11 +852,11 @@ An existing VM whose recorded image is now compressed SHALL fail the same
 way.
 
 #### Scenario: cdimage's download
-- **WHEN** the user runs `idiot vm ubuntu-core-24-amd64.img.xz`
+- **WHEN** the user runs `idiot vm boot ubuntu-core-24-amd64.img.xz`
 - **THEN** the command fails saying the image is xz-compressed and naming `xz -dk ubuntu-core-24-amd64.img.xz`, and no VM is created
 
 #### Scenario: Misleading name
-- **WHEN** `core.img` is a gzip file and the user runs `idiot vm core.img`
+- **WHEN** `core.img` is a gzip file and the user runs `idiot vm boot core.img`
 - **THEN** the command fails naming `gzip -dc core.img > core.img.raw`, and qemu is not started
 
 ### Requirement: A system user at first boot

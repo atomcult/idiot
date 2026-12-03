@@ -211,7 +211,7 @@ status becomes the wrapper's. Outside a snap every command SHALL run
 directly.
 
 #### Scenario: VM from the snap
-- **WHEN** idiot is installed as a snap and the user runs `idiot vm --arch arm64`
+- **WHEN** idiot is installed as a snap and the user runs `idiot vm boot --arch arm64`
 - **THEN** QEMU runs from the user's shell, outside confinement, and the wrapper returns QEMU's exit status
 
 #### Scenario: State-only command
@@ -247,7 +247,7 @@ directly.
 - **THEN** it goes through `snap run`, which hands the host form over, and the account's stores are listed
 
 #### Scenario: An older integration
-- **WHEN** a shell still has the function from before this change (it runs `/snap/bin/idiot`) and the user runs `idiot vm --arch arm64`
+- **WHEN** a shell still has the function from before this change (it runs `/snap/bin/idiot`) and the user runs `idiot vm boot --arch arm64`
 - **THEN** the confined idiot hands the command over in the eval file as before, and the shell is told its integration is from another version
 
 ### Requirement: Host environment from init
