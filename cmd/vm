@@ -3,7 +3,6 @@
 # idiot: host
 
 . "$(dirname "${0}")/../share/common.sh"
-include aliases.sh
 include arch.sh
 include creds.sh
 include lp.sh
@@ -1566,27 +1565,6 @@ do_snapshot() {
 	esac
 }
 
-# The old name of idiot vm logs --console: the VM is its argument there.
-do_console_log() {
-	alias_note "vm console-log" "vm logs --console"
-	_cl_args=''
-	_cl_name=''
-	for _cl_a in "$@"; do
-		case "${_cl_a}" in
-		-h | --help | help | -f | --follow | --previous)
-			_cl_args="${_cl_args} ${_cl_a}"
-			;;
-		-*) die "unknown option: ${_cl_a}" ;;
-		*)
-			[ -z "${_cl_name}" ] || die "usage: idiot vm logs --console [--name <name>] [-f] [--previous]"
-			_cl_name="${_cl_a}"
-			;;
-		esac
-	done
-	# shellcheck disable=SC2086 # the flags split on purpose; none has spaces
-	do_logs --console ${_cl_args} ${_cl_name:+--name "${_cl_name}"}
-}
-
 # Print VM $1's serial console log: $2 is the file (serial.log, or
 # serial.log.1 for the previous boot), $3 1 to keep following it.
 _console_log() {
@@ -2559,10 +2537,6 @@ main() {
 	snapshot)
 		shift
 		do_snapshot "$@"
-		;;
-	console-log)
-		shift
-		do_console_log "$@"
 		;;
 	ssh)
 		shift

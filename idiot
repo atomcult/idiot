@@ -107,7 +107,7 @@ _counted() {
 main() {
 	# only a run started by run_confined (inside the snap) was counted
 	[ -n "${SNAP:-}" ] || unset IDIOT_COUNTED
-	# Tab completion (idiot init's functions): before aliases, counting,
+	# Tab completion (idiot init's functions): before counting,
 	# the expiry warning or any wrapper check; never fails, never talks
 	if [ "${1:-}" = __complete ]; then
 		shift
@@ -124,20 +124,6 @@ main() {
 		*) break ;;
 		esac
 	done
-
-	# an old command name runs as the new one, saying so
-	include aliases.sh
-	if _alias="$(alias_resolve "$@")"; then
-		_alias_n="${_alias%%|*}"
-		_alias_new="${_alias#*|}"
-		_alias_old="${1}"
-		[ "${_alias_n}" -eq 1 ] || _alias_old="${1} ${2}"
-		alias_note "${_alias_old}" "${_alias_new}"
-		shift "${_alias_n}"
-		# shellcheck disable=SC2086 # the new words split on purpose
-		set -- ${_alias_new} "$@"
-		unset _alias _alias_n _alias_new _alias_old
-	fi
 
 	cmd="${1:-}"
 	[ $# -ge 1 ] && shift

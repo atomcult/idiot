@@ -5,7 +5,8 @@
 # Checks that help for every leaf and group in the installed cmd/ tree,
 # and vm's own subcommands, prints without the wrapper (confined: nothing
 # to hand off), wherever -h/--help is before --, and that everything else
-# still asks for idiot init.
+# still asks for idiot init. The main help lists every command once, and
+# no help lists a removed command name.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -57,3 +58,27 @@ for words in "store channels core" "vm -- --help" "run ls --help"; do
 	*) fail "help: idiot ${words} ran without the wrapper: $(printf '%s' "${out}" | head -1)" ;;
 	esac
 done
+
+# the main help lists every command once; no help lists a removed name
+help="$(idiot help 2>&1)"
+missing=''
+for c in /snap/idiot/current/lib/idiot/cmd/*; do
+	c="${c##*/}"
+	[ "$(printf '%s\n' "${help}" | grep -c "^  ${c} ")" -eq 1 ] || missing="${missing} ${c}"
+done
+[ "$(printf '%s\n' "${help}" | grep -c '^  version ')" -eq 1 ] || missing="${missing} version"
+[ -z "${missing}" ] &&
+	ok "help: idiot help lists every command once" ||
+	fail "help: idiot help is missing or repeats:${missing}"
+stale=''
+for g in "" store inspect auth clean vm assertion; do
+	# shellcheck disable=SC2086 # an empty group is the main help
+	idiot ${g} help 2>&1 | grep -qE '^  (roles|login|logout|console-log|all) ' && stale="${stale} ${g:-main}"
+done
+idiot assertion help 2>&1 | grep -qE '^  (pick|repos) ' && stale="${stale} assertion"
+for g in store inspect; do
+	idiot "${g}" help 2>&1 | grep -qE '^  assertion ' && stale="${stale} ${g}"
+done
+[ -z "${stale}" ] &&
+	ok "help: no help lists a removed name" ||
+	fail "help: removed names in the help of:${stale}"

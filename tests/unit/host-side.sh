@@ -39,9 +39,9 @@ r="$(host store use prod)"
     ok "host side: a confined command runs through snap run, counted once here" ||
     fail "host side: store use: '${r}', count ${c0} -> $(count)"
 r="$(host auth login work)"
-[ "${r}" = "auth use work|1" ] &&
-    ok "host side: an alias resolved before deciding" ||
-    fail "host side: alias: '${r}'"
+[ "${r}" = - ] &&
+    ok "host side: an unknown subcommand fails here, with no snap run" ||
+    fail "host side: unknown subcommand: '${r}'"
 [ "$(host status)" = "status|1" ] && [ "$(host init bash)" = "init bash|1" ] &&
     ok "host side: status and init run confined" ||
     fail "host side: status/init: '$(host status)' '$(host init bash)'"

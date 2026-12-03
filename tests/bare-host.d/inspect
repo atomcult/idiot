@@ -10,8 +10,7 @@
 # -d, holding the synthetic state.json pushed beside this check), checks
 # inspect image points to inspect state, inspect image --extract-state and
 # inspect state redact it, read it from a file, stdin, the image, a qcow2
-# overlay (with idiot+vm) and --local, and fail as they should; and the
-# inspect changes alias opens the explorer.
+# overlay (with idiot+vm) and --local, and fail as they should.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -304,17 +303,6 @@ rc=$?
 	! leaks "${work}/ui.tty" &&
 	ok "inspect state: the explorer opens, filters, goes back and quits, the terminal restored" ||
 	fail "inspect state: explorer: rc ${rc}, $(tr -d '\r' <"${work}/ui.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
-# inspect changes: the alias opens this machine's state at the Changes tab
-changes="bash -c 'eval \"\$(idiot init bash)\" && stty cols 100 rows 30 && idiot inspect changes'"
-(
-	sleep 4
-	printf 'q'
-) | script -qfec "${changes}" /dev/null >"${work}/changes.tty" 2>&1
-rc=$?
-[ "${rc}" -eq 0 ] && grep -aq "is now 'idiot inspect state --local --view changes'" "${work}/changes.tty" &&
-	grep -aq $'\e\\[?1049l' "${work}/changes.tty" && grep -aq 'Changes' "${work}/changes.tty" &&
-	ok "inspect changes: notes the new name, opens the explorer and quits" ||
-	fail "inspect changes: rc ${rc}, $(tr -d '\r' <"${work}/changes.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
 small="bash -c 'eval \"\$(idiot init bash)\" && stty cols 50 rows 12 && idiot inspect state ${fixture}'"
 out="$(script -qfec "${small}" /dev/null </dev/null 2>&1)"
 printf '%s\n' "${out}" | grep -q 'at least 60×16 .*--json or -o' &&
