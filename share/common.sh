@@ -432,7 +432,7 @@ snap_root() {
 }
 
 # The snap's components, in the order they're searched and listed.
-IDIOT_COMPONENTS='core vm tpm network hardware boot debug'
+IDIOT_COMPONENTS='core vm tpm network hardware boot debug pkg'
 
 # The directory holding the components of the snap revision in use. snapd
 # links /snap/<instance>/components/<snap revision>/<name> to each

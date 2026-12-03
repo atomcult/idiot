@@ -11,12 +11,12 @@
 
 ## 2. idiot pkg finds its component
 
-- [ ] 2.1 `share/common.sh`: `IDIOT_COMPONENTS` gains `pkg`
-- [ ] 2.2 `share/pkg.sh`: `PKG_SHARE` under the component; `pkg_require_snap` names `idiot+pkg`; dpkg-deb and patchelf through the components (`pkg` before `debug` for patchelf)
-- [ ] 2.3 `cmd/pkg/provides`, `cmd/doctor`: the component's index path; doctor's pkg checks with the component, a note without it when packages are installed
-- [ ] 2.4 `tests/unit/`: `idiot pkg` under a simulated snap without the component fails naming `idiot+pkg`; with a stub component it finds the index
-- [ ] 2.5 CLAUDE.md (components, `share/pkg/` notes), `cmd/pkg/help`, the using-idiot skill: `idiot pkg` needs `idiot+pkg`
-- [ ] 2.6 `make check`, then commit `feat(pkg): read the index and tools from the pkg component`
+- [x] 2.1 `share/common.sh`: `IDIOT_COMPONENTS` gains `pkg`
+- [x] 2.2 `share/pkg.sh`: `PKG_SHARE` under the component; `pkg_require_snap` names `idiot+pkg`; dpkg-deb and patchelf through the components (`pkg` before `debug` for patchelf)
+- [x] 2.3 `cmd/pkg/provides`, `cmd/doctor`: the component's index path; doctor's pkg checks with the component, a note without it when packages are installed
+- [x] 2.4 `tests/unit/`: `idiot pkg` under a simulated snap without the component fails naming `idiot+pkg`; with a stub component it finds the index
+- [x] 2.5 CLAUDE.md (components, `share/pkg/` notes), `cmd/pkg/help`, the using-idiot skill: `idiot pkg` needs `idiot+pkg`
+- [x] 2.6 `make check`, then commit `feat(pkg): read the index and tools from the pkg component`
 
 ## 3. Verify
 

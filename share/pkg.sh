@@ -2,12 +2,13 @@
 # share/pkg.sh - idiot pkg: Ubuntu archive packages in a per-user prefix
 # Source this file; do not execute directly.
 #
-# The snap ships its base's release pocket (resolute, for core26) as
-# idiot's index (share/pkg/release.idx.xz, share/pkg/source); -updates and
-# -security are fetched live, checked with gpgv against the Ubuntu archive
-# keyring the snap ships, and merged with it, every version kept. Packages
-# resolve against what the base ships (its dpkg.yaml), unpack with the
-# snap's dpkg-deb (no maintainer scripts), are patched like the components
+# The snap's pkg component (idiot+pkg) ships its base's release pocket
+# (resolute, for core26) as idiot's index (share/pkg/release.idx.xz,
+# share/pkg/source) with dpkg-deb and patchelf; -updates and -security are
+# fetched live, checked with gpgv against the Ubuntu archive keyring the
+# snap ships, and merged with it, every version kept. Packages resolve
+# against what the base ships (its dpkg.yaml), unpack with the component's
+# dpkg-deb (no maintainer scripts), are patched like the components
 # (libexec/patchelf-host) and get a launcher each in pkg/bin.
 #
 #   ${IDIOT_PKG_DIR}     root/ (unpacked files), bin/ (launchers),
@@ -27,16 +28,30 @@
 
 IDIOT_PKG_DIR="${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}"
 IDIOT_PKG_CACHE="${IDIOT_PKG_CACHE:-${IDIOT_CACHE_DIR}/pkg}"
-PKG_SHARE="${IDIOT_ROOT}/share/pkg"
+# the pkg component's root (nothing for a source install) and its indexes
+PKG_COMP=''
+[ -z "$(snap_root)" ] || PKG_COMP="$(snap_components_root)/pkg"
+PKG_SHARE="${PKG_COMP:-${IDIOT_ROOT}}/share/pkg"
 PKG_BASE="${IDIOT_BASE_DIR}"
 PKG_POCKETS='updates security'
 # Ubuntu's components (a source's come from its own source file)
 PKG_COMPONENTS='main restricted universe multiverse'
 
-# Die unless idiot pkg can work here: the snap, with its index.
+# Die unless idiot pkg can work here: the snap, with its pkg component.
 pkg_require_snap() {
-    [ -n "$(snap_root)" ] && [ -f "${PKG_SHARE}/release.idx.xz" ] ||
-        die "idiot pkg comes with the snap (snap install idiot)"
+    [ -n "$(snap_root)" ] || die "idiot pkg comes with the snap (snap install idiot)"
+    [ -f "${PKG_SHARE}/release.idx.xz" ] ||
+        die "idiot pkg needs its component — install it with: snap install $(snap_instance)+pkg"
+}
+
+# The pkg component's copy of tool $1 (dpkg-deb, patchelf), else
+# tool_path's (the host's, then any component's); fails without one.
+pkg_tool() {
+    if [ -n "${PKG_COMP}" ] && [ -x "${PKG_COMP}/usr/bin/${1}" ]; then
+        printf '%s' "${PKG_COMP}/usr/bin/${1}"
+    else
+        tool_path "${1}"
+    fi
 }
 
 # Value of key $1 in share/pkg/source (archive, snapshot, timestamp, arch).
@@ -76,11 +91,10 @@ pkg_src_exists() {
     [ -f "${IDIOT_PKG_DIR}/sources/$(pkg_src_id "${1}")/source" ]
 }
 
-# The dpkg-deb idiot pkg uses: the snap's (core26 has none), else the host's.
+# The dpkg-deb idiot pkg uses: the pkg component's (core26 has none),
+# else the host's.
 pkg_dpkg_deb() {
-    _pdd="$(snap_root)/host/bin/dpkg-deb"
-    [ -x "${_pdd}" ] || _pdd="$(tool_path dpkg-deb)" || return 1
-    printf '%s' "${_pdd}"
+    pkg_tool dpkg-deb
 }
 
 # Where the index lines of the local .deb files a command was given go
@@ -738,13 +752,9 @@ pkg_apply() {
     _pa_archive="$(pkg_source archive)"
     _pa_snapshot="$(pkg_source snapshot)"
     _pa_ts="$(pkg_source timestamp)"
-    # the snap's (core26 has none), else the host's
-    _pa_dpkg="$(snap_root)/host/bin/dpkg-deb"
-    [ -x "${_pa_dpkg}" ] || _pa_dpkg="$(tool_path dpkg-deb)" ||
-        missing_tool dpkg-deb "install the dpkg package"
-    _pa_patchelf="$(snap_root)/host/bin/patchelf"
-    [ -x "${_pa_patchelf}" ] || _pa_patchelf="$(tool_path patchelf)" ||
-        missing_tool patchelf
+    # the pkg component's (core26 has neither), else the host's
+    _pa_dpkg="$(pkg_tool dpkg-deb)" || missing_tool dpkg-deb "install the dpkg package"
+    _pa_patchelf="$(pkg_tool patchelf)" || missing_tool patchelf
     _pa_relink="$(pkg_script relink)" || die "relink not found in ${IDIOT_ROOT}"
     _pa_pe="$(pkg_script patchelf-host)" || die "patchelf-host not found in ${IDIOT_ROOT}"
     _pa_triplet="$(pkg_triplet)" || die "unknown architecture $(pkg_source arch)"

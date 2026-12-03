@@ -1,0 +1,28 @@
+#!/bin/bash
+# tests/bare-host.d/pkg-gone - idiot pkg after idiot+pkg is removed, as a user
+#
+# Run after pkg, with the pkg component removed (bare-host does that as
+# root): ripgrep, installed by pkg, still runs; every pkg subcommand but
+# help fails naming idiot+pkg; doctor says the component is missing.
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+o="$(idiot run rg --version 2>&1 </dev/null)" &&
+	ok "pkg-gone: an installed package runs without the component" ||
+	fail "pkg-gone: rg: $(printf '%s' "${o}" | head -2)"
+
+for c in "install tmux" "list" "search ripgrep" "provides rg"; do
+	# shellcheck disable=SC2086 # the subcommand and its argument
+	o="$(idiot pkg ${c} 2>&1 </dev/null)" && rc=0 || rc=$?
+	[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'snap install idiot+pkg' &&
+		ok "pkg-gone: pkg ${c} says to install idiot+pkg" ||
+		fail "pkg-gone: pkg ${c}: rc ${rc}: ${o}"
+done
+idiot pkg --help >/dev/null 2>&1 &&
+	ok "pkg-gone: pkg --help still works" || fail "pkg-gone: pkg --help failed"
+
+o="$(idiot doctor 2>&1)"
+printf '%s' "${o}" | grep -q 'pkg component is not installed' &&
+	ok "pkg-gone: doctor says the pkg component is missing" ||
+	fail "pkg-gone: doctor: $(printf '%s\n' "${o}" | sed -n '/Packages/,/^$/p')"

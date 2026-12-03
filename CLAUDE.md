@@ -32,7 +32,8 @@ idiot. Outside a snap every command runs directly.
   `snap_app`, `require`'s fallback); host tools run with the user's
   environment.
 - Bundled tools live in the snap's optional components (`core vm tpm
-  network hardware boot debug`, `IDIOT_COMPONENTS`), each mounted at
+  network hardware boot debug pkg`, `IDIOT_COMPONENTS`; `pkg` also holds
+  idiot pkg's indexes in `share/pkg/`), each mounted at
   `/snap/<instance>/components/<rev>/<name>`. The snap build writes an
   index per component to `share/components/<name>` (one tool per line),
   so a missing tool's error names its component even when it isn't
@@ -134,8 +135,9 @@ share/           # sourced helper modules (never executed directly)
   pkg-env        # <package> <VAR> <value>: variables pkg launchers set
                  #   (sources live in IDIOT_PKG_DIR/sources/<id>/: source
                  #   file, keyring.gpg; cmd/pkg/source/ manages them)
-  pkg/           # (snap build) release.idx.xz, source: the base's
-                 #   series' index (resolute, for core26)
+  pkg/           # (snap build, in the pkg component as share/pkg:
+                 #   PKG_SHARE) release.idx.xz, commands.idx.xz, source:
+                 #   the base's series' index (resolute, for core26)
   profiles.sh    # IDIOT_PROFILES_DIR, read_profile (PF_* vars, never
                  #   sourced), profile_problem/_summary/_drift
   snapcache.sh   # completion's snap cache: the store commands record the

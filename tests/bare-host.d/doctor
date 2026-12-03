@@ -59,7 +59,7 @@ fi
 printf '%s\n' "${out}" | grep -q "✓ ${qemu} *vm component" &&
 	printf '%s\n' "${out}" | grep -q '✓ swtpm *tpm component' &&
 	ok "doctor: tools from components" || fail "doctor: $(printf '%s\n' "${out}" | grep -E "${qemu}|swtpm")"
-printf '%s\n' "${out}" | grep -q '✓ components *installed: core vm tpm network hardware boot debug' &&
+printf '%s\n' "${out}" | grep -q '✓ components *installed: core vm tpm network hardware boot debug pkg' &&
 	ok "doctor: component list" || fail "doctor: $(printf '%s\n' "${out}" | grep components)"
 fw="$(printf '%s\n' "${out}" | awk '/✓ .* secure boot firmware/ && /'"$(dpkg --print-architecture)"'/ { print $(NF - 1); exit }')"
 case "${fw}" in
@@ -156,7 +156,7 @@ printf '%s\n' "${out}" | grep -q "! ${qemu} not found — needed by idiot vm; sn
 	printf '%s\n' "${out}" | grep -q "! $(dpkg --print-architecture) secure boot firmware not found — idiot vm needs it; install the .* package, or: snap install idiot+vm" &&
 	[ "${rc}" -eq 0 ] && ok "doctor: firmware missing (warning, exit 0)" ||
 	fail "doctor: rc=${rc} $(printf '%s\n' "${out}" | grep -E 'firmware|qemu')"
-printf '%s\n' "${out}" | grep -q '✓ components *installed: core network hardware boot debug · available: vm tpm' &&
+printf '%s\n' "${out}" | grep -q '✓ components *installed: core network hardware boot debug pkg · available: vm tpm' &&
 	ok "doctor: installed and available components" || fail "doctor: $(printf '%s\n' "${out}" | grep components)"
 sudo snap install --dangerous /tmp/bare-host.d/comps/idiot+vm.comp /tmp/bare-host.d/comps/idiot+tpm.comp >/dev/null &&
 	installed vm && installed tpm || fail "doctor: could not reinstall idiot+vm and idiot+tpm"

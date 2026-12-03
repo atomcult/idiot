@@ -94,7 +94,8 @@ components, and a host's own copy of a tool always wins:
   ip, iptables, unsquashfs, cryptsetup, nc, openssl, ssh, scp and sudo, so
   those are already on PATH on Core 26 (ethtool comes with `idiot+network`);
   idiot's own tools come from a component, and any other Ubuntu 26.04
-  package (rg, tmux, an editor) from `idiot pkg install <pkg>`, run with
+  package (rg, tmux, an editor) from `idiot pkg install <pkg>` (after
+  `snap install idiot+pkg`, which holds its index and tools), run with
   `idiot run <command>`. After a refresh from a core24 build, run
   `idiot pkg upgrade` once: it reinstalls packages installed for 24.04.
   A PPA or vendor repo is `idiot pkg source add …` (ask the user first: it

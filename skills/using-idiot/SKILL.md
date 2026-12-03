@@ -121,7 +121,7 @@ command reference.
 | Publish a signed validation set | `idiot assertion push base-set-4.assert --yes` (after the user agrees; `new`, `sign`, `push` needs no snapcraft) |
 | What the account published | `idiot assertion list validation-set --tsv` (or `confdb-schema`; `--sequence all`) |
 | A bundled tool | `idiot run <tool>`, `idiot run --sudo <tool>`, `idiot run --list` |
-| Any other Ubuntu tool (rg, tmux, vim; Core has no apt) | `idiot pkg search <term>`, `idiot pkg install <pkg>`, then `idiot run <command>` |
+| Any other Ubuntu tool (rg, tmux, vim; Core has no apt) | `snap install idiot+pkg` once, then `idiot pkg search <term>`, `idiot pkg install <pkg>`, then `idiot run <command>` |
 
 Booting a VM in the foreground (`idiot vm boot <image>`) keeps the
 terminal on the serial console until the guest powers off: boot it with

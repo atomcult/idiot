@@ -532,9 +532,10 @@ check_data() {
 }
 
 # Whether idiot pkg has been used: installed packages or a source (and
-# this is the snap, with its index).
+# this is the snap). Its checks need the pkg component (check_packages
+# says so when it's missing).
 _pkg_used() {
-	[ -n "$(snap_root)" ] && [ -f "${PKG_SHARE}/source" ] || return 1
+	[ -n "$(snap_root)" ] || return 1
 	[ -s "${IDIOT_PKG_DIR}/state/installed" ] || [ -n "$(pkg_src_names)" ]
 }
 
@@ -553,6 +554,13 @@ _launcher_files() {
 check_packages() {
 	_section 'Packages'
 	_cp_inst="${IDIOT_PKG_DIR}/state/installed"
+	# installed packages still run; checking or changing them needs the index
+	if [ ! -f "${PKG_SHARE}/source" ]; then
+		_warn 'the pkg component is not installed' \
+			"installed packages still run; to check or change them: snap install $(snap_instance)+pkg"
+		_end
+		return 0
+	fi
 	if [ -s "${_cp_inst}" ]; then
 		_ok 'installed' "$(awk -F'\t' '{ s = ($12 ~ /^src:/) ? substr($12, 5) : "ubuntu"; n[s]++ }
 			END { for (k in n) printf "%s%d from %s", (c++ ? ", " : ""), n[k], k }' "${_cp_inst}")"

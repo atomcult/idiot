@@ -41,6 +41,8 @@
 #   pkg      idiot pkg against the archive (network): install, run, the
 #            libraries' origin, list/search/show, remove, refresh, upgrade,
 #            clean pkg (as that user)
+#   pkg-gone without idiot+pkg (removed, then put back): installed packages
+#            run, pkg names idiot+pkg, doctor says so (as that user)
 #   doctor   idiot doctor handed off and confined, missing components,
 #            leftovers (as that user; removes and reinstalls vm and tpm)
 #   refresh  a refresh under a shell set up before it
@@ -226,6 +228,15 @@ say "pkg (as tester)"
 lxc exec "${target}" --user "${uid}" --group "${uid}" --cwd /home/tester \
 	--env HOME=/home/tester --env "XDG_RUNTIME_DIR=/run/user/${uid}" -- \
 	bash /tmp/bare-host.d/pkg | tee -a "${log}"
+if [ -n "$(lxc exec "${target}" -- snap components idiot 2>/dev/null | awk '$1 == "idiot+pkg" && $2 == "installed"')" ]; then
+	say "pkg-gone (as tester, without idiot+pkg)"
+	on snap remove idiot+pkg >/dev/null
+	lxc exec "${target}" --user "${uid}" --group "${uid}" --cwd /home/tester \
+		--env HOME=/home/tester --env "XDG_RUNTIME_DIR=/run/user/${uid}" -- \
+		bash /tmp/bare-host.d/pkg-gone | tee -a "${log}"
+	# shellcheck disable=SC2016 # expanded in the container
+	on sh -c 'snap install --dangerous /root/bare-host/idiot+pkg*.comp >/dev/null'
+fi
 say "doctor (as tester)"
 on mkdir -p /tmp/bare-host.d/comps
 for c in "$@"; do

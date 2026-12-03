@@ -16,6 +16,10 @@ main() {
 	say "PATH yourself:"
 	say "  ${DIM}${IDIOT_PKG_DIR}/bin${RESET}"
 	echo >&2
+	say "Needs the snap's pkg component (its index, dpkg-deb and patchelf):"
+	say "  ${CYAN}snap install $(snap_instance)+pkg${RESET}"
+	say "Packages already installed keep running without it."
+	echo >&2
 	help_heading "Subcommands:"
 	help_command "install" "Install packages and what they need"
 	help_command "remove" "Remove packages and what only they needed"
