@@ -6,8 +6,10 @@
 # must be in its component's index (lib/idiot/share/components/<name>),
 # which is built from what the component actually contains. Also checks
 # that snapcraft.yaml's base is the one patchelf-host and common.sh name,
-# and that what the snap's host/bin needs loads from that base (when it is
-# installed here). Run after `snapcraft pack`.
+# that the snap's host fzf runs from that base (when it is installed here),
+# and that idiot pkg's indexes are in the pkg component (idiot+pkg.comp
+# beside the snap, when there is one), not the snap. Run after `snapcraft
+# pack`.
 
 set -eu
 
@@ -25,12 +27,13 @@ expect() {
 	hardware) echo lspci lsusb i2cdetect i2cget i2cset i2cdump dmidecode lshw smartctl nvme gpiodetect gpioinfo gpioget gpioset candump cansend picocom mmc flashrom ;;
 	boot) echo efibootmgr mokutil efi-readvar sign-efi-sig-list keyctl mkimage dumpimage fw_printenv fw_setenv dtc fdtdump sbsign sbverify ;;
 	debug) echo strace ltrace gdb lsof file readelf objdump nm strings eu-readelf eu-stack jq pstree fuser iostat mpstat pidstat htop hexdump patchelf ;;
+	pkg) echo dpkg-deb patchelf ;;
 	esac
 }
 
 echo "architecture: ${arch:-unknown}"
 rc=0
-for comp in core vm tpm network hardware boot debug; do
+for comp in core vm tpm network hardware boot debug pkg; do
 	index="$(unsquashfs -cat "${snap}" "lib/idiot/share/components/${comp}" 2>/dev/null)" || {
 		echo "${comp}: no index"
 		rc=1
@@ -60,25 +63,36 @@ else
 	rc=1
 fi
 
-# host/bin and pkg's keyring
+# host/bin's fzf and pkg's keyring
 work="$(mktemp -d)"
-unsquashfs -q -d "${work}/s" "${snap}" host usr/lib usr/share/keyrings >/dev/null 2>&1 || :
-for f in fzf patchelf dpkg-deb; do
-	if [ ! -x "${work}/s/host/bin/${f}" ]; then
-		echo "host/bin: no ${f}"
+unsquashfs -q -d "${work}/s" "${snap}" host usr/bin/fzf usr/share/keyrings lib/idiot/share/pkg >/dev/null 2>&1 || :
+if [ ! -x "${work}/s/host/bin/fzf" ] || [ ! -x "${work}/s/usr/bin/fzf" ]; then
+	echo "no host/bin/fzf or usr/bin/fzf"
+	rc=1
+elif [ -d "/snap/${base}/current" ] && [ "${arch}" = "$(dpkg --print-architecture 2>/dev/null)" ]; then
+	printf 'b\na\n' | "${work}/s/host/bin/fzf" --filter a >/dev/null 2>&1 || {
+		echo "host/bin/fzf doesn't run from ${base}"
 		rc=1
-	elif [ -d "/snap/${base}/current" ] && [ "${arch}" = "$(dpkg --print-architecture 2>/dev/null)" ]; then
-		nf="$(LD_TRACE_LOADED_OBJECTS=1 "${work}/s/host/bin/${f}" 2>&1 </dev/null | grep 'not found' || :)"
-		[ -z "${nf}" ] || {
-			echo "host/bin/${f}: ${nf}"
-			rc=1
-		}
-	fi
-done
+	}
+fi
 [ -s "${work}/s/usr/share/keyrings/ubuntu-archive-keyring.gpg" ] || {
 	echo "no usr/share/keyrings/ubuntu-archive-keyring.gpg"
 	rc=1
 }
-[ "${rc}" -ne 0 ] || echo "host/bin: fzf patchelf dpkg-deb; archive keyring: ok"
+[ ! -e "${work}/s/lib/idiot/share/pkg" ] || {
+	echo "lib/idiot/share/pkg is in the snap: it belongs in the pkg component"
+	rc=1
+}
+comp="$(dirname "${snap}")/idiot+pkg.comp"
+if [ -f "${comp}" ]; then
+	unsquashfs -q -d "${work}/c" "${comp}" share/pkg >/dev/null 2>&1 || :
+	for f in release.idx.xz commands.idx.xz source; do
+		[ -s "${work}/c/share/pkg/${f}" ] || {
+			echo "pkg component: no share/pkg/${f}"
+			rc=1
+		}
+	done
+fi
+[ "${rc}" -ne 0 ] || echo "host/bin/fzf; archive keyring; pkg indexes in the component: ok"
 rm -rf "${work:?}"
 exit "${rc}"

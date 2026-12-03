@@ -2,12 +2,12 @@
 
 ## 1. The component in the snap build
 
-- [ ] 1.1 `snap/snapcraft.yaml`: a `pkg` component (summary, description, `Install with: snap install idiot+pkg`)
-- [ ] 1.2 A `pkg-packages` part: stage `patchelf` and `dpkg`, keep only `dpkg-deb` of dpkg (the prune list from `packages`), then `component-build pkg`, organised into `(component/pkg)/`
-- [ ] 1.3 `pkg-index`: organise `lib/idiot/share/pkg/*` into `(component/pkg)/share/pkg/`
-- [ ] 1.4 `packages`: keep fzf and the archive keyring only (no patchelf, no dpkg, no `patchelf-host` on `host/`)
-- [ ] 1.5 `component-index` and `snap/local/check-components`: include `pkg` (its tools, its three index files; the base snap no longer holds them)
-- [ ] 1.6 `make check`, then commit `build(snap): move idiot pkg's index and tools into a pkg component`
+- [x] 1.1 `snap/snapcraft.yaml`: a `pkg` component (summary, description, `Install with: snap install idiot+pkg`)
+- [x] 1.2 A `pkg-packages` part: stage `patchelf` and `dpkg`, keep only `dpkg-deb` of dpkg (the prune list from `packages`), then `component-build pkg`, organised into `(component/pkg)/`
+- [x] 1.3 `pkg-index`: organise `lib/idiot/share/pkg/*` into `(component/pkg)/share/pkg/`
+- [x] 1.4 `packages`: keep fzf and the archive keyring only (no patchelf, no dpkg, no `patchelf-host` on `host/`)
+- [x] 1.5 `component-index` and `snap/local/check-components`: include `pkg` (its tools, its three index files; the base snap no longer holds them)
+- [x] 1.6 `make check`, then commit `build(snap): move idiot pkg's index and tools into a pkg component`
 
 ## 2. idiot pkg finds its component
 

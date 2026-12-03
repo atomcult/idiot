@@ -100,6 +100,14 @@ components:
       strace, ltrace, gdb, lsof, file, binutils, elfutils, jq, psmisc,
       sysstat, htop, hexdump and patchelf.
       Install with: snap install idiot+debug
+  pkg:
+    type: standard
+    summary: idiot pkg's package index and tools
+    description: |
+      What `idiot pkg` needs to install Ubuntu packages host-side: its
+      index of the base's release pocket (resolute), the commands index
+      for `idiot pkg provides`, dpkg-deb and patchelf.
+      Install with: snap install idiot+pkg
 
 apps:
   idiot:
@@ -170,34 +178,22 @@ parts:
     plugin: nil
     build-packages:
       - patchelf
-      - binutils # readelf, for patchelf-host's check
     # fzf runs confined as packaged (core26 is / there). Host commands run
     # the same binary through core26's loader, with core26's libraries on
     # --library-path, from a wrapper in host/bin: a patched copy would look
     # in /snap/core26/<rev>, which AppArmor won't let a confined process
-    # read, so it couldn't be the one copy, and two cost 4.6 MB. patchelf, dpkg-deb
-    # and the Ubuntu archive keyring are there for idiot pkg (core26 has
-    # none of them); only those are kept of their packages.
+    # read, so it couldn't be the one copy, and two cost 4.6 MB. The Ubuntu
+    # archive keyring is there for idiot pkg and inspect snap --packages
+    # (core26 has none); only it is kept of its package. idiot pkg's tools
+    # are in the pkg component (pkg-packages).
     override-build: |
       craftctl default
       i="${CRAFT_PART_INSTALL}"
-      mkdir -p "${i}/host/bin"
-      mv "${i}/usr/bin/patchelf" "${i}/usr/bin/dpkg-deb" "${i}/host/bin/"
-      # the rest of dpkg (dpkg itself, its scripts and data) is never run
-      for f in "${i}"/usr/bin/dpkg* "${i}"/usr/bin/update-alternatives \
-          "${i}"/usr/sbin/start-stop-daemon "${i}"/etc/dpkg "${i}"/etc/apt \
-          "${i}"/etc/alternatives "${i}"/etc/cron.daily "${i}"/etc/logrotate.d \
-          "${i}"/usr/share/dpkg "${i}"/usr/libexec/dpkg "${i}"/var/lib/dpkg \
-          "${i}"/usr/share/polkit-1 "${i}"/usr/lib/systemd; do
-        rm -rf "${f}"
-      done
       keep="${i}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
       find "${i}/usr/share/keyrings" -type f ! -path "${keep}" -delete
       rm -rf "${i}/usr/share/doc" "${i}/usr/share/man" "${i}/usr/share/locale" \
           "${i}/usr/share/lintian"
-      "${CRAFT_PROJECT_DIR}/snap/local/patchelf-host" \
-          "${i}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" host
-      # after patchelf-host, which leaves a script alone
+      mkdir -p "${i}/host/bin"
       t="${CRAFT_ARCH_TRIPLET_BUILD_FOR}"
       b=/snap/core26/current
       ld="$(/usr/bin/patchelf --print-interpreter "${i}/usr/bin/fzf")"
@@ -210,8 +206,6 @@ parts:
       chmod 755 "${i}/host/bin/fzf"
     stage-packages:
       - fzf
-      - patchelf
-      - dpkg
       - ubuntu-keyring
   # idiot pkg's index of resolute's release pocket for the build's arch,
   # stripped to what the resolver reads. snapshot.ubuntu.com serves every
@@ -274,6 +268,9 @@ parts:
       printf '%s\n' "suite=${PKG_SUITE}" "arch=${arch}" "archive=${archive}" \
           "snapshot=https://snapshot.ubuntu.com/ubuntu" "timestamp=${PKG_SNAPSHOT}" \
           >"${dest}/source"
+    # into the pkg component: only idiot pkg reads them
+    organize:
+      lib/idiot/share/pkg: (component/pkg)/share/pkg
   # One part per component, each finished by snap/local/component-build:
   # patched to run host-side (snapcraft's enable-patchelf skips files
   # organised into a component), pruned, and indexed (idiot-index/<name>).
@@ -445,6 +442,30 @@ parts:
       - htop
       - bsdextrautils
       - patchelf
+  # idiot pkg's tools (core26 has neither): dpkg-deb unpacks a package
+  # (no maintainer scripts), patchelf points it at core26. Only dpkg-deb
+  # is kept of dpkg.
+  pkg-packages:
+    plugin: nil
+    build-packages: *component-build-packages
+    override-build: |
+      craftctl default
+      i="${CRAFT_PART_INSTALL}"
+      mv "${i}/usr/bin/dpkg-deb" "${i}/usr/bin/.dpkg-deb"
+      for f in "${i}"/usr/bin/dpkg* "${i}"/usr/bin/update-alternatives \
+          "${i}"/usr/sbin/start-stop-daemon "${i}"/etc/dpkg "${i}"/etc/apt \
+          "${i}"/etc/alternatives "${i}"/etc/cron.daily "${i}"/etc/logrotate.d \
+          "${i}"/usr/share/dpkg "${i}"/usr/libexec/dpkg "${i}"/var/lib/dpkg \
+          "${i}"/usr/share/polkit-1 "${i}"/usr/lib/systemd; do
+        rm -rf "${f}"
+      done
+      mv "${i}/usr/bin/.dpkg-deb" "${i}/usr/bin/dpkg-deb"
+      "${CRAFT_PROJECT_DIR}/snap/local/component-build" pkg
+    organize:
+      '*': (component/pkg)/
+    stage-packages:
+      - dpkg
+      - patchelf
   # The components' tool indexes, in the main snap so idiot can name a
   # component that isn't installed. A part can't organise a file into
   # another partition, so this one reads each component's stage dir.
@@ -458,10 +479,11 @@ parts:
       - hardware-packages
       - boot-packages
       - debug-packages
+      - pkg-packages
     override-build: |
       dest="${CRAFT_PART_INSTALL}/lib/idiot/share/components"
       mkdir -p "${dest}"
-      for comp in core vm tpm network hardware boot debug; do
+      for comp in core vm tpm network hardware boot debug pkg; do
         stage="$(printenv "CRAFT_COMPONENT_${comp^^}_STAGE")"
         cp "${stage}/idiot-index/${comp}" "${dest}/${comp}"
       done

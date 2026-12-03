@@ -26,7 +26,7 @@ base=/snap/core26/current
 # the build machine's patchelf (a build-package): the part's own usr/bin
 # comes first on PATH during the build, and the debug component ships a
 # patchelf of its own, which can't patch itself while it runs. idiot pkg
-# passes the snap's own (host/bin/patchelf).
+# passes the pkg component's own (usr/bin/patchelf).
 pe="${PATCHELF:-/usr/bin/patchelf}"
 # for the PHDR check below; Ubuntu Core has no readelf (binutils), so
 # idiot pkg may run without it and skip the check (resolute's binaries are
