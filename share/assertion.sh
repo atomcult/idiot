@@ -1328,6 +1328,8 @@ as_switch_cred() {
 # edited), else the same account; never asked for.
 as_account_headers() {
     _ah_acct=''
+    # the file's account (edit): authority-id equal to it follows a change
+    _ah_was="$(as_get "${1}" || :)"
     as_is_given "${1}" || as_has "${1}" || _ah_acct="$(as_account_id)"
     # on a terminal with several saved logins: pick one's account
     if ! as_is_given "${1}" && ! as_has "${1}" && as_pick_account "${_ah_acct}" "${2}"; then
@@ -1336,6 +1338,10 @@ as_account_headers() {
         as_header "${1}" "${2}" "${_ah_acct}" 1
     fi
     as_require "${1}" "no credential to take it from"
+    if ! as_is_given authority-id && as_has authority-id && [ -n "${_ah_was}" ] &&
+        [ "$(as_get authority-id)" = "${_ah_was}" ]; then
+        as_unset authority-id
+    fi
     as_is_given authority-id || as_has authority-id || as_set authority-id "$(as_get "${1}")"
 }
 

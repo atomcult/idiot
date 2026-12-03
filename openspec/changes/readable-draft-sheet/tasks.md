@@ -42,7 +42,7 @@
 
 ## 4. Linked `authority-id`
 
-- [ ] 4.1 Add `auth_linked`:
+- [x] 4.1 Add `auth_linked`:
   - it starts linked in a new draft unless given, and in edit mode when
     the file's two values are equal;
   - `account_changed` follows it;
@@ -54,7 +54,7 @@
   again", "Given authority not linked" and "Authority follows when
   editing". Update the existing `brand_from_a_saved_login` test if its
   assertions on `authority-id`'s row text change.
-- [ ] 4.2 In sh, make sure edit mode still passes `authority-id` in
+- [x] 4.2 In sh, make sure edit mode still passes `authority-id` in
   `--kept`. The sheet decides the link from the values. Run `make check`
   and `make test`, then commit: `feat(ui): authority-id follows brand-id
   and says so`.
