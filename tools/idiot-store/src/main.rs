@@ -374,8 +374,9 @@ pub struct LoginArgs {
     /// get it is an error)
     #[arg(long, requires = "gateway_token")]
     no_save: bool,
-    /// With --gateway-token: print `<account-id> <brand-id>` for this store
-    #[arg(long, value_name = "STORE_ID", requires = "gateway_token")]
+    /// With --gateway-token: also look up this store's brand account; the
+    /// result file (--result) gets `account=` and `brand=` lines
+    #[arg(long, value_name = "STORE_ID", requires_all = ["gateway_token", "result"])]
     store_brand: Option<String>,
 }
 

@@ -106,3 +106,12 @@ IDIOT_ROOT="${root}" IDIOT_EVAL_FILE="${ef}" IDIOT_SHELL=bash "${root}/idiot" au
 [ ! -e "${IDIOT_AUTH_DIR}/.gateway.workAcct" ] && [ ! -e "${IDIOT_AUTH_DIR}/.gateway.workAcct.expires" ] &&
     ok "auth remove: the account's last login takes its token with it" ||
     fail "auth remove last: token kept: $(head -n 2 "${err}")"
+
+# no credential in use: the one good token is used
+token
+mkdir -p "${IDIOT_AUTH_DIR}"
+out="$(env -u UBUNTU_STORE_AUTH -u IDIOT_ACTIVE_CRED UBUNTU_STORE_ID=IoTstore1 IDIOT_ROOT="${root}" \
+    IDIOT_EVAL_FILE="${ef}" IDIOT_SHELL=bash "${root}/idiot" store models --tsv </dev/null 2>"${err}")"
+[ "$(printf '%s\n' "${out}" | wc -l)" -eq 2 ] && ! grep -q 'needs a terminal' "${err}" &&
+    ok "store models: with no credential in use, the one good token" ||
+    fail "store models no cred: '${out}': $(head -n 2 "${err}")"

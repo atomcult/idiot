@@ -36,17 +36,26 @@ ms_login() {
     _msl_h="$(helper idiot-helper)" || exit 1
     _msl_exp="$("${_msl_h}" draft time now 1d)" || exit 1
     ensure_auth_dir
-    _msl_out="$("${helper}" login --no-save --gateway-token "${IDIOT_AUTH_DIR}" \
-        --store-brand "${UBUNTU_STORE_ID}" --permissions store_admin --expires "${_msl_exp}" \
+    _msl_res="$(mktemp -u "${TMPDIR:-/tmp}/idiot-ms.XXXXXX")" || die "can't make a temporary file name"
+    # the card and prompts draw on the terminal (stdout too): the answer
+    # comes back in the result file, never on stdout
+    _msl_rc=0
+    "${helper}" login --no-save --gateway-token "${IDIOT_AUTH_DIR}" \
+        --store-brand "${UBUNTU_STORE_ID}" --result "${_msl_res}" \
+        --permissions store_admin --expires "${_msl_exp}" \
         --name "Model Service" --store-label "$(store_label "${UBUNTU_STORE_ID}" | sed 's/\x1b\[[0-9;]*m//g')" \
-        --description "idiot (Model Service, one day)")" || {
-        _msl_rc=$?
-        [ "${_msl_rc}" -ne 4 ] || die "the Model Service needs an admin of $(store_label "${UBUNTU_STORE_ID}")"
-        exit "${_msl_rc}"
-    }
-    ms_account="$(printf '%s' "${_msl_out}" | cut -f 1)"
-    ms_brand="$(printf '%s' "${_msl_out}" | cut -f 2)"
-    [ -n "${ms_account}" ] && [ -n "${ms_brand}" ] || die "the Model Service login gave no account or brand"
+        --description "idiot (Model Service, one day)" >&2 || _msl_rc=$?
+    ms_account="$(sed -n 's/^account=//p' "${_msl_res}" 2>/dev/null)"
+    ms_brand="$(sed -n 's/^brand=//p' "${_msl_res}" 2>/dev/null)"
+    rm -f "${_msl_res}"
+    case "${_msl_rc}" in
+    0) ;;
+    4) die "the Model Service needs an admin of $(store_label "${UBUNTU_STORE_ID}")" ;;
+    *) exit "${_msl_rc}" ;;
+    esac
+    if ! assertcache_id_ok "${ms_account}" || ! assertcache_id_ok "${ms_brand}"; then
+        die "the Model Service login gave no account or brand"
+    fi
     assertcache_set_store_brand "${UBUNTU_STORE_ID}" "${ms_brand}"
 }
 
@@ -61,6 +70,19 @@ ms_list() {
     helper="$(store_helper)" || exit 1
     ms_account=''
     [ -z "${query_cred:-}" ] || ms_account="$(cached_account_id "${query_cred}" 2>/dev/null)" || ms_account=''
+    # no credential to say whose: the one good token, when there is one
+    if [ -z "${ms_account}" ]; then
+        for _msl_t in "${IDIOT_AUTH_DIR}"/.gateway.*; do
+            case "${_msl_t}" in *.expires) continue ;; esac
+            [ -f "${_msl_t}" ] || continue
+            ms_token_ok "${_msl_t##*/.gateway.}" || continue
+            [ -z "${ms_account}" ] || {
+                ms_account=''
+                break
+            }
+            ms_account="${_msl_t##*/.gateway.}"
+        done
+    fi
     ms_brand="$(assertcache_store_brand "${UBUNTU_STORE_ID}")" || ms_brand=''
     if ! ms_token_ok "${ms_account}" || [ -z "${ms_brand}" ]; then
         ms_login

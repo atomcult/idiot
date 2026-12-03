@@ -103,14 +103,15 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
         write_private(o, cred.as_bytes())?;
     }
     // a token only for a login that can be an admin's (store_admin)
+    let mut gateway = String::new();
     if let Some(dir) = &args.gateway_token {
         if settled.permissions.iter().any(|p| p == "store_admin") {
-            gateway_token(&args, dir, &cred)?;
+            gateway = gateway_token(&args, dir, &cred)?;
         }
     }
     if let Some(r) = &args.result {
         let lines = format!(
-            "expires={}\npermissions={}\nsnaps={}\nchannels={}\n",
+            "expires={}\npermissions={}\nsnaps={}\nchannels={}\n{gateway}",
             settled.expires,
             settled.permissions.join(","),
             settled.snaps.join(","),
@@ -122,9 +123,10 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
 }
 
 /// While the login is fresh: swap it for a Model Service token, saved in
-/// `dir` for the account (and with --store-brand, print the account and the
-/// store's brand). Only warns when the credential is being saved.
-fn gateway_token(args: &LoginArgs, dir: &std::path::Path, cred: &str) -> Result<(), Failure> {
+/// `dir` for the account. Returns the result file's lines for it
+/// (`account=`, and with --store-brand `brand=`), never stdout: the card or
+/// the prompts may write there. Only warns when the credential is saved.
+fn gateway_token(args: &LoginArgs, dir: &std::path::Path, cred: &str) -> Result<String, Failure> {
     use idiot_store::store::gateway;
     let got = (|| -> Result<String, Failure> {
         // first: the exchange takes only a login issued moments ago
@@ -141,14 +143,14 @@ fn gateway_token(args: &LoginArgs, dir: &std::path::Path, cred: &str) -> Result<
                 "idiot-store: no Model Service token ({}) — Model Service lookups will ask for their own login",
                 e.message
             );
-            return Ok(());
+            return Ok(String::new());
         }
         Err(e) => return Err(e),
     };
     if let Some(store) = &args.store_brand {
         let mut auth = idiot_store::store::query::Auth::new(cred);
         match gateway::store_brand(&mut auth, store)? {
-            Ok(brand) => println!("{account}\t{brand}"),
+            Ok(brand) => return Ok(format!("account={account}\nbrand={brand}\n")),
             Err(idiot_store::store::query::Refusal::Permission(p)) => {
                 return Err(Failure::local(format!("the login lacks {p}")))
             }
@@ -160,7 +162,7 @@ fn gateway_token(args: &LoginArgs, dir: &std::path::Path, cred: &str) -> Result<
             }
         }
     }
-    Ok(())
+    Ok(format!("account={account}\n"))
 }
 
 /// The card; the credential and what it was made with.

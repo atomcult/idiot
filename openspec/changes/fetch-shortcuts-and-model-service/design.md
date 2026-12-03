@@ -65,6 +65,12 @@ New `idiot-store gateway-login --store <id> --token <file> [--cred
    `time-before` caveat;
 5. prints the brand ID on stdout.
 
+It hands the account and brand back as `account=` and `brand=` lines in
+its `--result` file, never on stdout: the card and the prompts write
+terminal queries there (seen on 2026-12-03 as a cursor-position query
+caught in the account ID). The caller sends the login's stdout to the
+terminal, as `auth add` does.
+
 The login lives only in memory. Keeping all of this in one process means
 nothing secret crosses a process boundary, and the exchange happens
 within its window.
@@ -86,6 +92,9 @@ only the token. A token is treated as expired 5 minutes early.
 `auth remove` deletes it when no other saved credential shares the
 account. `doctor` checks the mode, and `clean` leaves it alone, because
 it is state, not cache.
+
+With no credential in use to say whose token to use, the one unexpired
+token is used when there is exactly one.
 
 ### 3. Brand per store
 
