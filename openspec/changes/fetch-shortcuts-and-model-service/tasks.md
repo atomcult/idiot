@@ -93,7 +93,7 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Against IoT Device Inc., with Lauren running the login: `idiot
+- [x] 5.1 Against IoT Device Inc., with Lauren running the login: `idiot
   store use` the store, then:
   - `idiot store models` asks for a login once, then lists the 14
     models;
@@ -103,4 +103,4 @@
   - `fetch account-key serial-key` works;
   - Tab offers the models;
   - the token file is mode 0600.
-- [ ] 5.2 Run `openspec validate --all`.
+- [x] 5.2 Run `openspec validate --all`.
