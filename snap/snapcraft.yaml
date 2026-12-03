@@ -171,16 +171,17 @@ parts:
     build-packages:
       - patchelf
       - binutils # readelf, for patchelf-host's check
-    # fzf runs confined as packaged (core26 is / there). Host commands get a
-    # patched copy in host/bin: a patched binary looks in /snap/core26/<rev>,
-    # which AppArmor won't let a confined process read. patchelf, dpkg-deb
+    # fzf runs confined as packaged (core26 is / there). Host commands run
+    # the same binary through core26's loader, with core26's libraries on
+    # --library-path, from a wrapper in host/bin: a patched copy would look
+    # in /snap/core26/<rev>, which AppArmor won't let a confined process
+    # read, so it couldn't be the one copy, and two cost 4.6 MB. patchelf, dpkg-deb
     # and the Ubuntu archive keyring are there for idiot pkg (core26 has
     # none of them); only those are kept of their packages.
     override-build: |
       craftctl default
       i="${CRAFT_PART_INSTALL}"
       mkdir -p "${i}/host/bin"
-      cp -p "${i}/usr/bin/fzf" "${i}/host/bin/"
       mv "${i}/usr/bin/patchelf" "${i}/usr/bin/dpkg-deb" "${i}/host/bin/"
       # the rest of dpkg (dpkg itself, its scripts and data) is never run
       for f in "${i}"/usr/bin/dpkg* "${i}"/usr/bin/update-alternatives \
@@ -196,6 +197,17 @@ parts:
           "${i}/usr/share/lintian"
       "${CRAFT_PROJECT_DIR}/snap/local/patchelf-host" \
           "${i}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}" host
+      # after patchelf-host, which leaves a script alone
+      t="${CRAFT_ARCH_TRIPLET_BUILD_FOR}"
+      b=/snap/core26/current
+      ld="$(/usr/bin/patchelf --print-interpreter "${i}/usr/bin/fzf")"
+      cat >"${i}/host/bin/fzf" <<EOF
+      #!/bin/sh
+      # the packaged fzf (usr/bin), host-side: core26's loader and libraries
+      r="\$(dirname "\$(dirname "\$(dirname "\$(readlink -f "\$0")")")")"
+      exec ${b}${ld} --library-path ${b}/lib/${t}:${b}/usr/lib/${t} --argv0 "\$0" "\$r/usr/bin/fzf" "\$@"
+      EOF
+      chmod 755 "${i}/host/bin/fzf"
     stage-packages:
       - fzf
       - patchelf
