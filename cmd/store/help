@@ -8,16 +8,18 @@ main() {
 	echo >&2
 	say "Saved Dedicated Snap Stores, the active one, and what is in a store."
 	echo >&2
-	help_heading "Subcommands:"
+	help_heading "Active store:"
 	help_command "use" "Activate a saved store"
 	help_command "unset" "Clear the active store"
 	help_command "status" "Show the active store"
 	echo >&2
+	help_heading "Saved stores:"
 	help_command "add" "Save a store"
 	help_command "remove" "Remove a saved store"
 	help_command "list" "List saved stores (--account: your stores and roles)"
 	help_command "import" "Save the stores your account belongs to"
 	echo >&2
+	help_heading "In the active store:"
 	help_command "search" "Search the snaps the active store shows"
 	help_command "check" "Check why a snap can (or can't) be downloaded here"
 	help_command "channels" "Show a snap's channel map in the active store"

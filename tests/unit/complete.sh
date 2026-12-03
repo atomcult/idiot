@@ -32,6 +32,10 @@ cpl "auth,arch auth,lp auth,store" profile save w --fields auth,
 cpl "store,cred" prompt --format store,c
 cpl "" store browse --name ''
 cpl "" vm boot --ssh-port ''
+# the shorter form (idiot vm <image>) takes vm boot's options; vm alone lists subcommands
+cpl "--memory" vm --mem
+cpl "--ssh-port" vm core.img --ssh
+cpl "scp snapshot ssh stop" vm s
 cpl ":files" assertion new model -o ''
 
 mkdir -p "${IDIOT_DATA_HOME}/examples" && printf 'https://example.com/x\n' >"${IDIOT_DATA_HOME}/examples/unit-ex"

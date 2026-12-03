@@ -8,11 +8,12 @@ main() {
 	echo >&2
 	say "Your Snap Store credentials: log in, save, activate and check them."
 	echo >&2
-	help_heading "Subcommands:"
+	help_heading "Active credential:"
 	help_command "use" "Activate a saved credential"
 	help_command "unset" "Clear the active credential"
 	help_command "status" "Show the active credential and its account"
 	echo >&2
+	help_heading "Saved credentials:"
 	help_command "add" "Log in to the Snap Store and save a credential"
 	help_command "remove" "Remove a saved credential"
 	help_command "list" "List saved credentials"
@@ -20,6 +21,7 @@ main() {
 	help_command "bind" "Pair a credential with the active store (or any)"
 	help_command "export" "Print a credential, or write it to a file"
 	echo >&2
+	help_heading "Signing keys:"
 	help_command "keys" "List signing keys, here and in the account (register: add one)"
 	echo >&2
 	help_heading "Environment:"

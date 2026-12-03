@@ -251,7 +251,8 @@ stderr and has the same shape; `tests/unit/help.sh` checks it.
    left out ("Without a name: pick one in fzf."). Descriptions say what
    the command does: "Lists the saved stores…", "Prints…".
 3. **Sections**, in this order:
-   - a group: `Subcommands:`; a leaf: `Options:` (when it has any);
+   - a group: its subcommands (see below); a leaf: `Options:` (when it
+     has any);
    - the command's own tables (`Fields:`, `Types:`, `Metrics:`,
      `Permissions:`, `Filters:`, `Sheet keys:`…);
    - more prose (a note on one option may follow Options);
@@ -267,6 +268,12 @@ Rules for the rows:
 - **Output files**: `-o <file>`, with "(- for stdout)" in its description.
 - **No saved state in help** (repositories, examples, credentials,
   stores): name the command that lists it instead.
+- **Long groups are labelled**: a group with eight subcommands or fewer
+  lists them under one `Subcommands:` heading. One with more lists them in
+  blocks, each under its own heading saying what its commands act on
+  (`Active store:`, `Saved stores:`, `In the active store:`), with no
+  `Subcommands:` heading. Every subcommand appears once. `tests/unit/help.sh`
+  checks it.
 
 A leaf:
 
@@ -302,6 +309,19 @@ main() {
     help_env "UBUNTU_STORE_ARCH" "Target architecture override"
 }
 main "$@"
+```
+
+A long group's `help` file labels its blocks:
+
+```sh
+    help_heading "Active store:"
+    help_command "use"    "Activate a saved store"
+    help_command "unset"  "Clear the active store"
+    help_command "status" "Show the active store"
+    echo >&2
+    help_heading "Saved stores:"
+    help_command "add"    "Save a store"
+    ...
 ```
 
 ### Help formatting functions

@@ -10,8 +10,10 @@
 #
 # Subcommands and options come from each command's own help (run with
 # NO_COLOR, its stderr read): help_command rows under a "Subcommands:"
-# heading are subcommands, other help_command rows a first word's fixed
-# values, and help_option rows starting with `-` its options (taking a
+# heading are subcommands, as are those under any other heading but
+# Options, Environment and Examples on a page whose usage names
+# <subcommand> (a long group's labelled blocks); other help_command rows
+# are a first word's fixed values, and help_option rows starting with `-` its options (taking a
 # value when the row shows one: `<…>`, `[…]` or a literal like
 # `--sequence latest`). Values for options and positions that need idiot's
 # state come from complete_values.
@@ -21,6 +23,8 @@
 #   p<TAB><name>            a fixed value for the first word
 #   o<TAB><flag><TAB>v|-    an option, taking a value (v) or not
 #   l<TAB><flag><TAB><word> a literal value the help shows for an option
+#   d<TAB><name>            the subcommand a shorter form stands for (its
+#                           usage line before "(the same, shorter)")
 _cp_help() {
     _cph_f="${1}"
     shift
@@ -30,6 +34,11 @@ _cp_help() {
     # shellcheck disable=SC2086 # _cph_t is empty or two words
     NO_COLOR=1 IDIOT_ROOT="${IDIOT_ROOT}" ${_cph_t} "${_cph_f}" "$@" --help 2>&1 >/dev/null </dev/null |
         awk '
+        # a group page: its usage names <subcommand>
+        /<subcommand>/ { grp = 1 }
+        # the shorter form: the explicit form is the usage line just before
+        /^Usage: / { split($0, uw, " "); prev3 = uw[4]; next }
+        /\(the same, shorter\)/ { if (prev3 ~ /^[a-z][a-z0-9-]*$/) print "d\t" prev3; prev3 = ""; next }
         # a heading: a line that does not start with a space
         /^[^ ]/ { h = $0; sub(/:.*/, "", h); next }
         /^  [^ ]/ {
@@ -56,7 +65,7 @@ _cp_help() {
             } else if (col <= 18) {
                 split(name, nm, " ")
                 if (nm[1] !~ /^[a-z][a-z0-9-]*$/) next
-                if (h ~ /[Ss]ubcommands/) print "s\t" nm[1]
+                if (h ~ /[Ss]ubcommands/ || (grp && h !~ /^(Options|Environment|Examples?)$/)) print "s\t" nm[1]
                 else print "p\t" nm[1]
             }
         }'
@@ -279,6 +288,16 @@ complete_words() {
         # shellcheck disable=SC2086 # subcommand words, split on purpose
         _cw_help="$(_cp_help "${_cw_file}" ${_cw_subs})"
     done
+    # no subcommand typed, but an option or another word: the shorter form
+    # (idiot vm --memory 4G …) has the options of the subcommand it stands for
+    if [ -z "${_cw_subs}" ]; then
+        _cw_def="$(printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "d" { print $2; exit }')"
+        case "${_cw_cur}" in -*) _cw_opt=1 ;; *) _cw_opt=0 ;; esac
+        if [ -n "${_cw_def}" ] && { [ "${_cw_i}" -lt "${_cw_n}" ] || [ "${_cw_opt}" = 1 ]; }; then
+            _cw_help="$(_cp_help "${_cw_file}" "${_cw_def}")"
+            _cw_path="${_cw_path} ${_cw_def}"
+        fi
+    fi
     # the words after the command: options (with their values) and positions
     _cw_pos=0
     _cw_want=''

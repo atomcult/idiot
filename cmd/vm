@@ -602,6 +602,44 @@ _check_shared_image() {
 	done
 }
 
+# The group's help: its subcommands; boot's options are in do_run's.
+_vm_help() {
+	help_heading "Usage:" "idiot vm boot [options] [<image>] [-- <qemu-args>]"
+	say "       idiot vm [options] <image>   (the same, shorter)"
+	say "       idiot vm <subcommand> [args...]"
+	echo >&2
+	say "Boots Ubuntu Core images in QEMU VMs that keep their state between"
+	say "runs, and works with the running ones: snaps, assertions, logs, ssh."
+	echo >&2
+	help_heading "Manage VMs:"
+	help_command "boot" "Boot a VM from an image, or again by --name"
+	help_command "list" "List VMs"
+	help_command "stop" "Shut a running VM down"
+	help_command "reset" "Make a VM a freshly flashed device again"
+	help_command "delete" "Remove a VM and its state"
+	help_command "snapshot" "Save and restore a stopped VM's state"
+	echo >&2
+	help_heading "In a running VM:"
+	help_command "install" "Install snaps (files or from the store) into a running VM"
+	help_command "ack" "Add signed assertions to a running VM"
+	help_command "remodel" "Remodel a running VM to a signed model"
+	help_command "validate" "Enforce, monitor or list a running VM's validation sets"
+	help_command "control" "Show or apply a running VM's confdb delegations"
+	echo >&2
+	help_heading "Connect:"
+	help_command "ssh" "SSH into a running VM"
+	help_command "scp" "Copy files to/from a running VM"
+	help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
+	help_command "logs" "Print a VM's journal, a snap's logs or the console log"
+	echo >&2
+	help_heading "Firmware and TPM:"
+	help_command "vars" "Inspect a VM's UEFI secure boot variables"
+	help_command "tpm" "Inspect a VM's TPM state with tpm2-tools"
+	echo >&2
+	say "Boot's options (memory, CPUs, ports, secure boot, TPM, a system user):"
+	say "  ${CYAN}idiot vm boot --help${RESET}"
+}
+
 do_run() {
 	name=''
 	image=''
@@ -626,29 +664,10 @@ do_run() {
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm boot [options] [<image>] [-- <qemu-args>]"
 			say "       idiot vm [options] <image>   (the same, shorter)"
-			say "       idiot vm <subcommand> [args...]"
 			echo >&2
-			say "Boots Ubuntu Core images in QEMU VMs that keep their state between"
-			say "runs, and works with the running ones: snaps, assertions, logs, ssh."
-			echo >&2
-			help_heading "Subcommands:"
-			help_command "boot" "Boot a VM from an image, or again by --name"
-			help_command "list" "List VMs"
-			help_command "stop" "Shut a running VM down"
-			help_command "reset" "Make a VM a freshly flashed device again"
-			help_command "delete" "Remove a VM and its state"
-			help_command "snapshot" "Save and restore a stopped VM's state"
-			help_command "install" "Install snaps (files or from the store) into a running VM"
-			help_command "ack" "Add signed assertions to a running VM"
-			help_command "remodel" "Remodel a running VM to a signed model"
-			help_command "validate" "Enforce, monitor or list a running VM's validation sets"
-			help_command "control" "Show or apply a running VM's confdb delegations"
-			help_command "logs" "Print a VM's journal, a snap's logs or the console log"
-			help_command "ssh" "SSH into a running VM"
-			help_command "console" "Attach to a detached VM's serial console (Ctrl-] detaches)"
-			help_command "scp" "Copy files to/from a running VM"
-			help_command "vars" "Inspect a VM's UEFI secure boot variables"
-			help_command "tpm" "Inspect a VM's TPM state with tpm2-tools"
+			say "Boots an Ubuntu Core image in a QEMU VM that keeps its state between"
+			say "runs, or boots a VM again by --name. The VM's console stays on this"
+			say "terminal unless --detach."
 			echo >&2
 			help_heading "Options:"
 			help_option "--name <name>" "VM name (default: from the image file name)"
@@ -2489,7 +2508,7 @@ do_logs() {
 
 main() {
 	case "${1:-}" in
-	"") do_run --help ;;
+	"" | -h | --help | help) _vm_help ;;
 	boot)
 		shift
 		do_run "$@"

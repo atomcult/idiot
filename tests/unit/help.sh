@@ -6,7 +6,8 @@
 # first section (a group may start with Subcommands); option rows only
 # under Options: or Filters:; Environment and Examples after Options and
 # Subcommands, with no prose after them; a group's usage ends
-# <subcommand> [args...].
+# <subcommand> [args...]. A group's subcommands: eight or fewer under
+# Subcommands:, more in labelled blocks, each listed once.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 # shellcheck source=tests/unit/lib
@@ -44,7 +45,7 @@ _help_problem() {
 _paths() {
     (cd "${ROOT}/cmd" && find . -mindepth 1 \( -type f -o -type d \) | sed 's|^\./||' |
         awk -F/ '$NF != "help" && $NF !~ /^_/' | tr / ' ' | sort)
-    for _s in list stop reset delete snapshot install ack remodel validate control logs ssh console scp vars tpm \
+    for _s in boot list stop reset delete snapshot install ack remodel validate control logs ssh console scp vars tpm \
         "snapshot create" "snapshot list" "snapshot restore" "snapshot delete"; do
         echo "vm ${_s}"
     done
@@ -85,3 +86,46 @@ before="$(printf '%s\n' "${main}" | grep -B4 '^Tools & packages:$' | grep -E '^[
     case " $(_under 'Setup & upkeep:')" in *" clean "*) true ;; *) false ;; esac &&
     ok "help: run and pkg under Tools & packages, after VM & device; clean under Setup & upkeep" ||
     fail "help: tools '$(_under 'Tools & packages:')', before '${before}', setup '$(_under 'Setup & upkeep:')'"
+
+# _group_problem: on a group page (stdin), what breaks the rule for its
+# subcommand rows, or nothing: eight or fewer under Subcommands:, more in
+# labelled blocks (no Subcommands:, none over eight), each listed once
+_group_problem() {
+    awk '
+    /^[A-Z][A-Za-z ]*:$/ {
+        h = $0; sub(/:$/, "", h)
+        if (h == "Options" || h == "Environment" || h == "Examples" || h == "Example") h = ""
+        else if (h != "Usage") heads[h] = 1
+        next
+    }
+    # rows after a blank line still belong to the last heading; prose ends it
+    /^$/ { next }
+    /^[^ ]/ { h = ""; next }
+    h != "" && h != "Usage" && /^  [a-z][a-z-]*  / {
+        n = $1; total++; per[h]++
+        if (seen[n]++) dup = dup " " n
+    }
+    END {
+        if (dup != "") { print "listed twice:" dup; exit }
+        if (total > 8 && ("Subcommands" in heads)) { print total " subcommands under Subcommands: (label the blocks)"; exit }
+        for (k in per) if (per[k] > 8) { print per[k] " subcommands under " k ": (more than eight)"; exit }
+    }
+    '
+}
+
+for g in $(cd "${ROOT}/cmd" && find . -mindepth 1 -maxdepth 1 -type d | sed 's|^\./||' | sort) vm; do
+    out="$(NO_COLOR=1 idiot "${g}" --help 2>&1 >/dev/null </dev/null)"
+    why="$(printf '%s\n' "${out}" | _group_problem)"
+    [ -z "${why}" ] && ok "help: idiot ${g}'s subcommands" || fail "help: idiot ${g}: ${why}"
+done
+
+# vm's group help has no boot options; vm boot's has them and no subcommands
+vm="$(NO_COLOR=1 idiot vm --help 2>&1 </dev/null)"
+boot="$(NO_COLOR=1 idiot vm boot --help 2>&1 </dev/null)"
+! printf '%s\n' "${vm}" | grep -q '^  --memory' && printf '%s\n' "${vm}" | grep -q 'idiot vm boot --help' &&
+    ok "help: vm lists its subcommands, names vm boot --help for boot's options" ||
+    fail "help: vm --help has boot's options or no pointer to vm boot --help"
+printf '%s\n' "${boot}" | awk '/^Options:$/ {o = 1} o && /^  --memory / {f = 1} END {exit !f}' &&
+    ! printf '%s\n' "${boot}" | grep -q '^  install  ' &&
+    ok "help: vm boot has its options and no subcommands" ||
+    fail "help: vm boot --help: options missing or subcommands listed"
