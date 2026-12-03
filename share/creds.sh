@@ -4,6 +4,20 @@
 
 IDIOT_AUTH_DIR="${IDIOT_AUTH_DIR:-${IDIOT_DATA_HOME}/auth}"
 
+# The active credential's saved file, for idiot-store (this command's
+# processes only, never the user's shell): when UBUNTU_STORE_AUTH holds
+# the same login, idiot-store uses the file (its discharge may be
+# fresher) and keeps a renewal there; otherwise it ignores it.
+store_saved_env() {
+    unset IDIOT_STORE_SAVED
+    [ -n "${UBUNTU_STORE_AUTH:-}" ] || return 0
+    case "${IDIOT_ACTIVE_CRED:-}" in '' | .* | *[!A-Za-z0-9._-]*) return 0 ;; esac
+    [ -f "${IDIOT_AUTH_DIR}/${IDIOT_ACTIVE_CRED}" ] || return 0
+    IDIOT_STORE_SAVED="${IDIOT_AUTH_DIR}/${IDIOT_ACTIVE_CRED}"
+    export IDIOT_STORE_SAVED
+}
+store_saved_env
+
 # Die unless $1 is a safe credential name: letters, digits, '.', '-', '_',
 # not starting with '.' (so no '/', '..' or hidden files).
 validate_cred_name() {

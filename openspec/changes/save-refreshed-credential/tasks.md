@@ -10,10 +10,10 @@
 
 ## 2. The active credential's saved file
 
-- [ ] 2.1 `share/creds.sh` `query_cred`: export `IDIOT_STORE_SAVED` (the command's process only) when it chooses `UBUNTU_STORE_AUTH` and `IDIOT_ACTIVE_CRED` names a saved file; unset it otherwise
-- [ ] 2.2 `tests/unit/`: `query_cred` sets and clears `IDIOT_STORE_SAVED` as it should; nothing about it reaches the eval file
-- [ ] 2.3 CLAUDE.md (idiot-store's credentials note) and the using-idiot skill: renewed credentials are saved
-- [ ] 2.4 `make check`, then commit `feat(auth): renew the active credential into its saved file`
+- [x] 2.1 `share/creds.sh`: export `IDIOT_STORE_SAVED` (the command's process only) when `UBUNTU_STORE_AUTH` is set and `IDIOT_ACTIVE_CRED` names a saved file; unset it otherwise. Done when creds.sh loads, not in `query_cred`: many commands call idiot-store with `UBUNTU_STORE_AUTH` without `query_cred`
+- [x] 2.2 `tests/unit/store-saved.sh`: creds.sh sets and clears `IDIOT_STORE_SAVED` as it should; nothing about it reaches the eval file
+- [x] 2.3 CLAUDE.md (idiot-store's credentials note) and the using-idiot skill: renewed credentials are saved
+- [x] 2.4 `make check`, then commit `feat(auth): renew the active credential into its saved file`
 
 ## 3. Verify
 

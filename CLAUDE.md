@@ -155,7 +155,10 @@ tools/           # one Cargo workspace (Cargo.toml, Cargo.lock, target/) for
 tools/idiot-store/ # Rust helper: Snap Store login and whoami (no snapcraft
                  #   needed for `idiot auth`); installed to lib/idiot/libexec/.
                  #   A leaf tool: sh owns the UX, it only talks to the store.
-                 #   Credentials never in argv or stdout. Exit 0/1 usage/2 auth/3 store.
+                 #   Credentials never in argv or stdout. A renewed discharge is
+                 #   saved back to the credential's file (--file, or the active
+                 #   one's: IDIOT_STORE_SAVED, set by creds.sh), atomic, mtime kept.
+                 #   Exit 0/1 usage/2 auth/3 store.
 tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   python3 on the host): snapd-state (inspect image/diff),
                  #   assertion (assertion show), uefi-vars (vm vars),

@@ -61,8 +61,8 @@ as stale, which is why a rewrite has to keep the modification time.
   `auth add` with the same name, in which case it's skipped) and decides
   the active-credential case.
 - **The active credential's file reaches idiot-store as
-  `IDIOT_STORE_SAVED`**, exported by `query_cred` in the command's own
-  process when it chooses `UBUNTU_STORE_AUTH` and `IDIOT_ACTIVE_CRED`
+  `IDIOT_STORE_SAVED`**, exported by `share/creds.sh` when it loads, in the command's own
+  process, when `UBUNTU_STORE_AUTH` is set and `IDIOT_ACTIVE_CRED`
   names an existing file in `IDIOT_AUTH_DIR`. This needs no change at
   the 47 call sites. When it's set and no `--file` is given, idiot-store
   reads the file. If its root matches the environment's, it uses the
