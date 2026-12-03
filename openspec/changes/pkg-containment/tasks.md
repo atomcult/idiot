@@ -2,9 +2,9 @@
 
 ## 1. idiot-helper pkg-contain
 
-- [ ] 1.1 Add `pkg-contain install <root> <stage> <name>...` to idiot-helper (src/pkg, listed in main.rs's usage). It walks each package's staged `files` tree, refuses names holding a newline, and resolves each file's directory one component at a time over the virtual tree (later-named packages' staged entries, then earlier ones, then `root/`). It follows symlinks lexically inside the canonicalised root, refusing absolute targets outside it, climbs above it, and loops (>40 hops). It prints `package<TAB>path<TAB>reason` and exits 1 when anything is refused. Verify: `cargo test` cases for a dir symlink to `/tmp`, a relative `../../..` link (own package, and one already in root), a link inside root, a file-only symlink to `/etc/ssl/certs`, a newline name, two packages shipping one path, and a loop.
-- [ ] 1.2 Add `pkg-contain remove <root>`: paths on stdin, the ones whose directory resolves inside root on stdout, the rest on stderr as `path<TAB>reason`; never fails on a missing path. Verify: `cargo test` with a root holding an escaping dir link and a normal file.
-- [ ] 1.3 `make check` passes; commit `feat(helper): pkg-contain checks paths stay inside the prefix`.
+- [x] 1.1 Add `pkg-contain install <root> <stage> <name>...` to idiot-helper (src/pkg, listed in main.rs's usage). It walks each package's staged `files` tree, refuses names holding a newline, and resolves each file's directory one component at a time over the virtual tree (later-named packages' staged entries, then earlier ones, then `root/`). It follows symlinks lexically inside the canonicalised root, refusing absolute targets outside it, climbs above it, and loops (>40 hops). It prints `package<TAB>path<TAB>reason` and exits 1 when anything is refused. Verify: `cargo test` cases for a dir symlink to `/tmp`, a relative `../../..` link (own package, and one already in root), a link inside root, a file-only symlink to `/etc/ssl/certs`, a newline name, two packages shipping one path, and a loop.
+- [x] 1.2 Add `pkg-contain remove <root>`: paths on stdin, the ones whose directory resolves inside root on stdout, the rest on stderr as `path<TAB>reason`; never fails on a missing path. Verify: `cargo test` with a root holding an escaping dir link and a normal file.
+- [x] 1.3 `make check` passes; commit `feat(helper): pkg-contain checks paths stay inside the prefix`.
 
 ## 2. pkg uses it
 

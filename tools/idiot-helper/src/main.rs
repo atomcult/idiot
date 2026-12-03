@@ -14,6 +14,7 @@ use std::process::ExitCode;
 mod assertion;
 mod draft;
 mod pkg;
+mod pkg_contain;
 mod py;
 mod snapd_state;
 mod sockets;
@@ -42,7 +43,8 @@ commands:
   pkg-dearmor     an OpenPGP key (armoured or binary) as a gpgv keyring
   pkg-ppa         a PPA's key fingerprint, privacy and status from Launchpad
   pkg-commands    the commands index from an archive Contents file
-  pkg-provides    the packages that ship a command";
+  pkg-provides    the packages that ship a command
+  pkg-contain     check a pkg change stays inside the prefix's root";
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -84,6 +86,7 @@ fn main() -> ExitCode {
         "pkg-ppa" => pkg::ppa(rest),
         "pkg-commands" => pkg::commands(rest),
         "pkg-provides" => pkg::provides(rest),
+        "pkg-contain" => pkg_contain::run(rest),
         _ => {
             eprintln!("idiot-helper: unknown command: {cmd}\n{USAGE}");
             2
