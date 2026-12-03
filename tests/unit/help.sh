@@ -72,3 +72,16 @@ pads="$(sh -c '. "${1}/share/common.sh" 2>/dev/null
 [ "${pads}" = "5,2,7,6," ] &&
     ok "help: names padded by characters, ASCII and not" ||
     fail "help: pad widths ${pads} (want 5,2,7,6,)"
+
+# the main help: run and pkg alone under Tools & packages, right after
+# VM & device; clean under Setup & upkeep
+main="$(NO_COLOR=1 idiot 2>&1 </dev/null)"
+# _under <heading>: the commands listed under it, space-separated
+_under() {
+    printf '%s\n' "${main}" | awk -v h="${1}" '$0 == h {on = 1; next} on && /^$/ {exit} on {print $1}' | tr '\n' ' '
+}
+before="$(printf '%s\n' "${main}" | grep -B4 '^Tools & packages:$' | grep -E '^[A-Z].*:$' | head -n 1)"
+[ "$(_under 'Tools & packages:')" = "run pkg " ] && [ "${before}" = "VM & device:" ] &&
+    case " $(_under 'Setup & upkeep:')" in *" clean "*) true ;; *) false ;; esac &&
+    ok "help: run and pkg under Tools & packages, after VM & device; clean under Setup & upkeep" ||
+    fail "help: tools '$(_under 'Tools & packages:')', before '${before}', setup '$(_under 'Setup & upkeep:')'"

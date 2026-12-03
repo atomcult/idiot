@@ -44,18 +44,20 @@ idiot_help() {
 	help_command "image" "Build an Ubuntu Core image from a signed model"
 	help_command "vm" "Run a QEMU VM: snapshots, snap installs, ssh"
 	echo >&2
+	help_heading "Tools & packages:"
+	help_command "run" "Run a snap-bundled tool directly"
+	help_command "pkg" "Install Ubuntu packages to run host-side"
+	echo >&2
 	help_heading "Get sources:"
 	help_command "kernel" "Clone an Ubuntu kernel from Launchpad"
 	help_command "example" "Clone an example repository"
 	help_command "model" "Model assertion repos: clone, update, pick a model"
 	echo >&2
-	help_heading "Setup & tools:"
+	help_heading "Setup & upkeep:"
 	help_command "init" "Set up shell integration"
 	help_command "prompt" "Active store, arch and credential for a prompt"
-	help_command "run" "Run a snap-bundled tool directly"
-	help_command "pkg" "Install Ubuntu packages to run host-side"
-	help_command "clean" "Remove development leftovers"
 	help_command "doctor" "Check idiot's setup and say what to fix"
+	help_command "clean" "Remove development leftovers"
 	help_command "version" "Print idiot's version"
 	echo >&2
 	help_heading "Shell setup" "(run once, add to your shell rc):"
