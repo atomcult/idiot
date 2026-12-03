@@ -120,3 +120,20 @@ cpl ":files" kernel --dest ''
 cpl ":files" auth import cred ''
 cpl "" assertion new model --snap ''
 cpl ":files" vm install ''
+
+# names from idiot's state: VMs, model repositories, packages, sources
+mkdir -p "${IDIOT_DATA_HOME}/vm/vm-a" "${IDIOT_DATA_HOME}/models/repo-a" \
+    "${IDIOT_DATA_HOME}/pkg/state" "${IDIOT_DATA_HOME}/pkg/sources/ppa-a"
+: >"${IDIOT_DATA_HOME}/vm/vm-a/vm.conf"
+printf 'ripgrep\t14.1\n' >"${IDIOT_DATA_HOME}/pkg/state/installed"
+cpl "vm-a" vm vars ''
+cpl "vm-a" vm tpm ''
+cpl "vm-a" assertion new model --name ''
+cpl "vm-a" inspect image --name ''
+cpl "repo-a" model remove ''
+cpl "repo-a" model update ''
+cpl "ripgrep" pkg remove ''
+cpl "ripgrep" pkg files ''
+cpl "ppa-a" pkg source remove ''
+cpl "console-conf" assertion new model --no-snap con
+cpl "work" vm install --cred wo

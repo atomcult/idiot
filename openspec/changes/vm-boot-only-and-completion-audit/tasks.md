@@ -50,7 +50,7 @@
 
 ## 3. Names from idiot's state
 
-- [ ] 3.1 Add `complete_values` cases for:
+- [x] 3.1 Add `complete_values` cases for:
   - VM names (`vm vars`, `vm tpm`, `--name <vm>`);
   - model repositories (`model remove`, `model update`);
   - installed packages (`pkg remove`, `pkg files`, `pkg show`);
@@ -59,7 +59,7 @@
 
   Fix `vm install --cred`. Add `tests/unit/complete.sh` cases with
   seeded state for each.
-- [ ] 3.2 Run `make check`, then commit: `feat(complete): VMs, model
+- [x] 3.2 Run `make check`, then commit: `feat(complete): VMs, model
   repos, packages and sources from idiot's state`.
 
 ## 4. The sweep test

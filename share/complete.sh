@@ -201,10 +201,35 @@ complete_values() {
         _cp_names "${IDIOT_EXAMPLES_DIR:-${IDIOT_DATA_HOME}/examples}"
         ;;
     "example remove:#1") _cp_names "${IDIOT_EXAMPLES_DIR:-${IDIOT_DATA_HOME}/examples}" ;;
+    "model remove:#1" | "model update:#"*)
+        _cpm="${IDIOT_MODELS_DIR:-${IDIOT_DATA_HOME}/models}"
+        for _cpn in "${_cpm}"/*; do
+            [ -d "${_cpn}" ] && printf '%s\n' "${_cpn##*/}"
+        done
+        ;;
+    # idiot pkg's installed packages, and its sources
+    "pkg remove:#"* | "pkg files:#1" | "pkg show:#1")
+        awk -F '\t' 'NF { print $1 }' "${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/state/installed" 2>/dev/null
+        ;;
+    "pkg source remove:#1")
+        for _cpn in "${IDIOT_PKG_DIR:-${IDIOT_DATA_HOME}/pkg}/sources"/*; do
+            [ -d "${_cpn}" ] && printf '%s\n' "${_cpn##*/}"
+        done
+        ;;
+    # the snaps a model's writer proposes (for this host's architecture)
+    "assertion new:--no-snap")
+        include arch.sh
+        include assertion.sh
+        # shellcheck disable=SC2034 # as_essentials reads it
+        as_arch="$(uname_to_snap_arch)"
+        as_essentials core26 | awk 'NF >= 2 { print $2 }'
+        ;;
     "profile use:#1" | "profile remove:#1")
         _cp_names "${IDIOT_PROFILES_DIR:-${IDIOT_DATA_HOME}/profiles}"
         ;;
-    vm*:--name | "inspect state:--name" | "vm stop:#1" | "vm reset:#1" | "vm delete:#1" | "vm console:#1")
+    vm*:--name | "inspect state:--name" | "inspect image:--name" | "assertion new:--name" | \
+        "vm stop:#1" | "vm reset:#1" | "vm delete:#1" | "vm console:#1" | "vm control:#1" | \
+        "vm vars:#1" | "vm tpm:#1")
         _cpv="${IDIOT_VM_DIR:-${IDIOT_DATA_HOME}/vm}"
         [ -d "${_cpv}" ] || return 0
         for _cpn in "${_cpv}"/*; do
