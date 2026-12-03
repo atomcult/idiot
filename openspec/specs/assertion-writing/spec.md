@@ -106,8 +106,10 @@ credential is paired with a different store from the active one.
 `authority-id` SHALL NOT be asked for in plain mode: it SHALL be the
 given value (`--set`, or read from the file being edited), else equal to
 `brand-id` (model, system-user) or `account-id` (validation set). When
-`brand-id` changes and `authority-id` was equal to it and wasn't given,
-`authority-id` SHALL change with it.
+`brand-id` changes and `authority-id` was equal to it and wasn't given
+with a different value, `authority-id` SHALL change with it. This SHALL
+also hold when editing a file whose `authority-id` equals its `brand-id`
+(or `account-id`).
 
 #### Scenario: Brand from the credential
 - **WHEN** the active credential belongs to account `abcDEF123` and the user runs `idiot assertion new model`
@@ -148,6 +150,10 @@ given value (`--set`, or read from the file being edited), else equal to
 #### Scenario: A short-lived system-user by default
 - **WHEN** at 2026-12-03T10:00:00Z the user runs `idiot assertion new system-user` and accepts the defaults
 - **THEN** the draft's `since` is `2026-12-03T09:00:00Z` and its `until` is `2026-12-04T09:00:00Z`
+
+#### Scenario: Authority follows when editing
+- **WHEN** the user runs `idiot assertion edit kiosk.json`, whose `brand-id` and `authority-id` are both `abcDEF123`, and picks `xyzACME99` for `brand-id`
+- **THEN** `authority-id` is `xyzACME99` too
 
 ### Requirement: Snaps from the store
 For each snap in a model or validation set, the writer SHALL take the name
@@ -1000,6 +1006,71 @@ When editing (`idiot assertion edit`):
 #### Scenario: To the old format and back
 - **WHEN** the user picks `core18` for a new amd64 model, then picks `core26`
 - **THEN** after `core18` the sheet shows `gadget` `pc=18` and `kernel` `pc-kernel=18` with no snaps table or `grade`; after `core26` the snaps table is back with `pc` and `pc-kernel` in `26/stable`, and `grade` is `signed`
+
+### Requirement: Readable values in the draft sheet
+The draft sheet SHALL show values for a person to read, and SHALL write
+them exactly as the assertion needs them.
+
+Times (a system-user's `since` and `until`, and a `timestamp`):
+- A row SHALL show the time as `<weekday> <day> <month> <year>, <hh:mm>
+  UTC` (for example `Fri 4 Dec 2026, 09:00 UTC`), adding `:ss` only when
+  the seconds aren't zero. A row too narrow for it SHALL drop the
+  weekday and comma (`4 Dec 2026 09:00 UTC`).
+- The side pane SHALL show the exact RFC 3339 value for the highlighted
+  time.
+- Typing a time SHALL still accept what it accepted before. The written
+  draft SHALL hold RFC 3339 times.
+
+Accounts (`brand-id`, `authority-id`, `account-id`):
+- A row SHALL add a dim note with the account's store username and the
+  saved credential it belongs to (`lauren-brock (work)`), when a saved
+  credential's cached account status has that account. Several
+  credentials for one account SHALL be named together (`lauren-brock
+  (work, admin)`).
+- An account ID that no saved credential's cached status has SHALL be
+  noted `not a saved login`.
+- The account menu SHALL show each account's username beside its ID.
+- The names SHALL come only from cached account status, with no store
+  request of their own.
+
+`authority-id`:
+- While `authority-id` equals the type's account header (`brand-id`, or
+  `account-id` for a validation set or confdb schema) and wasn't given
+  with `--set`, its row SHALL show `same as brand-id` (or `same as
+  account-id`) as its value, dim, with the ID in the side pane. It
+  SHALL follow that header when it changes (see "Defaults from the
+  environment").
+- Enter on `authority-id` SHALL offer `same as <header>` first, then
+  the saved accounts. Picking another account SHALL unlink it until
+  `same as <header>` is picked again.
+
+#### Scenario: A readable until
+- **WHEN** a system-user's `until` is `2026-12-04T09:00:00Z`, on a terminal wide enough for it
+- **THEN** its row shows `Fri 4 Dec 2026, 09:00 UTC` (`4 Dec 2026 09:00 UTC` on a narrower one), the side pane shows `2026-12-04T09:00:00Z`, and the written draft has `"until": "2026-12-04T09:00:00Z"`
+
+#### Scenario: Seconds shown only when set
+- **WHEN** a model's `timestamp` is `2026-12-03T17:30:22Z`, on a wide terminal
+- **THEN** its row shows `Thu 3 Dec 2026, 17:30:22 UTC`
+
+#### Scenario: Whose account
+- **WHEN** saved credentials `work` and `admin` both have cached account `abcDEF123` with username `lauren-brock`, and the draft's `brand-id` is `abcDEF123`
+- **THEN** the `brand-id` row notes `lauren-brock (work, admin)`
+
+#### Scenario: An unknown account
+- **WHEN** the draft's `brand-id` is `zzz999` and no saved credential has that account cached
+- **THEN** the `brand-id` row notes `not a saved login`
+
+#### Scenario: Authority shown as linked
+- **WHEN** a new model's `brand-id` and `authority-id` are both `abcDEF123`
+- **THEN** the `authority-id` row shows `same as brand-id`
+
+#### Scenario: Unlinking and linking again
+- **WHEN** the user picks account `canonical` for `authority-id`, then changes `brand-id`, then picks `same as brand-id` for `authority-id`
+- **THEN** `authority-id` stays `canonical` while `brand-id` changes, and afterwards equals the new `brand-id` and follows it again
+
+#### Scenario: Given authority not linked
+- **WHEN** the user runs `idiot assertion new model --set authority-id=abcDEF123` and the brand is also `abcDEF123`
+- **THEN** the `authority-id` row shows `abcDEF123` marked given, and it doesn't follow a later `brand-id` change
 
 ### Requirement: Listing published assertions
 `idiot assertion list validation-set|confdb-schema [<name>] [--sequence

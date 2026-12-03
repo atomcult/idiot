@@ -36,7 +36,9 @@ given: then, for each unexpired credential with no cached account or a
 stale one, one at a time, it SHALL ask the store for the account, cache
 it as `idiot auth status` does, and print it; when the store can't say,
 a stale account SHALL still be printed, with the reason in the fifth
-field. No credential SHALL ever be printed.
+field. A sixth field SHALL hold the account's store username from the
+same cached account status, or be empty when none is cached. No
+credential SHALL ever be printed.
 
 #### Scenario: Listing credentials
 - **WHEN** credentials `work` and `personal` are saved and the user runs `idiot auth list`
@@ -56,7 +58,7 @@ field. No credential SHALL ever be printed.
 
 #### Scenario: Listing for scripts
 - **WHEN** credential `work` has a cached account `abcDEF123`, is paired with the global store and expires at 1798761600, and the user runs `idiot auth list --tsv`
-- **THEN** stdout has the line `work<TAB>abcDEF123<TAB><TAB>1798761600<TAB>`, and nothing is printed on stderr
+- **THEN** stdout has the line `work<TAB>abcDEF123<TAB><TAB>1798761600<TAB><TAB>`, followed by the cached username when the cache has one, and nothing is printed on stderr
 
 #### Scenario: Fetching missing accounts
 - **WHEN** credential `ci` has no cached account and the user runs `idiot auth list --tsv --fetch`
@@ -69,6 +71,10 @@ field. No credential SHALL ever be printed.
 #### Scenario: A lookup that fails
 - **WHEN** credential `admin` has no cached account, the store refuses it, and the user runs `idiot auth list --tsv --fetch`
 - **THEN** `admin`'s line has an empty account and `rejected` as its fifth field, and nothing is cached
+
+#### Scenario: The username for scripts
+- **WHEN** credential `work`'s cached account status has the account `abcDEF123` with username `lauren-brock`, and the user runs `idiot auth list --tsv`
+- **THEN** `work`'s line ends with the field `lauren-brock`
 
 ### Requirement: Creating a credential
 `idiot auth add <name>` SHALL create a new store credential without
