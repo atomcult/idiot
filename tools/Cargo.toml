@@ -14,3 +14,7 @@ ratatui = { version = "0.30.2", default-features = false, features = ["crossterm
 strip = true
 lto = true
 panic = "abort"
+# size over speed: 0.68 MB less of the snap (xz) for the three helpers,
+# with no measurable cost (pkg-search over the whole index: 479 ms either
+# way); "z" saves 0.15 MB more but runs 5% slower
+opt-level = "s"
