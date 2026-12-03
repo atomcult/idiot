@@ -38,7 +38,6 @@ idiot_help() {
 	echo >&2
 	help_heading "Assertions & inspection:"
 	help_command "assertion" "Fetch, show, write, check and sign assertions"
-	help_command "model" "Model assertion repos: clone, update, pick a model"
 	help_command "inspect" "Inspect snaps, images, snapd state and changes"
 	echo >&2
 	help_heading "VM & device:"
@@ -48,6 +47,7 @@ idiot_help() {
 	help_heading "Get sources:"
 	help_command "kernel" "Clone an Ubuntu kernel from Launchpad"
 	help_command "example" "Clone an example repository"
+	help_command "model" "Model assertion repos: clone, update, pick a model"
 	echo >&2
 	help_heading "Setup & tools:"
 	help_command "init" "Set up shell integration"

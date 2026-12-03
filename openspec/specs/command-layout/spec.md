@@ -93,9 +93,9 @@ help after the note.
 `idiot help` SHALL list every top-level command under a heading that
 describes it:
 - **Store & environment**: `status`, `profile`, `auth`, `store`, `arch`, `lp`;
-- **Assertions & inspection**: `assertion`, `model`, `inspect`;
+- **Assertions & inspection**: `assertion`, `inspect`;
 - **VM & device**: `image`, `vm`;
-- **Get sources**: `kernel`, `example`;
+- **Get sources**: `kernel`, `example`, `model`;
 - **Setup & tools**: `init`, `prompt`, `run`, `pkg`, `clean`, `doctor`, `version`.
 
 #### Scenario: Every command listed
