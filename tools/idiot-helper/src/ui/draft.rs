@@ -21,7 +21,9 @@
 //!
 //! - `--choices <dir>` holds the fixed choices, one per line: `grade`,
 //!   `models`, `ssh-keys` (`file\tcomment\tkey`), `next` (`r\t<seq>\t<rev>`
-//!   and `s\t<seq>\t`), `was` (`revision\t<n>`, the file's).
+//!   and `s\t<seq>\t`), `was` (`revision\t<n>`, the file's), `essentials`
+//!   (`kind\tbase\trole\tname\tchannel`: what each base proposes, for
+//!   the base menu).
 //! - `--given`/`--kept`: headers given on the command line, or read from
 //!   the file being edited.
 //! - `--problems`: `level\tat\tmessage` lines the shell found (the store's),
@@ -242,6 +244,9 @@ impl Draft {
     }
 }
 
+/// A model's headers and snaps the old format has no room for.
+type Stash = (Vec<(String, HVal)>, Vec<Snap>);
+
 // ---- what each type shows ---------------------------------------------------
 
 /// The rows a type always shows, in order. `@kind`, `@password` and
@@ -258,6 +263,9 @@ fn template(ty: &str) -> &'static [&'static str] {
             "@kind",
             "distribution",
             "base",
+            "gadget",
+            "kernel",
+            "required-snaps",
             "grade",
             "store",
             "revision",
@@ -305,7 +313,15 @@ fn required(ty: &str, h: &str) -> bool {
     match ty {
         "model" => matches!(
             h,
-            "model" | "brand-id" | "authority-id" | "architecture" | "base" | "grade" | "series"
+            "model"
+                | "brand-id"
+                | "authority-id"
+                | "architecture"
+                | "base"
+                | "gadget"
+                | "kernel"
+                | "grade"
+                | "series"
         ),
         "system-user" => matches!(
             h,
@@ -324,8 +340,31 @@ fn required(ty: &str, h: &str) -> bool {
 fn is_list(h: &str) -> bool {
     matches!(
         h,
-        "models" | "ssh-keys" | "serials" | "system-user-authority" | "serial-authority"
+        "models"
+            | "ssh-keys"
+            | "serials"
+            | "system-user-authority"
+            | "serial-authority"
+            | "required-snaps"
     )
+}
+
+/// The bases a model can have (Canonical's), newest first.
+const BASES: [&str; 6] = ["core26", "core24", "core22", "core20", "core18", "core16"];
+
+/// A base whose models take the old format: `gadget`, `kernel` and
+/// `required-snaps` headers instead of `snaps`, and no `grade`.
+fn old_base(b: &str) -> bool {
+    matches!(b, "core16" | "core18")
+}
+
+/// A channel's track (`latest` for a bare risk).
+fn track_of(ch: &str) -> &str {
+    match ch.split_once('/') {
+        Some((t, _)) => t,
+        None if matches!(ch, "stable" | "candidate" | "beta" | "edge" | "") => "latest",
+        None => ch,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -497,6 +536,7 @@ enum Purpose {
     /// Some of a list header's values (models, ssh-keys).
     Some(String),
     Kind,
+    Base,
     Password,
     Next,
     AddSnap,
@@ -614,6 +654,13 @@ pub struct Sheet {
     /// The pending snaps the sheet opened with (a new model's proposals):
     /// not the user's changes.
     orig_pending: BTreeMap<String, String>,
+    /// What a model left behind on its way to the old format (core16,
+    /// core18): its grade and storage-safety, and the snaps that became
+    /// required-snaps, put back on the way out of it.
+    stash: Option<Stash>,
+    /// Extras (console-conf) a base pick took out as proposed: a later
+    /// base that proposes them brings them back.
+    dropped: BTreeSet<String>,
     snaps_cmd: Option<String>,
     channels_cmd: Option<String>,
     accounts_cmd: Option<String>,
@@ -709,6 +756,8 @@ impl Sheet {
             store: Vec::new(),
             pending: BTreeMap::new(),
             orig_pending: BTreeMap::new(),
+            stash: None,
+            dropped: BTreeSet::new(),
             snaps_cmd: None,
             channels_cmd: None,
             accounts_cmd: None,
@@ -752,9 +801,14 @@ impl Sheet {
         let ty = self.draft.ty.clone();
         let mut rows: Vec<Row> = Vec::new();
         let classic = self.draft.scalar("classic") == Some("true");
+        let old = self.old_format();
         for h in template(&ty) {
             match *h {
                 "distribution" if !classic && self.draft.get(h).is_none() => continue,
+                "gadget" | "kernel" | "required-snaps" if !old && self.draft.get(h).is_none() => {
+                    continue
+                }
+                "grade" if old && self.draft.get(h).is_none() => continue,
                 "@next" if !self.choices.contains_key("next") => continue,
                 // shown when there is one (the global store has none)
                 "store" if self.draft.get(h).is_none() && !self.given.contains(*h) => continue,
@@ -785,7 +839,7 @@ impl Sheet {
                     .map(|(n, _, _)| Row::View(n)),
             );
             rows.push(Row::Storage);
-        } else if self.has_snaps() {
+        } else if self.has_snaps() && !old {
             rows.push(Row::SnapsHead);
             rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
         }
@@ -957,6 +1011,9 @@ impl Sheet {
     /// A header's value as shown, or None for "(required)"/"(optional)".
     fn shown(&self, h: &str) -> Option<String> {
         match h {
+            "base" if self.draft.get("base").is_none() && self.old_format() => {
+                Some("core16 (no base header)".into())
+            }
             "@kind" => Some(
                 if self.draft.scalar("classic") == Some("true") {
                     "Classic"
@@ -1037,10 +1094,270 @@ impl Sheet {
     /// Whether header `h` must be given: a sheet row (kind, password,
     /// next) always has a value, and a read-only one is set when writing.
     fn required_here(&self, h: &str) -> bool {
-        h.starts_with('@')
-            || self.read_only(h)
-            || required(self.ty(), h)
-            || (h == "distribution" && self.draft.scalar("classic") == Some("true"))
+        let old = self.old_format();
+        match h {
+            "grade" if old => false,
+            "gadget" | "kernel" if !old => false,
+            _ => {
+                h.starts_with('@')
+                    || self.read_only(h)
+                    || required(self.ty(), h)
+                    || (h == "distribution" && self.draft.scalar("classic") == Some("true"))
+            }
+        }
+    }
+
+    /// The model's base: its `base`, or core16 for an Ubuntu Core model
+    /// with neither a base nor snaps (the old format's oldest).
+    fn base(&self) -> String {
+        match self.draft.scalar("base") {
+            Some(b) => b.to_string(),
+            None if self.ty() == "model"
+                && self.draft.snaps.is_empty()
+                && self.draft.scalar("classic") != Some("true")
+                && (self.draft.get("gadget").is_some() || self.draft.get("kernel").is_some()) =>
+            {
+                "core16".into()
+            }
+            None => String::new(),
+        }
+    }
+
+    /// A model in the old format (core16, core18).
+    fn old_format(&self) -> bool {
+        self.ty() == "model" && old_base(&self.base())
+    }
+
+    /// What base `b` proposes for this kind of model: (role, name,
+    /// channel), from the shell's essentials table (an empty name: asked
+    /// for, no proposal).
+    fn essentials(&self, b: &str) -> Vec<(String, String, String)> {
+        let kind = if self.draft.scalar("classic") == Some("true") {
+            "classic"
+        } else {
+            "core"
+        };
+        self.choices
+            .get("essentials")
+            .into_iter()
+            .flatten()
+            .filter_map(|l| {
+                let f: Vec<&str> = l.split('\t').collect();
+                (f.len() >= 5 && f[0] == kind && f[1] == b)
+                    .then(|| (f[2].to_string(), f[3].to_string(), f[4].to_string()))
+            })
+            .collect()
+    }
+
+    /// The bases the menu offers for this kind of model.
+    fn bases(&self) -> Vec<String> {
+        let classic = self.draft.scalar("classic") == Some("true");
+        BASES
+            .iter()
+            .filter(|b| !(classic && old_base(b)))
+            .map(|b| b.to_string())
+            .collect()
+    }
+
+    /// Base `new` picked: the draft out of the old format if it is in it,
+    /// the old base's proposals (still in their channel) replaced by the
+    /// new one's, a snap the user chose kept and warned about when its
+    /// track isn't the new base's, then into the old format for core16
+    /// and core18.
+    fn pick_base(&mut self, new: &str) {
+        let old = self.base();
+        if old == new {
+            return;
+        }
+        if old_base(&old) {
+            self.leave_old_format(&old);
+        }
+        let was = self.essentials(&old);
+        let now = self.essentials(new);
+        self.draft.set_str("base", new);
+        // the old base's proposals that are still as proposed go
+        for (role, name, ch) in &was {
+            if name.is_empty() || now.iter().any(|(_, n, c)| n == name && c == ch) {
+                continue;
+            }
+            let as_proposed = self
+                .draft
+                .snap(name)
+                .is_some_and(|s| s.get("default-channel").unwrap_or("latest/stable") == ch);
+            if as_proposed {
+                self.draft.snaps.retain(|s| s.name != *name);
+                self.pending.remove(name);
+                self.clear_store(&format!("snaps[{name}]"));
+                if role == "extra" {
+                    self.dropped.insert(name.clone());
+                }
+            }
+        }
+        for (role, name, ch) in &now {
+            if name.is_empty() {
+                continue;
+            }
+            // an extra (console-conf) only in place of one a pick took out
+            if role == "extra" && !self.dropped.remove(name) {
+                continue;
+            }
+            let have = match role.as_str() {
+                "snapd" | "base" | "extra" => self.draft.snap(name).map(|s| s.name.clone()),
+                r => self
+                    .draft
+                    .snaps
+                    .iter()
+                    .find(|s| s.get("type") == Some(r))
+                    .map(|s| s.name.clone()),
+            };
+            if let Some(n) = have {
+                let mine = self
+                    .draft
+                    .snap(&n)
+                    .and_then(|s| s.get("default-channel"))
+                    .unwrap_or("latest/stable")
+                    .to_string();
+                if track_of(&mine) != track_of(ch) && track_of(ch) != "latest" {
+                    self.store.push(Problem {
+                        error: false,
+                        at: format!("snaps[{n}]"),
+                        msg: format!("{n} is in {mine}: {new}'s {role} track is {}", track_of(ch)),
+                    });
+                }
+                continue;
+            }
+            let mut sn = Snap {
+                name: name.clone(),
+                fields: Vec::new(),
+                raw: Vec::new(),
+            };
+            match role.as_str() {
+                "extra" => {}
+                r => sn.set("type", r),
+            }
+            sn.set("default-channel", ch);
+            if role == "extra" {
+                sn.set("presence", "optional");
+            }
+            self.draft.snaps.push(sn);
+            self.pending.insert(name.clone(), ch.clone());
+        }
+        if old_base(new) {
+            self.enter_old_format(new);
+        }
+        self.clear_store("base");
+    }
+
+    /// The draft into the old format for base `b`: the gadget and kernel
+    /// snaps as headers (name=track, no track for latest), the other snaps
+    /// but snapd, the base and core as required-snaps; grade,
+    /// storage-safety and those snaps kept aside; no base for core16.
+    fn enter_old_format(&mut self, b: &str) {
+        let mut kept: Vec<(String, HVal)> = Vec::new();
+        for h in ["grade", "storage-safety"] {
+            if let Some(v) = self.draft.get(h).cloned() {
+                kept.push((h.into(), v));
+                self.draft.set(h, None);
+            }
+        }
+        let mut moved: Vec<Snap> = Vec::new();
+        let mut req: Vec<String> = Vec::new();
+        for sn in std::mem::take(&mut self.draft.snaps) {
+            let t = sn.get("type").unwrap_or("").to_string();
+            let tr = track_of(sn.get("default-channel").unwrap_or("latest/stable")).to_string();
+            if matches!(t.as_str(), "gadget" | "kernel") {
+                let v = if tr == "latest" {
+                    sn.name.clone()
+                } else {
+                    format!("{}={tr}", sn.name)
+                };
+                self.draft.set_str(&t, &v);
+            } else if !(matches!(t.as_str(), "snapd" | "base" | "core")
+                || matches!(sn.name.as_str(), "snapd" | "core")
+                || BASES.contains(&sn.name.as_str()))
+            {
+                req.push(sn.name.clone());
+                moved.push(sn);
+            }
+        }
+        self.draft
+            .set("required-snaps", (!req.is_empty()).then_some(HVal::L(req)));
+        let (mut sk, mut sm) = self.stash.take().unwrap_or_default();
+        if sk.is_empty() {
+            sk = kept;
+        }
+        sm.retain(|s| !moved.iter().any(|m| m.name == s.name));
+        sm.extend(moved);
+        self.stash = Some((sk, sm));
+        if b == "core16" {
+            self.draft.set("base", None);
+        } else {
+            self.draft.set_str("base", b);
+        }
+        // no snap rows in the old format: nothing of theirs to look up
+        self.pending.clear();
+    }
+
+    /// The draft out of the old format (base `b`): the gadget, kernel and
+    /// required-snaps as snaps again (as they were before, if they were),
+    /// to be looked up; grade and storage-safety back (grade signed when
+    /// there was none).
+    fn leave_old_format(&mut self, b: &str) {
+        let (kept, moved) = self.stash.take().unwrap_or_default();
+        self.draft.set_str("base", b);
+        for role in ["gadget", "kernel"] {
+            let Some(v) = self.draft.scalar(role).map(str::to_string) else {
+                continue;
+            };
+            self.draft.set(role, None);
+            let (name, ch) = match v.split_once('=') {
+                Some((n, t)) => (n.to_string(), format!("{t}/stable")),
+                None => (v.clone(), "latest/stable".to_string()),
+            };
+            let mut sn = Snap {
+                name: name.clone(),
+                fields: Vec::new(),
+                raw: Vec::new(),
+            };
+            sn.set("type", role);
+            sn.set("default-channel", &ch);
+            self.draft.snaps.push(sn);
+            self.pending.insert(name, ch);
+        }
+        let req = match self.draft.get("required-snaps") {
+            Some(HVal::L(l)) => l.clone(),
+            _ => Vec::new(),
+        };
+        self.draft.set("required-snaps", None);
+        for n in req {
+            let sn = moved
+                .iter()
+                .find(|m| m.name == n)
+                .cloned()
+                .unwrap_or_else(|| {
+                    let mut sn = Snap {
+                        name: n.clone(),
+                        fields: Vec::new(),
+                        raw: Vec::new(),
+                    };
+                    sn.set("default-channel", "latest/stable");
+                    sn.set("presence", "required");
+                    sn
+                });
+            if sn.get("id").is_none_or(str::is_empty) {
+                let ch = sn.get("default-channel").unwrap_or("").to_string();
+                self.pending.insert(n.clone(), ch);
+            }
+            self.draft.snaps.push(sn);
+        }
+        let mut grade = false;
+        for (h, v) in kept {
+            grade |= h == "grade";
+            self.draft.set(&h, Some(v));
+        }
+        if !grade && self.draft.get("grade").is_none() {
+            self.draft.set_str("grade", "signed");
+        }
     }
 
     fn row_line(&self, i: usize, width: usize) -> Line<'static> {
@@ -1065,10 +1382,10 @@ impl Sheet {
                     spans.push(Span::styled(" *", t.dim()));
                 }
                 let used = label.chars().count() + if star { 2 } else { 0 };
-                spans.push(Span::raw(" ".repeat(15usize.saturating_sub(used) + 1)));
+                spans.push(Span::raw(" ".repeat(16usize.saturating_sub(used) + 1)));
                 let note = self.note(h);
                 let room =
-                    width.saturating_sub(20 + note.as_ref().map_or(0, |n| n.chars().count() + 2));
+                    width.saturating_sub(21 + note.as_ref().map_or(0, |n| n.chars().count() + 2));
                 if let Mode::Edit(eh, input) = &self.mode {
                     if eh == h {
                         spans.extend(input.spans(t));
@@ -1349,6 +1666,25 @@ impl Sheet {
                     l.iter().map(|s| (s.clone(), s.clone())).collect(),
                 );
                 m.select(self.draft.scalar(h).unwrap_or(""));
+                m
+            }
+            "base" if self.ty() == "model" => {
+                let mut m = Menu::new(
+                    "base",
+                    Purpose::Base,
+                    self.bases()
+                        .into_iter()
+                        .map(|b| {
+                            let label = if old_base(&b) {
+                                format!("{b} (the old model format)")
+                            } else {
+                                b.clone()
+                            };
+                            (b, label)
+                        })
+                        .collect(),
+                );
+                m.select(&self.base());
                 m
             }
             "@kind" => {
@@ -1800,7 +2136,21 @@ impl Sheet {
                     }
                 }
             }
+            Purpose::Base => {
+                let k = key.unwrap_or_default();
+                self.pick_base(&k);
+            }
             Purpose::Kind => {
+                if key.as_deref() == Some("classic") && self.old_format() {
+                    self.say(
+                        format!(
+                            "a classic model's base is core20 or later — pick another base than {} first",
+                            self.base()
+                        ),
+                        true,
+                    );
+                    return;
+                }
                 if key.as_deref() == Some("classic") {
                     self.draft.set_str("classic", "true");
                     if self.draft.get("distribution").is_none() {
@@ -2445,7 +2795,15 @@ pub fn run(args: &[String]) -> u8 {
     s.given = list("--given");
     s.kept = list("--kept");
     if let Some(dir) = opts.get("--choices") {
-        for name in ["grade", "models", "ssh-keys", "next", "was", "cred"] {
+        for name in [
+            "grade",
+            "models",
+            "ssh-keys",
+            "next",
+            "was",
+            "cred",
+            "essentials",
+        ] {
             if let Ok(t) = std::fs::read_to_string(std::path::Path::new(dir).join(name)) {
                 let l: Vec<String> = t
                     .lines()
@@ -2969,6 +3327,200 @@ unknown\t\t\t
         select(&mut s, Row::Snap("core26".into()));
         send(&mut s, &keys("p"));
         assert_eq!(s.draft.snap("core26").unwrap().get("presence"), None);
+    }
+
+    /// The shell's essentials table for amd64 (as_sheet_essentials).
+    const ESSENTIALS: &str = "core\tcore26\tsnapd\tsnapd\tlatest/stable
+core\tcore26\tbase\tcore26\tlatest/stable
+core\tcore26\tgadget\tpc\t26/stable
+core\tcore26\tkernel\tpc-kernel\t26/stable
+core\tcore26\textra\tconsole-conf\t26/stable
+core\tcore24\tsnapd\tsnapd\tlatest/stable
+core\tcore24\tbase\tcore24\tlatest/stable
+core\tcore24\tgadget\tpc\t24/stable
+core\tcore24\tkernel\tpc-kernel\t24/stable
+core\tcore24\textra\tconsole-conf\t24/stable
+core\tcore22\tsnapd\tsnapd\tlatest/stable
+core\tcore22\tbase\tcore22\tlatest/stable
+core\tcore22\tgadget\tpc\t22/stable
+core\tcore22\tkernel\tpc-kernel\t22/stable
+core\tcore18\tgadget\tpc\t18/stable
+core\tcore18\tkernel\tpc-kernel\t18/stable
+core\tcore16\tgadget\tpc\tlatest/stable
+core\tcore16\tkernel\tpc-kernel\tlatest/stable";
+
+    /// A new core26 model with console-conf and hello, and the table.
+    fn based() -> Sheet {
+        let mut s = sheet(MODEL);
+        s.draft.snaps.push(Snap {
+            name: "console-conf".into(),
+            fields: vec![
+                ("default-channel".into(), "26/stable".into()),
+                ("presence".into(), "optional".into()),
+            ],
+            raw: Vec::new(),
+        });
+        s.draft.snaps.push(Snap {
+            name: "hello".into(),
+            fields: vec![
+                ("id".into(), "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ".into()),
+                ("type".into(), "app".into()),
+                ("default-channel".into(), "latest/stable".into()),
+                ("presence".into(), "required".into()),
+            ],
+            raw: Vec::new(),
+        });
+        s.choices.insert(
+            "essentials".into(),
+            ESSENTIALS.lines().map(str::to_string).collect(),
+        );
+        s.refresh();
+        s
+    }
+
+    fn channels(s: &Sheet) -> Vec<String> {
+        s.draft
+            .snaps
+            .iter()
+            .map(|n| format!("{} {}", n.name, n.get("default-channel").unwrap_or("")))
+            .collect()
+    }
+
+    #[test]
+    fn base_from_a_menu() {
+        let mut s = based();
+        select(&mut s, Row::Header("base".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        let ks: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(ks, BASES, "{ks:?}");
+        assert!(!m.typed, "a base can't be typed");
+        // a classic model: core20 and later
+        let mut c = based();
+        c.draft.set_str("classic", "true");
+        assert!(!c.bases().iter().any(|b| old_base(b)), "{:?}", c.bases());
+    }
+
+    #[test]
+    fn a_new_base_reproposes_the_essentials() {
+        let mut s = based();
+        select(&mut s, Row::Header("base".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        assert_eq!(s.draft.scalar("base"), Some("core24"));
+        let ch = channels(&s);
+        for want in [
+            "snapd latest/stable",
+            "core24 latest/stable",
+            "pc 24/stable",
+            "pc-kernel 24/stable",
+            "console-conf 24/stable",
+            "hello latest/stable",
+        ] {
+            assert!(ch.iter().any(|c| c == want), "{want}: {ch:?}");
+        }
+        assert!(!ch.iter().any(|c| c.starts_with("core26")), "{ch:?}");
+        assert_eq!(
+            s.pending.get("pc-kernel").map(String::as_str),
+            Some("24/stable")
+        );
+        assert!(!s.pending.contains_key("snapd"), "snapd stays as it was");
+        assert!(!s.pending.contains_key("hello"));
+    }
+
+    #[test]
+    fn a_snap_the_user_chose_is_kept() {
+        let mut s = based();
+        s.draft
+            .snap_mut("pc-kernel")
+            .unwrap()
+            .set("default-channel", "26/edge");
+        s.pick_base("core24");
+        s.refresh();
+        assert_eq!(
+            s.draft
+                .snap("pc-kernel")
+                .and_then(|n| n.get("default-channel")),
+            Some("26/edge")
+        );
+        assert!(
+            s.store
+                .iter()
+                .any(|p| !p.error && p.at == "snaps[pc-kernel]" && p.msg.contains("24")),
+            "{:?}",
+            s.store
+        );
+    }
+
+    #[test]
+    fn to_the_old_format_and_back() {
+        let mut s = based();
+        let was = channels(&s);
+        s.pick_base("core18");
+        s.refresh();
+        assert!(s.draft.snaps.is_empty(), "{:?}", channels(&s));
+        assert_eq!(s.draft.scalar("gadget"), Some("pc=18"));
+        assert_eq!(s.draft.scalar("kernel"), Some("pc-kernel=18"));
+        assert_eq!(
+            s.draft.get("required-snaps"),
+            Some(&HVal::L(vec!["hello".into()]))
+        );
+        assert!(s.draft.get("grade").is_none());
+        assert!(!s.rows.contains(&Row::SnapsHead));
+        assert!(s.rows.contains(&Row::Header("gadget".into())));
+        assert!(!s.rows.contains(&Row::Header("grade".into())));
+        let j = s.output().unwrap();
+        assert!(!j.contains("\"snaps\"") && j.contains("\"pc=18\""), "{j}");
+
+        s.pick_base("core16");
+        s.refresh();
+        assert!(s.draft.get("base").is_none());
+        assert_eq!(s.draft.scalar("gadget"), Some("pc"));
+        assert_eq!(s.base(), "core16");
+        assert_eq!(s.shown("base").as_deref(), Some("core16 (no base header)"));
+
+        s.pick_base("core26");
+        s.refresh();
+        let mut now = channels(&s);
+        let mut want = was.clone();
+        now.sort();
+        want.sort();
+        assert_eq!(
+            now, want,
+            "core26 → core18 → core16 → core26 comes back as it was"
+        );
+        assert_eq!(s.draft.scalar("grade"), Some("signed"));
+        assert!(s.draft.get("gadget").is_none() && s.draft.get("required-snaps").is_none());
+        assert_eq!(
+            s.draft.snap("hello").and_then(|n| n.get("id")),
+            Some("buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ"),
+            "hello's fields come back"
+        );
+        assert!(s.rows.contains(&Row::SnapsHead));
+    }
+
+    #[test]
+    fn no_classic_on_an_old_base() {
+        let mut s = based();
+        s.pick_base("core18");
+        s.refresh();
+        select(&mut s, Row::Header("@kind".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        assert!(s.draft.scalar("classic").is_none());
+        assert!(
+            s.message
+                .as_ref()
+                .is_some_and(|(m, _)| m.contains("core20")),
+            "{:?}",
+            s.message
+        );
     }
 
     #[test]

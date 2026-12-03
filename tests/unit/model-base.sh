@@ -125,4 +125,17 @@ cmp -s "${work}/recs" "${work}/recs.was" &&
     ok "model base: a snaps-list draft is left as it is" ||
     fail "model base: snaps-list draft changed: $(tr '\t\n' ' |' <"${work}/recs")"
 
+# the sheet's table: every base for each kind, classic from core20
+mkdir -p "${work}/choices"
+as_arch=amd64
+as_classic=0
+as_sheet_essentials
+t="${work}/choices/essentials"
+grep -q "^core${AS_TAB}core18${AS_TAB}gadget${AS_TAB}pc${AS_TAB}18/stable\$" "${t}" &&
+    grep -q "^core${AS_TAB}core24${AS_TAB}extra${AS_TAB}console-conf${AS_TAB}24/stable\$" "${t}" &&
+    grep -q "^classic${AS_TAB}core22${AS_TAB}gadget?${AS_TAB}${AS_TAB}\$" "${t}" &&
+    ! grep -q "^classic${AS_TAB}core1[68]" "${t}" && [ "${as_classic}" -eq 0 ] &&
+    ok "model base: the sheet's essentials table, every base, classic from core20" ||
+    fail "model base: essentials table: $(head -n 5 "${t}" | tr '\t\n' ' |')"
+
 rm -rf "${work:?}"

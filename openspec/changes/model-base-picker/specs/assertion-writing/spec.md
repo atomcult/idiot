@@ -162,13 +162,14 @@ In the snaps table:
 
 Picking a model's base SHALL re-propose its essential snaps in the
 sheet at once, as "Model essentials" proposes them for that base:
-- a snap the writer proposed (still to be looked up, or looked up and
-  unchanged by the user) SHALL be replaced by the new base's proposal,
-  or removed when the new base has none (`console-conf` before
-  `core24`);
-- a snap the user gave, picked a channel for, or that came from a file
-  SHALL be kept; when its channel's track isn't the new base's, the
-  sheet SHALL warn on it;
+- a snap still as the old base proposes it (that name in that channel)
+  SHALL be replaced by the new base's proposal, or removed when the new
+  base has none (`console-conf` before `core24`); a `console-conf` a
+  pick removed SHALL come back with a later pick of a base that proposes
+  it;
+- any other gadget, kernel or base snap (one the user picked another
+  channel for, or gave) SHALL be kept; when its channel's track isn't
+  the new base's, the sheet SHALL warn on it;
 - picking `core16` or `core18` SHALL show the draft in the old format
   (a `gadget` and a `kernel` row, `required-snaps`, no snaps table and
   no `grade`), and picking `core20` or later from there SHALL bring the

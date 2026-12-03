@@ -1836,6 +1836,26 @@ as_sheet_choices() {
     esac
 }
 
+# What the sheet's base menu proposes, in ${work}/choices/essentials: for
+# each kind (core, classic) and each base it may have, as_essentials'
+# lines for ${as_arch} as "kind<TAB>base<TAB>role<TAB>name<TAB>channel"
+# (name and channel empty: asked for). Written again before each sheet
+# (the architecture may have changed).
+as_sheet_essentials() {
+    _ase_was="${as_classic:-0}"
+    for _ase_k in core classic; do
+        as_classic=0
+        [ "${_ase_k}" = core ] || as_classic=1
+        for _ase_b in ${AS_BASES}; do
+            [ "${as_classic}" -eq 0 ] || ! as_old_base "${_ase_b}" || continue
+            as_essentials "${_ase_b}" | while read -r _ase_r _ase_n _ase_c; do
+                printf '%s\t%s\t%s\t%s\t%s\n' "${_ase_k}" "${_ase_b}" "${_ase_r}" "${_ase_n}" "${_ase_c}"
+            done
+        done
+    done >"${work}/choices/essentials"
+    as_classic="${_ase_was}"
+}
+
 # The sheet picked another saved login's account (a cred= result line):
 # that credential looks the snaps up from now on, all of them again, as it
 # sees the store. Said on stderr, with a warning when it belongs to another
@@ -1993,6 +2013,7 @@ as_sheet() {
     _as_kept="$(as_kept_list)"
     _as_accounts="$(shell_quote "${IDIOT_ROOT}/cmd/auth/list") --tsv --fetch"
     while :; do
+        [ "${as_type}" != model ] || as_sheet_essentials
         as_draft_write "${as_type}"
         _as_rc=0
         "${_as_h}" ui draft "${work}/draft.json" --type "${as_type}" --mode "${as_mode}" \

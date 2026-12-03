@@ -58,13 +58,24 @@ it would be lost.
 
 ### Telling proposals from the user's snaps
 
-The sheet already knows which snaps are proposals: `pending`, plus
-`orig_pending` for proposals that are still unchanged. A snap is the
-writer's when it's in `orig_pending` with its original channel, or when
-it was added by a base pick in this session and not edited since. A new
-`proposed: BTreeMap<name, channel>` on the sheet tracks this. Only those
-snaps are replaced. Any other essential is kept and gets a warning
-problem: its track isn't the base's.
+A snap counts as a proposal when it is still exactly as the old base
+proposes it: that name, in that channel, read from the essentials table.
+Proposals are replaced and everything else is kept. A kept gadget,
+kernel or base whose track isn't the new base's gets a warning, as a
+shell-style problem (`store`) on its row, so it clears when its channel
+changes.
+
+*Alternative:* track the proposals as state (`orig_pending` plus a
+`proposed` map). Rejected: `orig_pending` is empty when the sheet opens
+again after `w`, so a proposal looked up on the way would look like the
+user's. The stateless rule also matches what the plain-mode rebase
+(`as_model_rebase`) does. The cost is that a snap from a file sitting in
+its base's proposed channel moves with the base, which is what a rebase
+wants.
+
+A `console-conf` that a pick removes is remembered (`dropped`), so a
+later pick of a base that proposes it brings it back. Going core26 →
+core18 → core26 then ends where it started.
 
 ### The old format inside the sheet
 
