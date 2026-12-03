@@ -2,7 +2,7 @@
 
 ## 1. Lengths and times in idiot-helper
 
-- [ ] 1.1 In `tools/idiot-helper/src/draft.rs`, add these functions:
+- [x] 1.1 In `tools/idiot-helper/src/draft.rs`, add these functions:
   - `parse_length`: a whole number with `m`, `h`, `d` or `w`, optionally
     `-`;
   - `parse_when`: a `YYYY-MM-DD` date as midnight UTC, or RFC 3339;
@@ -13,9 +13,9 @@
   Add unit tests for `90m`, `8h`, `3d`, `2w`, `2026-12-12`, a leap day,
   `tomorrow` (refused), and `fmt_rfc3339(rfc3339(x)) == x`. Verify with
   `cargo test -p idiot-helper`.
-- [ ] 1.2 Add `idiot-helper draft time <since|now> <value>` (the usage
+- [x] 1.2 Add `idiot-helper draft time <since|now> <value>` (the usage
   text too). It prints the resolved RFC 3339 time, or exits 1 with "expected a length (8h, 3d, 2w), a date or an RFC 3339 time". Verify with a cargo test of `run` covering `now -1h`, a length from a given since, a date, and a refusal.
-- [ ] 1.3 Commit: `feat(assertion): parse lengths and dates for system-user times`.
+- [x] 1.3 Commit: `feat(assertion): parse lengths and dates for system-user times`.
 
 ## 2. Defaults, plain mode and `--for`
 

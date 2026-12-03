@@ -30,6 +30,11 @@
 //! (`keys`: the primary keys but `series`, joined by `/`; `revision` 0
 //! when absent), which `draft write` ignores. Other types are refused.
 //!
+//! `draft time <since|now> <value>` prints `<since>` plus a length
+//! (`90m`, `8h`, `3d`, `2w`, or negative: `-1h`), or a date
+//! (`YYYY-MM-DD`, midnight UTC) or RFC 3339 time as given, as RFC 3339
+//! UTC; anything else exits 1.
+//!
 //! `draft check <file|->` prints `error\t<where>\t<message>` and
 //! `warning\t<where>\t<message>` lines for what snapd would refuse when
 //! signing (asserts/model.go, system_user.go, validation_set.go at snapd
@@ -47,7 +52,8 @@ const USAGE: &str =
     "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema|confdb-control>
        idiot-helper draft read <file|->
        idiot-helper draft check <file|->
-       idiot-helper draft triples <file|->";
+       idiot-helper draft triples <file|->
+       idiot-helper draft time <since|now> <length|date|time>";
 
 const TYPES: &[&str] = &[
     "model",
@@ -67,6 +73,7 @@ pub fn run(args: &[String]) -> u8 {
         }),
         ["read", path] => read_input(path).and_then(|b| read(&b)),
         ["triples", path] => read_input(path).and_then(|b| triples(&b)),
+        ["time", since, v] => time_cmd(since, v),
         ["check", path] => {
             return match read_input(path) {
                 Ok(b) => check_cmd(&b),
@@ -738,6 +745,104 @@ fn year_later(s: &str) -> Option<i64> {
         t.replace_range(5..10, "03-01");
     }
     rfc3339(&t)
+}
+
+/// A length: a whole number then `m`, `h`, `d` or `w` (`90m`, `8h`,
+/// `3d`, `2w`), optionally negative; in seconds.
+pub fn parse_length(s: &str) -> Option<i64> {
+    let (neg, s) = match s.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, s),
+    };
+    let unit = match s.as_bytes().last()? {
+        b'm' => 60,
+        b'h' => 3600,
+        b'd' => 86400,
+        b'w' => 7 * 86400,
+        _ => return None,
+    };
+    let n = &s[..s.len() - 1];
+    if n.is_empty() || !n.bytes().all(|c| c.is_ascii_digit()) {
+        return None;
+    }
+    let v = n.parse::<i64>().ok()?.checked_mul(unit)?;
+    Some(if neg { -v } else { v })
+}
+
+/// A date (`YYYY-MM-DD`, midnight UTC) or an RFC 3339 time, in Unix
+/// seconds.
+pub fn parse_when(s: &str) -> Option<i64> {
+    if s.len() == 10 {
+        let t = rfc3339(&format!("{s}T00:00:00Z"))?;
+        // refuse 2026-02-31 and the like: it must format back the same
+        return (fmt_rfc3339(t).get(0..10) == Some(s)).then_some(t);
+    }
+    rfc3339(s)
+}
+
+/// Unix seconds as RFC 3339 UTC (`2026-12-03T10:00:00Z`).
+pub fn fmt_rfc3339(t: i64) -> String {
+    let (days, secs) = (t.div_euclid(86400), t.rem_euclid(86400));
+    // civil from days (Howard Hinnant)
+    let z = days + 719468;
+    let era = z.div_euclid(146097);
+    let doe = z - era * 146097;
+    let yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let d = doy - (153 * mp + 2) / 5 + 1;
+    let m = if mp < 10 { mp + 3 } else { mp - 9 };
+    let y = yoe + era * 400 + i64::from(m <= 2);
+    format!(
+        "{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z",
+        secs / 3600,
+        secs % 3600 / 60,
+        secs % 60
+    )
+}
+
+/// A span in the largest whole unit that divides it evenly (`1 day`,
+/// `36 hours`, `90 minutes`); seconds round down to minutes.
+#[allow(dead_code)] // used by the sheet (system-user-validity 3.4)
+pub fn human_span(secs: i64) -> String {
+    let m = secs.abs() / 60;
+    let (n, unit) = if m == 0 {
+        (0, "minute")
+    } else if m % (7 * 1440) == 0 {
+        (m / (7 * 1440), "week")
+    } else if m % 1440 == 0 {
+        (m / 1440, "day")
+    } else if m % 60 == 0 {
+        (m / 60, "hour")
+    } else {
+        (m, "minute")
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
+}
+
+pub const WHEN_HELP: &str = "expected a length (8h, 3d, 2w), a date or an RFC 3339 time";
+
+/// The current time in Unix seconds.
+pub fn now() -> i64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0)
+}
+
+/// `draft time <since|now> <value>`: a length after since, or a date or
+/// time as given, as RFC 3339 UTC.
+fn time_cmd(since: &str, v: &str) -> Res<String> {
+    let base = if since == "now" {
+        now()
+    } else {
+        parse_when(since).ok_or((1, format!("'{since}' isn't a date or an RFC 3339 time")))?
+    };
+    let t = match parse_length(v) {
+        Some(l) => base + l,
+        None => parse_when(v).ok_or((1, format!("{WHEN_HELP}, not '{v}'")))?,
+    };
+    Ok(format!("{}\n", fmt_rfc3339(t)))
 }
 
 fn valid_email(s: &str) -> bool {
@@ -1663,6 +1768,76 @@ mod tests {
 
     fn obj(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()
+    }
+
+    #[test]
+    fn lengths() {
+        assert_eq!(parse_length("90m"), Some(5400));
+        assert_eq!(parse_length("8h"), Some(8 * 3600));
+        assert_eq!(parse_length("3d"), Some(3 * 86400));
+        assert_eq!(parse_length("2w"), Some(14 * 86400));
+        assert_eq!(parse_length("-1h"), Some(-3600));
+        for bad in ["tomorrow", "h", "1", "1.5d", "1 d", "", "-", "1y"] {
+            assert_eq!(parse_length(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn dates_and_times() {
+        assert_eq!(
+            fmt_rfc3339(parse_when("2026-12-12").unwrap()),
+            "2026-12-12T00:00:00Z"
+        );
+        assert_eq!(
+            fmt_rfc3339(parse_when("2028-02-29").unwrap()),
+            "2028-02-29T00:00:00Z"
+        );
+        assert_eq!(parse_when("2027-02-29"), None);
+        assert_eq!(parse_when("tomorrow"), None);
+        for t in [
+            "2026-12-03T10:00:00Z",
+            "1970-01-01T00:00:00Z",
+            "2000-02-29T23:59:59Z",
+            "2100-03-01T00:00:00Z",
+        ] {
+            assert_eq!(fmt_rfc3339(rfc3339(t).unwrap()), t);
+        }
+        assert_eq!(
+            fmt_rfc3339(parse_when("2026-12-03T12:00:00+02:00").unwrap()),
+            "2026-12-03T10:00:00Z"
+        );
+    }
+
+    #[test]
+    fn spans() {
+        assert_eq!(human_span(86400), "1 day");
+        assert_eq!(human_span(36 * 3600), "36 hours");
+        assert_eq!(human_span(5400), "90 minutes");
+        assert_eq!(human_span(14 * 86400), "2 weeks");
+        assert_eq!(human_span(365 * 86400), "365 days");
+        assert_eq!(human_span(-3600), "1 hour");
+        assert_eq!(human_span(30), "0 minutes");
+    }
+
+    #[test]
+    fn time_subcommand() {
+        let t = |a: &str, b: &str| time_cmd(a, b).map(|s| s.trim_end().to_string());
+        assert_eq!(
+            t("2026-12-03T09:00:00Z", "8h").unwrap(),
+            "2026-12-03T17:00:00Z"
+        );
+        assert_eq!(
+            t("2026-12-03T09:00:00Z", "3d").unwrap(),
+            "2026-12-06T09:00:00Z"
+        );
+        assert_eq!(
+            t("2026-12-03T09:00:00Z", "2026-12-12").unwrap(),
+            "2026-12-12T00:00:00Z"
+        );
+        let e = t("2026-12-03T09:00:00Z", "tomorrow").unwrap_err();
+        assert!(e.0 == 1 && e.1.contains("expected a length"), "{e:?}");
+        let ago = rfc3339(&t("now", "-1h").unwrap()).unwrap();
+        assert!((now() - 3600 - ago).abs() <= 2);
     }
 
     fn round_trip(text: &str) -> Value {
