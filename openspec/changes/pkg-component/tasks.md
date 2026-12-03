@@ -20,7 +20,7 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `make test` passes
+- [x] 3.1 `make test` passes
 - [ ] 3.2 bare-host: `pkg` installs `idiot+pkg` (the error first, without it); `doctor` lists the `pkg` component; an installed package runs after the component is removed
 - [ ] 3.3 After Lauren rebuilds: the base snap's size and the `pkg` component's, against 13.69MB
-- [ ] 3.4 `openspec validate --all`
+- [x] 3.4 `openspec validate --all`
