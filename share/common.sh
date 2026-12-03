@@ -211,9 +211,14 @@ help_heading() {
 
 # Print the spaces that pad name $2 to $1 columns (at least two), counting
 # characters, not bytes: UTF-8 continuation bytes are left out, so it works
-# in any locale.
+# in any locale. A plain ASCII name (every command and option name) is
+# measured without starting a process: help prints one row per line, and
+# the pipeline cost four processes each.
 _help_pad() {
-    _hp_n="$(printf '%s' "${2}" | LC_ALL=C tr -d '\200-\277' | wc -c)"
+    case "${2}" in
+    *[!\ -~]*) _hp_n="$(printf '%s' "${2}" | LC_ALL=C tr -d '\200-\277' | wc -c)" ;;
+    *) _hp_n="${#2}" ;;
+    esac
     _hp_g=$((${1} - _hp_n))
     [ "${_hp_g}" -ge 2 ] || _hp_g=2
     printf '%*s' "${_hp_g}" ''

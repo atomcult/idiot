@@ -65,3 +65,10 @@ _paths | while IFS= read -r p; do
     fi
     [ -z "${why}" ] && ok "help: idiot ${p}" || fail "help: idiot ${p}: ${why}"
 done
+
+# _help_pad counts characters: ASCII without a process, others via tr/wc
+pads="$(sh -c '. "${1}/share/common.sh" 2>/dev/null
+    for n in abc "--set <h=v>" "é" "日本"; do printf "%s," "$(_help_pad 8 "${n}" | wc -c)"; done' sh "${ROOT}")"
+[ "${pads}" = "5,2,7,6," ] &&
+    ok "help: names padded by characters, ASCII and not" ||
+    fail "help: pad widths ${pads} (want 5,2,7,6,)"
