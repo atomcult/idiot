@@ -1222,7 +1222,7 @@ do_delete() {
 		rmdir "${_real}" 2>/dev/null || say "${DIM}Kept ${_real}: it holds other files${RESET}"
 		rm -f "${_d}"
 	else
-		rm -rf "${_d}"
+		rm -rf "${_d:?}"
 	fi
 	say "Deleted VM ${BOLD}${name}${RESET}"
 }

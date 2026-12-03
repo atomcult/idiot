@@ -138,6 +138,16 @@ clean_remove_pkg() {
         say "${YELLOW}An idiot pkg command is running — leaving its cache alone${RESET}"
         return 0
     fi
+    # IDIOT_PKG_CACHE can be set by hand: never a directory that holds more
+    # than idiot's cache
+    _crp="$(cd "${IDIOT_PKG_CACHE}" 2>/dev/null && pwd -P)" || return 1
+    case "${_crp}" in
+    / | "$(cd "${HOME:-/}" && pwd -P)" | "$(cd "${IDIOT_CACHE_DIR}" 2>/dev/null && pwd -P)" | \
+        "$(cd "${IDIOT_DATA_HOME}" 2>/dev/null && pwd -P)")
+        say "${YELLOW}!${RESET} IDIOT_PKG_CACHE is ${_crp}: leaving it alone"
+        return 1
+        ;;
+    esac
     say "Removing ${BOLD}${IDIOT_PKG_CACHE}${RESET}..."
     rm -rf "${IDIOT_PKG_CACHE:?}"
 }

@@ -33,7 +33,7 @@ main() {
 
 	clone="${IDIOT_MODELS_DIR}/${name}"
 	if [ -d "${clone}" ]; then
-		rm -rf "${clone}"
+		rm -rf "${clone:?}"
 		say "Deleted clone at ${DIM}${clone}${RESET}"
 	fi
 }

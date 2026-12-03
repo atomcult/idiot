@@ -24,6 +24,9 @@ main() {
 	[ -z "${using}" ] ||
 		die "packages from ${1} are installed: ${using% } — remove them first: idiot pkg remove ${using% }"
 	id="$(pkg_src_id "${1}")"
+	case "${id}" in
+	'' | .*) die "invalid source name '${1}'" ;;
+	esac
 	rm -rf "${IDIOT_PKG_DIR:?}/sources/${id}" "${IDIOT_PKG_CACHE:?}/lists/src-${id}"
 	# the merged index has its packages: rebuilt on the next refresh
 	rm -f "${IDIOT_PKG_CACHE}/merged.key"

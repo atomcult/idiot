@@ -54,6 +54,9 @@ main() {
 	# its account's Model Service token, unless another saved login shares it
 	acct="$(sed -n 's/^id: //p' "$(whoami_cache_path "${name}")" 2>/dev/null | head -n 1)"
 	rm "${cred_file}"
+	case "${acct}" in
+	.* | *[!A-Za-z0-9_-]*) acct='' ;;
+	esac
 	if [ -n "${acct}" ] && ! _shared "${acct}"; then
 		rm -f "${IDIOT_AUTH_DIR}/.gateway.${acct}" "${IDIOT_AUTH_DIR}/.gateway.${acct}.expires"
 	fi
