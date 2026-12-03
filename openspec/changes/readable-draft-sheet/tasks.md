@@ -61,11 +61,11 @@
 
 ## 5. Integration
 
-- [ ] 5.1 Install to a scratch prefix and open `idiot assertion new
+- [x] 5.1 Install to a scratch prefix and open `idiot assertion new
   system-user` on an 80×24 pseudo-terminal, with a saved credential
   whose whoami cache names it. Check that:
   - `since` and `until` read `… UTC`;
   - `brand-id` notes the username;
   - `authority-id` reads `same as brand-id`;
   - `w` writes RFC 3339 times.
-- [ ] 5.2 Run `openspec validate --all`.
+- [x] 5.2 Run `openspec validate --all`.
