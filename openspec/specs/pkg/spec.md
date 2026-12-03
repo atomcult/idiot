@@ -97,7 +97,7 @@ until neither package is installed.
 
 ### Requirement: Where packages come from
 idiot SHALL resolve against the resolute release pocket from an index
-shipped in the snap, and against `resolute-updates` and `resolute-security`
+shipped in the snap's `pkg` component, and against `resolute-updates` and `resolute-security`
 from indexes fetched from the Ubuntu archive, all four of Ubuntu's
 components (main, restricted, universe, multiverse), considering every
 version those three publish; and against each package source the user has
@@ -304,14 +304,19 @@ offline.
 - **THEN** stdout includes `ppa:deadsnakes/ppa/python3.13` with its version
 
 ### Requirement: Where pkg runs
-`idiot pkg` SHALL be available under the snap only; from a source install
-every `pkg` subcommand SHALL fail saying it comes with the snap. Commands
+`idiot pkg` SHALL be available under the snap only, with its `pkg`
+component installed (`snap install idiot+pkg`): from a source install
+every `pkg` subcommand SHALL fail saying it comes with the snap; under the
+snap without the component, every `pkg` subcommand except `--help` SHALL
+fail saying to install `idiot+pkg`. Packages installed earlier SHALL keep
+running without the component. Commands
 that download or patch (`install`, `upgrade`, `refresh`, `show`) SHALL be
 host commands; `list`, `search`, `remove`, `outdated`, `files` and `owner`
 SHALL change or read only idiot's own state (`search`, `remove` and
 `outdated` still run host-side, where idiot's index helper runs; `list`,
-`files` and `owner` run confined). `dpkg-deb` and the Ubuntu archive
-keyring SHALL come with the snap (core26 has neither); `gpgv` SHALL be the
+`files` and `owner` run confined). `dpkg-deb` SHALL come with the `pkg`
+component and the Ubuntu archive keyring with the snap (core26 has
+neither); `gpgv` SHALL be the
 host's, and when it can't be found the command SHALL fail naming it.
 
 #### Scenario: Source install
@@ -319,12 +324,20 @@ host's, and when it can't be found the command SHALL fail naming it.
 - **THEN** it fails saying `idiot pkg` comes with the snap
 
 #### Scenario: Ubuntu Core
-- **WHEN** the snap is installed on Ubuntu Core 26 with no components and the user runs `idiot pkg install ripgrep`
+- **WHEN** the snap is installed on Ubuntu Core 26 with only the `pkg` component and the user runs `idiot pkg install ripgrep`
 - **THEN** it installs and `idiot run rg --version` prints ripgrep's version
 
 #### Scenario: Confined lookups
 - **WHEN** the user runs `idiot pkg files ripgrep` under the snap
 - **THEN** it runs confined, with no host handoff, and prints ripgrep's files
+
+#### Scenario: Without the component
+- **WHEN** the snap is installed without `pkg` and the user runs `idiot pkg install ripgrep`
+- **THEN** it fails telling the user to install `idiot+pkg`, and nothing is fetched
+
+#### Scenario: Installed packages outlive the component
+- **WHEN** ripgrep was installed with `idiot pkg`, then `idiot+pkg` is removed, and the user runs `idiot run rg --version`
+- **THEN** ripgrep prints its version
 
 ### Requirement: Packages from an earlier series
 Packages installed by an idiot built on an earlier base (noble, core24)

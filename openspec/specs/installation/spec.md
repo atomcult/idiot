@@ -24,9 +24,9 @@ arm64, armhf and riscv64, with every component available on each. It SHALL be st
 no plugs or slots. It
 SHALL keep idiot's state in the snap's per-user common directory
 (`~/snap/<instance>/common`), shared by all revisions and by host commands.
-Tools beyond the snap's own fzf SHALL come from optional components (`core`,
-`vm`, `tpm`, `network`, `hardware`, `boot`, `debug`; see the bundled-tools
-capability), each installed with `snap install idiot+<name>`; without the
+Tools beyond the snap's own fzf, and idiot pkg's indexes, SHALL come from
+optional components (`core`, `vm`, `tpm`, `network`, `hardware`, `boot`,
+`debug`, `pkg`; see the bundled-tools capability), each installed with `snap install idiot+<name>`; without the
 one a command needs, the command SHALL fail naming that component.
 
 #### Scenario: No interfaces

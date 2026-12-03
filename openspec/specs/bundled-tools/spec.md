@@ -33,7 +33,9 @@ listed:
   `fdtdump`, `sbsign`, `sbverify`;
 - `debug`: `strace`, `ltrace`, `gdb`, `lsof`, `file`, `readelf`, `objdump`,
   `nm`, `strings`, `eu-readelf`, `eu-stack`, `jq`, `pstree`, `fuser`,
-  `iostat`, `mpstat`, `pidstat`, `htop`, `hexdump`, `patchelf`.
+  `iostat`, `mpstat`, `pidstat`, `htop`, `hexdump`, `patchelf`;
+- `pkg` (idiot pkg): `dpkg-deb`, `patchelf`, and idiot pkg's indexes of
+  the base's release pocket (see the pkg capability).
 Each component SHALL provide its listed tools on every architecture the
 snap is built for. Every bundled tool SHALL run on the host with no host packages
 installed, including on Ubuntu Core.
@@ -53,6 +55,10 @@ installed, including on Ubuntu Core.
 #### Scenario: armhf firmware
 - **WHEN** `idiot+vm` is installed on a host without qemu or firmware and the user runs `idiot vm --arch armhf image.img`
 - **THEN** it boots with the component's armhf UEFI firmware, as before core26
+
+#### Scenario: idiot pkg's tools without the component
+- **WHEN** neither `idiot+pkg` nor `idiot+debug` is installed, the host has no patchelf, and the user runs `idiot run patchelf --version`
+- **THEN** the command fails naming the components that have it
 
 ### Requirement: Finding a tool
 When a host command needs a tool, idiot SHALL use the host's copy if it is
