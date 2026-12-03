@@ -14,7 +14,8 @@ USAGE='idiot store signing-keys [--tsv] [--cred <name>]'
 usage() {
 	help_heading "Usage:" "${USAGE}"
 	echo >&2
-	say "Lists the signing keys in the active store's Model Service: name and SHA3-384 (fetch one with idiot assertion fetch account-key <name>)."
+	say "Lists the signing keys in the active store's Model Service: name and"
+	say "SHA3-384 (fetch one with idiot assertion fetch account-key <name>)."
 	say "The Model Service needs its own login, once a day: on a terminal it asks"
 	say "for one (store_admin, not saved as a credential) and keeps only its token."
 	echo >&2

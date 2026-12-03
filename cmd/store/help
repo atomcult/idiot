@@ -30,7 +30,7 @@ main() {
 	help_command "metrics" "Count the devices that run a snap, by channel, version, …"
 	echo >&2
 	help_heading "Model Service (its own login, once a day):"
-	help_command "models" "List the models registered in the active store"
+	help_command "models" "List the active store's models"
 	help_command "signing-keys" "List the active store's signing keys"
 	echo >&2
 	help_heading "Environment:"

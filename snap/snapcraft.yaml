@@ -69,7 +69,7 @@ components:
     summary: TPM tools
     description: |
       tpm2-tools and swtpm: talk to a real or emulated TPM, and give
-      `idiot vm --tpm` its emulated TPM.
+      `idiot vm boot --tpm` its emulated TPM.
       Install with: snap install idiot+tpm
   network:
     type: standard

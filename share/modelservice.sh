@@ -65,7 +65,7 @@ ms_login() {
 # expired or refused (once).
 ms_list() {
     [ -n "${UBUNTU_STORE_ID:-}" ] ||
-        die "the global store has no Model Service — activate a brand store first (idiot store use <name>)"
+        die "the global store has no Model Service — switch to a brand store with: idiot store use <name>"
     query_cred "${2:-}" || :
     helper="$(store_helper)" || exit 1
     ms_account=''

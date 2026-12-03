@@ -52,6 +52,7 @@ usage() {
 	help_option "a / d" "Add a snap (Enter on one picks its channel) / remove"
 	help_option "e" "Open the draft in \$VISUAL/\$EDITOR, then back"
 	help_option "w" "Write (not while there are errors)"
+	help_option "s" "Write, then sign (as --sign)"
 	help_option "Esc" "Cancel: nothing is written"
 	echo >&2
 	say "With --no-edit, IDIOT_UI=plain, or a terminal too small for the sheet, it"

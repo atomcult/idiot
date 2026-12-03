@@ -14,7 +14,8 @@ USAGE='idiot store models [--tsv] [--cred <name>]'
 usage() {
 	help_heading "Usage:" "${USAGE}"
 	echo >&2
-	say "Lists the models registered in the active store's Model Service: name and series."
+	say "Lists the models registered in the active store's Model Service: name"
+	say "and series."
 	say "The Model Service needs its own login, once a day: on a terminal it asks"
 	say "for one (store_admin, not saved as a credential) and keeps only its token."
 	echo >&2

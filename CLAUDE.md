@@ -107,7 +107,16 @@ share/           # sourced helper modules (never executed directly)
                  #   snap_component_dirs, snap_component_table
   arch.sh        # uname_to_snap_arch(), snap_arch_to_qemu(), STORE_ARCHES,
                  #   is_store_arch
+  assertcache.sh # what idiot has seen of brands' models and signing keys
+                 #   and accounts' validation sets (complete/brand|account/,
+                 #   for Tab), a store's brand (.brand.<store-id>), and
+                 #   assertion fetch's names (assertcache_brand, _key)
+  assertion.sh   # assertion new/edit: draft records, prompts, the draft
+                 #   sheet (as_sheet), system-user times, write and sign
   clean.sh       # clean_list_*/clean_remove_*, clean_show, clean_confirm
+  complete.sh    # idiot __complete: complete_words (help-parsed
+                 #   subcommands, options and placeholders, idiot's state;
+                 #   never the network)
   creds.sh       # IDIOT_AUTH_DIR, validate_cred_name, ensure_auth_dir,
                  #   require_cred/no_cred, whoami_cache_path, store_helper(_path),
                  #   STORE_PERMISSIONS, map_permission, is_store_permission,
@@ -121,8 +130,13 @@ share/           # sourced helper modules (never executed directly)
   image.sh       # image_load (an Ubuntu Core image into a work dir of
                  #   small files: partitions, model, seed, first boot,
                  #   state.json), image_offset
+  keys.sh        # signing keys: snap keys (keys_local), the store's
+                 #   account-key for one (keys_account)
   lp.sh          # IDIOT_LP_USER_FILE, lp_user_value, require_lp_user
   models.sh      # IDIOT_MODELS_DIR, require_models_repo
+  modelservice.sh # the active store's Model Service (store models,
+                 #   signing-keys): gateway tokens (.gateway.<account-id>),
+                 #   ms_login, ms_list
   pkg.sh         # idiot pkg: IDIOT_PKG_DIR/IDIOT_PKG_CACHE, pkg_lock,
                  #   pkg_refresh (gpgv-checked pockets, merged index),
                  #   pkg_resolve, pkg_apply (fetch, stage, patch, move),
@@ -149,6 +163,8 @@ share/           # sourced helper modules (never executed directly)
   stores.sh      # IDIOT_STORES_DIR, require_store/no_store,
                  #   validate_store_name, store_id, store_name_for_id,
                  #   store_label, emit_store_use/unset
+  vm.sh          # named VM state (IDIOT_VM_DIR/<name>, vm.conf), the boot
+                 #   lock and ports
   vm-firmware.sh # vm_firmware (the UEFI images idiot vm boots; also prunes
                  #   the snap's vm component), vm_firmware_secboot/_package,
                  #   vm_qemu_package, vm_find_qemu, vm_find_firmware (the
@@ -160,7 +176,8 @@ tools/           # one Cargo workspace (Cargo.toml, Cargo.lock, target/) for
                  #   the helpers below: three binaries, each linking only what
                  #   it needs (no network or credentials in idiot-helper)
 tools/idiot-store/ # Rust helper: Snap Store login and whoami (no snapcraft
-                 #   needed for `idiot auth`); installed to lib/idiot/libexec/.
+                 #   needed for `idiot auth`), and the Model Service
+                 #   (gateway token exchange, model-service lookups); installed to lib/idiot/libexec/.
                  #   A leaf tool: sh owns the UX, it only talks to the store.
                  #   Credentials never in argv or stdout. A renewed discharge is
                  #   saved back to the credential's file (--file, or the active
@@ -304,12 +321,17 @@ IDIOT_DATA_HOME          IDIOT_AUTH_DIR, IDIOT_STORES_DIR, IDIOT_MODELS_DIR,
                          IDIOT_PROFILES_DIR and pkg/ (idiot pkg's prefix)
                          live here; IDIOT_AUTH_DIR also
                          holds .store.<cred> (the store a credential is for)
-                         and .expires.<cred> (its expiry, Unix time)
+                         and .expires.<cred> (its expiry, Unix time),
+                         and .gateway.<account-id> (+ .expires: a Model
+                         Service token, 0600); IDIOT_STORES_DIR also holds
+                         .brand.<store-id> (the store's brand account)
                          source: ~/.local/share/idiot  snap: ~/snap/idiot/common
 IDIOT_CACHE_DIR          whoami cache, expiry-warned/<cred> stamps,
                          example mirrors, pkg/ (idiot pkg's indexes, debs),
                          complete/<store id|global>/ (snaps, channels/<snap>:
-                         what store commands saw, for Tab completion)
+                         what store commands saw, for Tab completion),
+                         complete/brand/<id>/ (models, signing-keys) and
+                         complete/account/<id>/validation-sets
                          source: ~/.cache/idiot        snap: ~/snap/idiot/common/cache
 ~/.local/lib/idiot/      installed cmd/ and share/ (IDIOT_ROOT when installed)
 ```
