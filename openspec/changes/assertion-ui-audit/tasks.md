@@ -10,12 +10,12 @@
 
 ## 2. Account menus keep every login
 
-- [ ] 2.1 draft.rs `account_choices`: list `stale` accounts labelled `not checked`, and empty ones as non-choosable `account unknown — <reason>` entries; picking one says to run `idiot auth status <name>` (or `idiot auth add <name>` after `rejected`)
-- [ ] 2.2 draft.rs tests: two logins for one account both listed; unknown not choosable; stale marked
-- [ ] 2.3 `share/assertion.sh` `as_pick_account`: the same rows in fzf (unknown ones shown with their reason; picking one is refused and asked again); count only choosable rows towards "more than one"
-- [ ] 2.4 `as_account_id`: fall back to a stale cache when the store can't say, with a stderr note that it wasn't checked
+- [x] 2.1 draft.rs `account_choices`: list `stale` accounts labelled `not checked`, and empty ones as non-choosable `account unknown — <reason>` entries; picking one says to run `idiot auth status <name>` (or `idiot auth add <name>` after `rejected`)
+- [x] 2.2 draft.rs tests: two logins for one account both listed; unknown not choosable; stale marked
+- [x] 2.3 `share/assertion.sh` `as_pick_account`: the same rows in fzf (unknown ones shown with their reason; picking one is refused and asked again); offered when more than one unexpired login is listed and at least one is choosable
+- [x] 2.4 `as_account_id`: fall back to a stale cache when the store can't say, with a stderr note that it wasn't checked
 - [ ] 2.5 Find why `admin`'s whoami fails. This needs Lauren's go-ahead for an authenticated call. If idiot causes it (for example a brand-store credential asked without its store), fix it here; otherwise note it
-- [ ] 2.6 `make check`, then commit `fix(assertion): list every saved login in the account menus`
+- [x] 2.6 `make check`, then commit `fix(assertion): list every saved login in the account menus`
 
 ## 3. Optional snaps and the sheet's redundancies
 

@@ -217,9 +217,16 @@ as_account_id() {
                 # shellcheck disable=SC2154 # query_file is set by query_cred
                 _aa_raw="$("${_aa_h}" whoami ${query_file:+--file "${query_file}"} 2>/dev/null)" || _aa_raw=''
                 as_account="$(printf '%s\n' "${_aa_raw}" | sed -n 's/^id: //p' | head -n 1)"
-                if [ -n "${as_account}" ] && [ -n "${query_cred}" ] && [ -f "${IDIOT_AUTH_DIR}/${query_cred}" ]; then
-                    _aa_c="$(whoami_cache_path "${query_cred}")"
+                _aa_c=''
+                [ -z "${query_cred}" ] || _aa_c="$(whoami_cache_path "${query_cred}")"
+                if [ -n "${as_account}" ] && [ -n "${_aa_c}" ] && [ -f "${IDIOT_AUTH_DIR}/${query_cred}" ]; then
                     (umask 077 && mkdir -p "${_aa_c%/*}" && printf '%s\n' "${_aa_raw}" >"${_aa_c}") 2>/dev/null || :
+                elif [ -z "${as_account}" ] && [ -n "${_aa_c}" ] && [ -f "${_aa_c}" ]; then
+                    # the store can't say: the account cached before the
+                    # credential was saved again, unchecked
+                    as_account="$(sed -n 's/^id: //p' "${_aa_c}" | head -n 1)"
+                    [ -z "${as_account}" ] ||
+                        say "${YELLOW}!${RESET} the store couldn't confirm the account behind '${query_cred}' — using the one cached before (not checked)"
                 fi
             fi
             [ -n "${as_account}" ] ||
@@ -1226,28 +1233,52 @@ as_refresh_snap() {
     as_set_snap_field "${1}" revision "${_ars_rev}"
 }
 
-# Plain mode on a terminal, with fzf and more than one saved login whose
-# account is known (auth list --tsv --fetch) and that hasn't expired: pick
-# one's account, the one in use ($1) first, or type an ID (prompt $2).
-# Sets as_picked; a login other than the one in use becomes the
-# credential the store lookups use (as_switch_cred). Fails, asking
-# nothing, when there is nothing to pick from.
+# Plain mode on a terminal, with fzf and more than one saved login that
+# hasn't expired, one of them with a known account (auth list --tsv
+# --fetch): pick one's account, the one in use ($1) first, or type an ID
+# (prompt $2). A stale account is marked "not checked"; a login with no
+# known account is listed with the reason and can't be picked. Sets
+# as_picked; a login other than the one in use becomes the credential the
+# store lookups use (as_switch_cred). Fails, asking nothing, when there
+# is nothing to pick from.
 as_pick_account() {
     as_picked=''
     [ "${as_asking}" -eq 1 ] && command -v fzf >/dev/null 2>&1 || return 1
     _apa_rows="$("${IDIOT_ROOT}/cmd/auth/list" --tsv --fetch 2>/dev/null |
         awk -F '\t' -v now="$(date -u +%s)" -v cur="${1}" '
-            $2 != "" && ($4 == "" || $4 > now) {
+            $4 == "" || $4 > now {
                 st = ($3 == "" ? "global" : ($3 == "*" ? "any store" : "store " $3))
-                line = $2 "\t" $1 "\t" st
+                if ($2 == "") {
+                    unknown[++u] = "?\t" $1 "\taccount unknown (" ($5 == "" ? "not looked up" : $5) ")  " st
+                    next
+                }
+                line = $2 "\t" $1 "\t" st ($5 == "" ? "" : "  not checked")
                 if ($2 == cur && first == "") first = line; else rest[++n] = line
             }
-            END { if (first != "") print first; for (i = 1; i <= n; i++) print rest[i] }')"
-    [ "$(printf '%s\n' "${_apa_rows}" | grep -c .)" -ge 2 ] || return 1
-    _apa="$(printf '%s\n' "${_apa_rows}" | pick account --print-query --delimiter="${AS_TAB}" \
-        --prompt="${2}> " --header='a saved login, or type an account ID')" || :
-    _apa_q="$(printf '%s\n' "${_apa}" | sed -n 1p)"
-    _apa_p="$(printf '%s\n' "${_apa}" | sed -n 2p)"
+            END {
+                if (first != "") print first
+                for (i = 1; i <= n; i++) print rest[i]
+                for (i = 1; i <= u; i++) print unknown[i]
+            }')"
+    [ "$(printf '%s\n' "${_apa_rows}" | grep -c .)" -ge 2 ] &&
+        printf '%s\n' "${_apa_rows}" | grep -qv "^?${AS_TAB}" || return 1
+    while :; do
+        _apa="$(printf '%s\n' "${_apa_rows}" | pick account --print-query --delimiter="${AS_TAB}" \
+            --prompt="${2}> " --header='a saved login, or type an account ID')" || :
+        _apa_q="$(printf '%s\n' "${_apa}" | sed -n 1p)"
+        _apa_p="$(printf '%s\n' "${_apa}" | sed -n 2p)"
+        case "${_apa_p}" in
+        "?${AS_TAB}"*)
+            _apa_c="$(printf '%s' "${_apa_p}" | cut -f 2)"
+            case "${_apa_p}" in
+            *"(rejected)"*) say "${YELLOW}!${RESET} the store refused '${_apa_c}' — log in again: idiot auth add ${_apa_c}" ;;
+            *) say "${YELLOW}!${RESET} the account behind '${_apa_c}' isn't known — see: idiot auth status --cred ${_apa_c}" ;;
+            esac
+            continue
+            ;;
+        esac
+        break
+    done
     if [ -n "${_apa_p}" ]; then
         as_picked="$(printf '%s' "${_apa_p}" | cut -f 1)"
         _apa_c="$(printf '%s' "${_apa_p}" | cut -f 2)"

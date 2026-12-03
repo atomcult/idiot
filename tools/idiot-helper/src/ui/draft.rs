@@ -36,7 +36,8 @@
 //!   channel, arch, revision, version; `--arch <a> <snap>` is appended),
 //!   run the first time a menu needs them, in the background.
 //! - `--accounts-cmd`: a shell command listing the saved credentials (TSV:
-//!   name, account ID, store ID, expiry; `idiot auth list --tsv --fetch`),
+//!   name, account ID, store ID, expiry, account state (empty, `stale`,
+//!   or why the store couldn't say); `idiot auth list --tsv --fetch`),
 //!   run the first time an account header's menu opens; `--choices` may
 //!   hold `cred`, the name of the credential in use.
 //!
@@ -600,8 +601,8 @@ impl Menu {
                 Some(_) => "[ ] ",
                 None => "",
             };
-            // a key starting with ! is shown dim: there, but not to choose
-            let line = if k.starts_with('!') {
+            // a key starting with ! or ? is shown dim: there, but not to choose
+            let line = if k.starts_with('!') || k.starts_with('?') {
                 Line::styled(
                     format!("{mark}{label}"),
                     Style::new().add_modifier(ratatui::style::Modifier::DIM),
@@ -1918,9 +1919,11 @@ impl Sheet {
         m
     }
 
-    /// auth list --tsv lines (name, account, store, expiry) as choices:
-    /// "<account>\t<credential>", or "!<credential>" (dim) for one that
-    /// has expired; a credential with no account known is left out.
+    /// auth list --tsv lines (name, account, store, expiry, state) as
+    /// choices: "<account>\t<credential>" (a stale account labelled "not
+    /// checked"), "!<credential>" (dim) for one that has expired, or
+    /// "?<credential>\t<reason>" (dim) for one whose account isn't known.
+    /// Every saved login is listed, two for one account too.
     fn account_choices(&self, m: &mut Menu, lines: &[String]) {
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -1930,9 +1933,6 @@ impl Sheet {
         for l in lines {
             let f: Vec<&str> = l.split('\t').collect();
             let (name, acct) = (*f.first().unwrap_or(&""), *f.get(1).unwrap_or(&""));
-            if name.is_empty() || acct.is_empty() {
-                continue;
-            }
             let store = match *f.get(2).unwrap_or(&"") {
                 "" => "global".to_string(),
                 "*" => "any store".to_string(),
@@ -1942,12 +1942,31 @@ impl Sheet {
                 .get(3)
                 .and_then(|e| e.parse::<u64>().ok())
                 .is_some_and(|e| e <= now);
-            if expired {
+            let state = *f.get(4).unwrap_or(&"");
+            if name.is_empty() {
+                continue;
+            }
+            if acct.is_empty() && !expired {
+                let why = if state.is_empty() {
+                    "not looked up"
+                } else {
+                    state
+                };
+                c.push((
+                    format!("?{name}\t{why}"),
+                    format!("{name:<12} account unknown ({why})  {store}"),
+                ));
+            } else if expired {
                 c.push((format!("!{name}"), format!("{name:<12} {acct}  expired")));
             } else {
+                let unchecked = if state.is_empty() {
+                    ""
+                } else {
+                    "  not checked"
+                };
                 c.push((
                     format!("{acct}\t{name}"),
-                    format!("{name:<12} {acct}  {store}"),
+                    format!("{name:<12} {acct}{unchecked}  {store}"),
                 ));
             }
         }
@@ -2095,6 +2114,15 @@ impl Sheet {
             }
             Purpose::Account(h) => {
                 let k = key.unwrap_or_default();
+                if let Some((name, why)) = k.strip_prefix('?').and_then(|r| r.split_once('\t')) {
+                    let fix = if why == "rejected" {
+                        format!("the store refused it — log in again: idiot auth add {name}")
+                    } else {
+                        format!("its account isn't known — see: idiot auth status --cred {name}")
+                    };
+                    self.say(format!("credential '{name}': {fix}"), true);
+                    return;
+                }
                 if let Some(name) = k.strip_prefix('!') {
                     self.say(
                         format!(
@@ -3166,12 +3194,14 @@ mod tests {
         assert_eq!(s.draft.scalar("revision"), Some("2"), "can be set back");
     }
 
-    /// What `idiot auth list --tsv --fetch` gives: two saved logins and an
-    /// expired one, the first in use.
-    const LOGINS: &str = "work\tworkAcct00000000000000000000000\t\t4102444800
-acme\tacmeAcct00000000000000000000000\tacmeStoreId\t4102444800
-old\toldAcct000000000000000000000000\t*\t1000000000
-unknown\t\t\t
+    /// What `idiot auth list --tsv --fetch` gives: two saved logins, an
+    /// expired one, the first in use, one the store refused, and another
+    /// login for work's account only known from a stale cache.
+    const LOGINS: &str = "work\tworkAcct00000000000000000000000\t\t4102444800\t
+acme\tacmeAcct00000000000000000000000\tacmeStoreId\t4102444800\t
+old\toldAcct000000000000000000000000\t*\t1000000000\t
+unknown\t\t\t\trejected
+admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
 ";
 
     fn account_sheet() -> Sheet {
@@ -3199,8 +3229,13 @@ unknown\t\t\t
         assert!(out.contains("acmeAcct"), "{out}");
         assert!(out.contains("expired"), "{out}");
         assert!(
-            !out.contains("unknown "),
-            "a login with no account isn't offered: {out}"
+            out.contains("account unknown (rejected)"),
+            "a login with no account is listed, with why: {out}"
+        );
+        let admin = out.lines().find(|l| l.contains("admin")).unwrap_or("");
+        assert!(
+            admin.contains("workAcct") && admin.contains("not checked"),
+            "a second login for one account, stale: {out}"
         );
         send(&mut s, &keys("acme"));
         send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
@@ -3246,6 +3281,28 @@ unknown\t\t\t
         assert!(msg.contains("'old' has expired"), "{msg}");
     }
 
+    #[test]
+    fn an_unknown_account_cant_be_chosen() {
+        let mut s = account_sheet();
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        send(&mut s, &keys("unknown"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(
+            s.draft.scalar("brand-id"),
+            Some("workAcct00000000000000000000000"),
+            "unchanged"
+        );
+        let msg = s.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(msg.contains("idiot auth add unknown"), "{msg}");
+        // the stale login for the same account is choosable, and switches
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("admin"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert!(s.result().contains("cred=admin\n"), "{}", s.result());
+    }
     #[test]
     fn authority_given_stays() {
         let mut s = account_sheet();
