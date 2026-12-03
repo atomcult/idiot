@@ -27,7 +27,7 @@
 
 ## 2. Files only where a file goes
 
-- [ ] 2.1 In `share/complete.sh`'s `_cp_help`:
+- [x] 2.1 In `share/complete.sh`'s `_cp_help`:
   - add `v` (an option's placeholder) and `u` (positional placeholders
     from the usage line) records;
   - fix the literal-value parser so `[,optional]` gives nothing;
@@ -38,11 +38,14 @@
   - the vm shorter-form cases become `example`'s;
   - add the spec scenarios "No arguments", "A new name", "A file option
     that offered nothing" and the `--snap` bracket.
-- [ ] 2.2 Fix help placeholders the fallback depends on, wherever a
+- [x] 2.2 Fix help placeholders the fallback depends on, wherever a
   position's placeholder doesn't say what it takes (for example
   `--name <vm>` where `<name>` means a VM, and a missing `<file>` in a
-  usage line). List each change in the commit message.
-- [ ] 2.3 Run `make check`, then commit: `fix(complete): files only where
+  usage line). List each change in the commit message. (None needed:
+  the sweep found every file position's placeholder already names a
+  file; `vm install` and `image build --snap`, a snap or a `.snap`
+  file, get table rows instead.)
+- [x] 2.3 Run `make check`, then commit: `fix(complete): files only where
   the help says a file goes`.
 
 ## 3. Names from idiot's state

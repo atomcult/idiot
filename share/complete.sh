@@ -25,20 +25,51 @@
 #   l<TAB><flag><TAB><word> a literal value the help shows for an option
 #   d<TAB><name>            the subcommand a shorter form stands for (its
 #                           usage line before "(the same, shorter)")
+#   v<TAB><flag><TAB><ph>   the placeholder an option's value shows (<file>)
+#   u<TAB><n><TAB><ph>      the placeholder at positional place n of a usage
+#                           line (- for a literal word there), * for a
+#                           repeating last one (<snap>...)
 _cp_help() {
     _cph_f="${1}"
     shift
+    # the words of the command's path in its usage lines: idiot, the cmd/
+    # path, the subcommands
+    _cph_rel="${_cph_f#"${IDIOT_ROOT}/cmd/"}"
+    _cph_pw=$(($(printf '%s' "${_cph_rel}" | tr '/' '\n' | wc -l) + 2 + $#))
     # a time limit when timeout can run here (confined, it can't)
     _cph_t=''
     timeout 2 true 2>/dev/null && _cph_t='timeout 2'
     # shellcheck disable=SC2086 # _cph_t is empty or two words
     NO_COLOR=1 IDIOT_ROOT="${IDIOT_ROOT}" ${_cph_t} "${_cph_f}" "$@" --help 2>&1 >/dev/null </dev/null |
-        awk '
+        awk -v pw="${_cph_pw}" '
+        # the positional places of a usage line, after its pw path words:
+        # options and their values are not places
+        function usage(line,   n, t, j, w, pos, skip, ph) {
+            n = split(line, t, /[ \t]+/)
+            pos = 0; skip = 0
+            for (j = pw + 1; j <= n; j++) {
+                w = t[j]
+                if (w == "" || w == "|" || w == "[options]" || w ~ /^\(the$/) { if (w ~ /^\(the$/) break; continue }
+                if (skip) { skip = 0; continue }
+                if (w ~ /^[[(]*-/) {
+                    if (w !~ /[])>]$/ && j < n && t[j + 1] ~ /^</) skip = 1
+                    continue
+                }
+                pos++
+                if (w ~ /</) {
+                    ph = w; sub(/^[[(]+/, "", ph); sub(/[])]+$/, "", ph)
+                    print "u\t" pos "\t" ph
+                    if (w ~ /\.\.\./) print "u\t*\t" ph
+                } else print "u\t" pos "\t-"
+            }
+        }
         # a group page: its usage names <subcommand>
         /<subcommand>/ { grp = 1 }
         # the shorter form: the explicit form is the usage line just before
-        /^Usage: / { split($0, uw, " "); prev3 = uw[4]; next }
+        /^Usage: / { split($0, uw, " "); prev3 = uw[4]; inu = 1; usage(substr($0, 8)); next }
         /\(the same, shorter\)/ { if (prev3 ~ /^[a-z][a-z0-9-]*$/) print "d\t" prev3; prev3 = ""; next }
+        inu && /^       idiot / { l = $0; sub(/^ +/, "", l); usage(l); next }
+        inu && /^$/ { inu = 0 }
         # a heading: a line that does not start with a space
         /^[^ ]/ { h = $0; sub(/:.*/, "", h); next }
         /^  [^ ]/ {
@@ -50,15 +81,19 @@ _cp_help() {
             col = 2 + length(name) + match(rest, /[^ ]/)
             if (name ~ /^-/) {
                 n = split(name, t, /[ ,]+/)
-                takes = 0; k = 0
+                takes = 0; k = 0; ph = ""
                 for (j = 1; j <= n; j++) {
                     if (t[j] ~ /^-/) { f[++k] = t[j] }
                     else if (t[j] == "/" || t[j] == "|" || t[j] == "") { }
-                    else if (t[j] ~ /^[<[]/) { takes = 1 }
-                    else { takes = 1; lit[t[j]] = 1 }
+                    else if (t[j] ~ /^[<[]/) { takes = 1; if (ph == "") ph = t[j] }
+                    # a literal value: a plain word, never part of a
+                    # placeholder (<name>[=<channel>][,optional])
+                    else if (t[j] ~ /^[a-z0-9][a-z0-9._-]*$/) { takes = 1; lit[t[j]] = 1 }
+                    else { takes = 1 }
                 }
                 for (j = 1; j <= k; j++) {
                     print "o\t" f[j] "\t" (takes ? "v" : "-")
+                    if (ph != "") print "v\t" f[j] "\t" ph
                     for (lv in lit) print "l\t" f[j] "\t" lv
                 }
                 delete lit
@@ -249,18 +284,15 @@ complete_values() {
             [ -f "${_cpn}" ] && cat "${_cpn}"
         done
         ;;
-    # positions and options that take a name idiot can't know (a snap, a
-    # snapshot, a key, a date, a number, a search): nothing
-    "vm snapshot "*:#1 | *:--snap | *:--channel | *:--version | *:--from | *:--to | \
-        *:--timeout | *:--memory | *:--cpus | *:--port | *:--revision | *:--set | \
-        *:--add | *:--key | *:-k | *:--snaps | *:--channels | \
-        *:--expires | *:--category | *:--sequence | *:--since | *:--status | \
-        *:--base | *:--publisher | *:--format | *:--branch | *:--flavour | \
-        *:--dest | *:-n | "store browse:--name" | *:--search | *:--separator | \
-        *:--tag | *:--subdir | *:--from-store | *:--ssh-port)
+    # a snap or a .snap file: files (the store's names aren't known here)
+    "vm install:#"* | "image build:--snap") printf ':files\n' ;;
+    # an option the help shows with a placeholder, but takes nothing a file
+    # or idiot's state could give
+    "vm snapshot "*:#1)
         :
         ;;
-    *) printf ':files\n' ;;
+    # anything else: files when the help's placeholder names one
+    *) printf ':maybe\n' ;;
     esac
 }
 
@@ -293,6 +325,12 @@ ${_cpm_d##*/}	${_cpm_d##*/}"
             printf '%s/\n' "${_cpm_n}"
         fi
     done
+}
+
+# Succeed when a placeholder on stdin names a file: file, dir, image,
+# disk, src or dst in it, or a .img, .json or .model name.
+_cp_fileish() {
+    tr '[:upper:]' '[:lower:]' | grep -Eq 'file|dir|image|disk|src|dst|path|\.img|\.json|\.model'
 }
 
 # Keep the lines on stdin that start with $1, sorted, unique.
@@ -387,6 +425,12 @@ complete_words() {
             return 0
         fi
         _cw_vals="$(complete_values "${_cw_path}" "${_cw_want}" "${_cw_arg1}" "${_cw_cur}")"
+        if [ "${_cw_vals}" = :maybe ]; then
+            _cw_vals=''
+            [ "${_cw_want}" != -o ] &&
+                ! printf '%s\n' "${_cw_help}" | awk -F '\t' -v w="${_cw_want}" '$1 == "v" && $2 == w { print $3 }' |
+                _cp_fileish || _cw_vals=:files
+        fi
         case "${_cw_vals}" in
         :files) printf ':files\n' ;;
         *) [ -z "${_cw_vals}" ] || printf '%s\n' "${_cw_vals}" | _cp_filter "${_cw_cur}" ;;
@@ -401,6 +445,16 @@ complete_words() {
     esac
     _cw_pos=$((_cw_pos + 1))
     _cw_vals="$(complete_values "${_cw_path}" "#${_cw_pos}" "${_cw_arg1}" "${_cw_cur}")"
+    if [ "${_cw_vals}" = :maybe ]; then
+        _cw_vals=''
+        # the placeholders at this place in any usage line, or a repeating last one
+        _cw_ph="$(printf '%s\n' "${_cw_help}" | awk -F '\t' -v n="${_cw_pos}" '
+            $1 == "u" && $2 == n { print $3; f = 1 }
+            $1 == "u" && $2 == "*" { rep = rep $3 "\n" }
+            $1 == "u" && $2 ~ /^[0-9]+$/ && $2 + 0 > max { max = $2 + 0 }
+            END { if (!f && n > max) printf "%s", rep }')"
+        ! printf '%s\n' "${_cw_ph}" | _cp_fileish || _cw_vals=:files
+    fi
     # the first word: the table's values, else the command's subcommands or
     # fixed values from its help, else the table's :files or nothing
     if [ "${_cw_pos}" -eq 1 ]; then

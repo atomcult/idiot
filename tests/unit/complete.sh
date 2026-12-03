@@ -108,3 +108,15 @@ cpl "canonical/ubuntu-core-24-amd64 iot/ls-demo iot/nas work/" assertion fetch m
 cpl "workAcct/kiosk-set" assertion fetch validation-set ''
 UBUNTU_STORE_ID=IoTstore1 cpl "brand-key serial-key" assertion fetch account-key ''
 cpl "brand-key" assertion fetch account-key ''
+
+# files only where the help's placeholder names a file
+for w in "status" "vm list" "pkg refresh" "auth add" "profile save"; do
+    # shellcheck disable=SC2086 # the words split on purpose
+    cpl "" ${w} ''
+done
+cpl ":files" assertion new system-user --from ''
+cpl ":files" pkg source add --key ''
+cpl ":files" kernel --dest ''
+cpl ":files" auth import cred ''
+cpl "" assertion new model --snap ''
+cpl ":files" vm install ''
