@@ -721,22 +721,45 @@ const SNAP_KEYS: [(&str, &str); 8] = [
     ("?", "keys"),
 ];
 
-const HELP: [(&str, &str); 14] = [
-    ("↑↓ k j", "move"),
-    ("PgUp PgDn", "move by ten"),
-    ("Enter", "edit the value, or pick from its choices"),
-    ("Esc", "while editing: put the value back"),
-    ("Ctrl-U", "while editing: clear the value"),
-    ("a", "add a snap (the store's, or a typed name)"),
-    ("Enter on a snap", "pick its channel"),
-    ("Enter on brand-id", "a saved login's account, or type one"),
-    ("d", "remove a snap, or clear a header"),
-    ("p", "a snap's presence: required, optional (invalid)"),
-    ("e", "open the draft in $VISUAL or $EDITOR"),
-    ("w", "write the draft (not while it has errors)"),
-    ("Esc", "cancel: nothing is written"),
-    ("?", "these keys"),
-];
+/// The `?` keys for a draft of type `ty`: only those that apply to it.
+fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
+    let snaps = matches!(ty, "model" | "validation-set");
+    let mut k = vec![
+        ("↑↓ k j", "move"),
+        ("PgUp PgDn", "move by ten"),
+        ("Enter", "edit the value, or pick from its choices"),
+        ("Esc", "while editing: put the value back"),
+        ("Ctrl-U", "while editing: clear the value"),
+    ];
+    if snaps {
+        k.push(("a", "add a snap (the store's, or a typed name)"));
+        k.push(("Enter on a snap", "pick its channel"));
+    }
+    k.push(match ty {
+        "validation-set" | "confdb-schema" => (
+            "Enter on account-id",
+            "a saved login's account, or type one",
+        ),
+        _ => ("Enter on brand-id", "a saved login's account, or type one"),
+    });
+    k.push(match ty {
+        "model" | "validation-set" => ("d", "remove a snap, or clear a header"),
+        "confdb-schema" => ("d", "remove a view, or clear a header"),
+        _ => ("d", "clear a header"),
+    });
+    match ty {
+        "model" => k.push(("p", "a snap's presence: required or optional")),
+        "validation-set" => k.push(("p", "a snap's presence: required, optional or invalid")),
+        _ => {}
+    }
+    k.extend([
+        ("e", "open the draft in $VISUAL or $EDITOR"),
+        ("w", "write the draft (not while it has errors)"),
+        ("Esc", "cancel: nothing is written"),
+        ("?", "these keys"),
+    ]);
+    k
+}
 
 impl Sheet {
     fn new(draft: Draft, t: Theme, edit: bool, arch: &str) -> Sheet {
@@ -1361,6 +1384,15 @@ impl Sheet {
         }
     }
 
+    /// How many characters of header `h`'s value its row has room for in
+    /// a list `width` wide (at least 4).
+    fn value_room(&self, h: &str, width: usize) -> usize {
+        let note = self.note(h);
+        width
+            .saturating_sub(21 + note.as_ref().map_or(0, |n| n.chars().count() + 2))
+            .max(4)
+    }
+
     fn row_line(&self, i: usize, width: usize) -> Line<'static> {
         let t = self.t;
         let mut spans = vec![self.mark(i)];
@@ -1385,8 +1417,7 @@ impl Sheet {
                 let used = label.chars().count() + if star { 2 } else { 0 };
                 spans.push(Span::raw(" ".repeat(16usize.saturating_sub(used) + 1)));
                 let note = self.note(h);
-                let room =
-                    width.saturating_sub(21 + note.as_ref().map_or(0, |n| n.chars().count() + 2));
+                let room = self.value_room(h, width);
                 if let Mode::Edit(eh, input) = &self.mode {
                     if eh == h {
                         spans.extend(input.spans(t));
@@ -1395,8 +1426,8 @@ impl Sheet {
                 }
                 match self.shown(h) {
                     Some(v) if !v.is_empty() => {
-                        let mut v: String = v.chars().take(room.max(4)).collect();
-                        if v.chars().count() >= room.max(4) {
+                        let mut v: String = v.chars().take(room).collect();
+                        if v.chars().count() >= room {
                             v.pop();
                             v.push('…');
                         }
@@ -1449,9 +1480,9 @@ impl Sheet {
                     t.bold(),
                 ));
                 let cols = if self.ty() == "model" {
-                    "   name / channel / type   a: add"
+                    "   name / channel / type"
                 } else {
-                    "   name / presence / revision   a: add"
+                    "   name / presence / revision"
                 };
                 spans.push(Span::styled(cols, t.dim()));
             }
@@ -1460,16 +1491,28 @@ impl Sheet {
                     return Line::from(spans);
                 };
                 let pending = self.is_pending(name);
-                spans.push(Span::styled(format!("  {name:<22} "), t.accent()));
                 if self.ty() == "model" {
+                    // required is the default: * marks an optional snap
+                    let star = s.get("presence") == Some("optional");
+                    spans.push(Span::styled(format!("  {name}"), t.accent()));
+                    let mut used = name.chars().count();
+                    if star {
+                        spans.push(Span::styled(" *", t.dim()));
+                        used += 2;
+                    }
+                    spans.push(Span::raw(" ".repeat(22usize.saturating_sub(used) + 1)));
                     let ch = s.get("default-channel").unwrap_or("-");
                     spans.push(Span::raw(format!("{ch:<16} ")));
                     match (pending, s.get("type")) {
                         (true, _) => spans.push(Span::styled("filled in when writing", t.dim())),
-                        (false, Some(ty)) => spans.push(Span::styled(ty.to_string(), t.dim())),
-                        (false, None) => {}
+                        // snapd's type is its name: nothing to add
+                        (false, Some(ty)) if ty != name => {
+                            spans.push(Span::styled(ty.to_string(), t.dim()))
+                        }
+                        _ => {}
                     }
                 } else {
+                    spans.push(Span::styled(format!("  {name:<22} "), t.accent()));
                     let presence = s.get("presence").unwrap_or("required");
                     spans.push(Span::raw(format!("{presence:<10} ")));
                     match self.pending.get(name) {
@@ -1494,7 +1537,9 @@ impl Sheet {
         Line::from(spans)
     }
 
-    fn detail(&self) -> (String, Text<'static>) {
+    /// The pane beside the list (`width`: the list's inner width): what
+    /// the highlighted row doesn't already say, then its problems.
+    fn detail(&self, width: usize) -> (String, Text<'static>) {
         let t = self.t;
         let Some(i) = self.state.selected() else {
             return (String::new(), Text::default());
@@ -1512,15 +1557,14 @@ impl Sheet {
                         for item in l {
                             lines.push(Line::from(format!("• {item}")));
                         }
-                    } else if !v.is_empty() {
+                    } else if v.chars().count() >= self.value_room(h, width) {
+                        // only what the row cut short
                         lines.push(Line::from(v));
                     }
                 }
-                // what the footer's keys don't say
-                let hint = if self.read_only(h) {
-                    Some("Set when writing; not edited here.")
-                } else if matches!(self.draft.get(h), Some(HVal::X(_))) {
-                    Some("Not a plain value: only the editor changes it.")
+                // what neither the row nor the footer's keys say
+                let hint = if self.read_only(h) || matches!(self.draft.get(h), Some(HVal::X(_))) {
+                    None
                 } else if is_list(h) && self.menu_for(h).is_none() {
                     Some("A comma-separated list.")
                 } else {
@@ -1561,7 +1605,16 @@ impl Sheet {
             Row::Snap(n) => {
                 title = format!("snap {n}");
                 if let Some(s) = self.draft.snap(n) {
+                    // what its row already shows isn't said again
+                    let on_row: &[&str] = if self.ty() == "model" {
+                        &["default-channel", "type"]
+                    } else {
+                        &["presence", "revision"]
+                    };
                     for (f, v) in &s.fields {
+                        if on_row.contains(&f.as_str()) {
+                            continue;
+                        }
                         lines.push(Line::from(vec![
                             Span::styled(format!("{f}: "), t.dim()),
                             Span::raw(v.clone()),
@@ -2586,17 +2639,14 @@ impl Screen for Sheet {
         let editing = matches!(self.mode, Mode::Edit(..));
         let list = List::new(items)
             .block(widgets::pane(
-                Line::from(vec![
-                    Span::styled(format!(" {} ", self.ty()), t.bold()),
-                    Span::styled("· * optional ", t.dim()),
-                ]),
+                Line::styled(" * optional ", t.dim()),
                 t,
                 matches!(self.mode, Mode::Browse | Mode::Edit(..)),
             ))
             .highlight_style(if editing { Style::new() } else { t.selected() })
             .highlight_symbol("› ");
         f.render_stateful_widget(list, list_area, &mut self.state);
-        let (title, text) = self.detail();
+        let (title, text) = self.detail(inner);
         f.render_widget(
             Paragraph::new(text)
                 .block(widgets::text_pane(
@@ -2653,7 +2703,7 @@ impl Screen for Sheet {
             );
         }
         if self.help {
-            widgets::help(f, t, "draft sheet keys", &HELP);
+            widgets::help(f, t, "draft sheet keys", &help_keys(self.ty()));
         }
     }
 
@@ -3588,6 +3638,83 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         assert!(out.contains("display-name *"), "{out}");
         assert!(!out.contains("model *") && !out.contains("base *"), "{out}");
         assert!(out.contains("Ubuntu Core"), "{out}");
+    }
+
+    #[test]
+    fn optional_snaps_marked() {
+        let j = MODEL.replace(
+            r#""id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"}"#,
+            r#""id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza"}, {"name": "console-conf", "type": "app", "default-channel": "26/stable", "id": "ASctKBEHzVt3f1pbZLoekCvcigRjtuqw", "presence": "optional"}"#,
+        );
+        let mut s = sheet(&j);
+        let out = screen(&mut s, 110, 30);
+        let row = |n: &str| {
+            out.lines()
+                .find(|l| l.contains(&format!(" {n} ")))
+                .unwrap_or("")
+                .to_string()
+        };
+        assert!(row("console-conf").contains("console-conf *"), "{out}");
+        assert!(!row("pc").contains("pc *"), "{out}");
+        assert_eq!(
+            row("snapd").matches("snapd").count(),
+            1,
+            "no type repeating the name: {out}"
+        );
+        assert!(!out.contains("a: add"), "{out}");
+        assert!(
+            !out.contains(" model ·"),
+            "the title is only the legend: {out}"
+        );
+    }
+
+    #[test]
+    fn nothing_said_twice() {
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("brand-id".into()));
+        let (_, text) = s.detail(60);
+        let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        assert!(!said.contains("abc"), "the row shows it: {said}");
+        select(&mut s, Row::Header("timestamp".into()));
+        let (_, text) = s.detail(60);
+        let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        assert!(
+            !said.contains("2026") && !said.to_lowercase().contains("when writing"),
+            "{said}"
+        );
+        let out = screen(&mut s, 110, 30);
+        assert_eq!(out.matches("set when writing").count(), 1, "{out}");
+        // a value cut short is shown in full
+        s.draft.set_str("display-name", &"x".repeat(80));
+        select(&mut s, Row::Header("display-name".into()));
+        let (_, text) = s.detail(60);
+        let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        assert!(said.contains(&"x".repeat(80)), "{said}");
+        // a snap: its id, not the channel and type its row shows
+        select(&mut s, Row::Snap("pc".into()));
+        let (_, text) = s.detail(60);
+        let said: String = text.lines.iter().map(|l| l.to_string()).collect();
+        assert!(said.contains("UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH"), "{said}");
+        assert!(
+            !said.contains("26/stable") && !said.contains("gadget"),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn help_for_the_type() {
+        let su = help_keys("system-user");
+        assert!(
+            !su.iter()
+                .any(|(k, d)| k.contains("snap") || d.contains("snap") || *k == "p"),
+            "{su:?}"
+        );
+        assert!(help_keys("validation-set")
+            .iter()
+            .any(|(k, d)| *k == "Enter on account-id" || d.contains("invalid")));
+        assert!(!help_keys("model")
+            .iter()
+            .any(|(_, d)| d.contains("invalid")));
     }
 
     #[test]

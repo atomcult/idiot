@@ -19,13 +19,13 @@
 
 ## 3. Optional snaps and the sheet's redundancies
 
-- [ ] 3.1 A model snap row: `*` after an optional snap's name; type left out when it equals the name
-- [ ] 3.2 Snaps heading: drop `a: add`
-- [ ] 3.3 Left pane title: only `* optional`
-- [ ] 3.4 Detail pane: a header's value only when the row cuts it short or it is a list; drop "Set when writing; not edited here."; for a snap, skip the fields its row shows (show ID, a model snap's presence, raw fields)
-- [ ] 3.5 `?` help built per type (no snap keys for system-user or confdb types; the type's account header; `invalid` only for a validation set)
-- [ ] 3.6 draft.rs tests: optional snap marked, nothing said twice, help for system-user; update tests that expect the old title or detail text
-- [ ] 3.7 `make check`, then commit `feat(assertion): mark optional snaps in the draft sheet, say each thing once`
+- [x] 3.1 A model snap row: `*` after an optional snap's name; type left out when it equals the name
+- [x] 3.2 Snaps heading: drop `a: add`
+- [x] 3.3 Left pane title: only `* optional`
+- [x] 3.4 Detail pane: a header's value only when the row cuts it short or it is a list; drop "Set when writing; not edited here."; for a snap, skip the fields its row shows (show ID, a model snap's presence, raw fields)
+- [x] 3.5 `?` help built per type (no snap keys for system-user or confdb types; the type's account header; `invalid` only for a validation set)
+- [x] 3.6 draft.rs tests: optional snap marked, nothing said twice, help for system-user; update tests that expect the old title or detail text
+- [x] 3.7 `make check`, then commit `feat(assertion): mark optional snaps in the draft sheet, say each thing once`
 
 ## 4. Plain mode
 
