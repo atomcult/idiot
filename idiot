@@ -90,6 +90,8 @@ _increment_count() {
 # side. creds.sh is only read when a credential with a known expiry is
 # active, so other shells pay nothing. `auth use` gives its own notice.
 _counted() {
+	# a confined run the host side started has been counted there
+	[ -z "${SNAP:-}" ] || [ "${IDIOT_COUNTED:-}" != 1 ] || return 0
 	[ -n "${IDIOT_EVAL_FILE:-}" ] && [ -f "${IDIOT_EVAL_FILE}" ] &&
 		[ -w "${IDIOT_EVAL_FILE}" ] || return 0
 	# the shell's functions from another cmd/init (a checkout has no id)
@@ -103,6 +105,8 @@ _counted() {
 }
 
 main() {
+	# only a run started by run_confined (inside the snap) was counted
+	[ -n "${SNAP:-}" ] || unset IDIOT_COUNTED
 	# Tab completion (idiot init's functions): before aliases, counting,
 	# the expiry warning or any wrapper check; never fails, never talks
 	if [ "${1:-}" = __complete ]; then
@@ -147,7 +151,8 @@ main() {
 		exec "${IDIOT_CMD_DIR}/version" "$@"
 		;;
 	status)
-		exec "${IDIOT_CMD_DIR}/status" "$@"
+		# confined: through snap run from the host side
+		run_cmd "${IDIOT_CMD_DIR}/status" 1 status "$@"
 		;;
 	prompt)
 		exec "${IDIOT_CMD_DIR}/prompt" "$@"
@@ -172,7 +177,9 @@ main() {
 			dispatch_subcmd "${cmd}" "${cmd_file}" "$@"
 		elif [ -x "${cmd_file}" ]; then
 			case "${cmd}" in
-			init) exec "${cmd_file}" "$@" ;;
+			# confined (from the host side, through snap run: what
+			# it prints depends on running inside the snap)
+			init) run_cmd "${cmd_file}" 1 init "$@" ;;
 			*)
 				require_shell "${cmd}" "$@"
 				_counted "${cmd}"

@@ -2,10 +2,10 @@
 
 ## 1. The dispatcher decides
 
-- [ ] 1.1 `share/common.sh` `run_cmd`: on the host side of the snap (`IDIOT_SNAP` set, `SNAP` unset, an eval file), a confined command not asked for help re-runs through `/snap/bin/<instance>` with the resolved words, `FORCE_COLOR` kept and `IDIOT_COUNTED=1` exported; the confined path (`SNAP` set) hands host commands off as before
-- [ ] 1.2 `idiot`: `_counted` returns at once when `IDIOT_COUNTED=1` and `SNAP` is set; the dispatcher drops an `IDIOT_COUNTED` it didn't set itself
-- [ ] 1.3 `tests/unit/`: a stub `/snap/bin`-style launcher (on a path given through a test hook) shows confined commands re-run with the same words and environment, host commands and help run in place, an alias resolves before deciding, and counting happens once
-- [ ] 1.4 `make check`, then commit `perf(snap): run host commands without snap run`
+- [x] 1.1 `share/common.sh` `run_cmd`: on the host side of the snap (`IDIOT_SNAP` set, `SNAP` unset, an eval file), a confined command not asked for help re-runs through `/snap/bin/<instance>` with the resolved words, `FORCE_COLOR` kept and `IDIOT_COUNTED=1` exported; the confined path (`SNAP` set) hands host commands off as before
+- [x] 1.2 `idiot`: `_counted` returns at once when `IDIOT_COUNTED=1` and `SNAP` is set; the dispatcher drops an `IDIOT_COUNTED` it didn't set itself
+- [x] 1.3 `tests/unit/`: a stub `/snap/bin`-style launcher (on a path given through a test hook) shows confined commands re-run with the same words and environment, host commands and help run in place, an alias resolves before deciding, and counting happens once
+- [x] 1.4 `make check`, then commit `perf(snap): run host commands without snap run`
 
 ## 2. init calls the host-side idiot
 

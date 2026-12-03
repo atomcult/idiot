@@ -322,9 +322,18 @@ is_host_cmd() {
     grep -qx '# idiot: host' "${1}"
 }
 
-# Run a resolved command file. Under the snap (confined), a host command
-# that isn't asked for help (asks_help) is handed to the user's shell
-# instead.
+# True on the host side of the snap under the integration's function:
+# the snap's files run outside confinement (IDIOT_SNAP, no SNAP), with an
+# eval file to write.
+snap_host_side() {
+    [ -z "${SNAP:-}" ] && [ -n "${IDIOT_SNAP:-}" ] && [ -n "${IDIOT_EVAL_FILE:-}" ] &&
+        [ -f "${IDIOT_EVAL_FILE}" ] && [ -w "${IDIOT_EVAL_FILE}" ]
+}
+
+# Run a resolved command file. Under the snap, a command runs where it
+# belongs: confined, a host command that isn't asked for help (asks_help)
+# is handed to the user's shell; on the host side, a confined command that
+# isn't asked for help runs through snap run (run_confined).
 # Usage: run_cmd <file> <n> <word>... — the first <n> words are the command
 # path (e.g. inspect image), the rest its arguments.
 run_cmd() {
@@ -340,9 +349,31 @@ run_cmd() {
             emit_handoff "$@"
             exit 0
         fi
+    elif snap_host_side && ! is_host_cmd "${_rc_file}"; then
+        if ! (
+            _rc_cmd="${1}"
+            shift "${_rc_n}"
+            asks_help "${_rc_cmd}" "$@"
+        ); then
+            run_confined "$@"
+        fi
     fi
     shift "${_rc_n}"
     exec "${_rc_file}" "$@"
+}
+
+# Run idiot <word>... confined, through the snap's /snap/bin entry, with
+# this environment (the eval file, FORCE_COLOR as --color). It was counted
+# here already: IDIOT_COUNTED tells the confined side not to count again.
+# IDIOT_TEST_SNAP_BIN stands in for /snap/bin/<instance> in tests.
+run_confined() {
+    IDIOT_COUNTED=1
+    export IDIOT_COUNTED
+    _rcf_bin="${IDIOT_TEST_SNAP_BIN:-/snap/bin/$(snap_instance)}"
+    if [ -n "${FORCE_COLOR:-}" ]; then
+        exec "${_rcf_bin}" --color "$@"
+    fi
+    exec "${_rcf_bin}" "$@"
 }
 
 # Queue a command for the shell wrapper to run in the user's shell, outside
