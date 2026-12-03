@@ -1,0 +1,22 @@
+#!/bin/sh
+# snap/local/rust-target - the Rust target and cross GCC for a snap arch
+# Usage: rust-target <arch>
+#
+# Prints "<rust triple> <gnu triplet>" for a snap architecture (amd64,
+# arm64, armhf, riscv64): the target cargo builds the helpers for, and the
+# prefix of the GCC that links them (and compiles ring's and liblzma's C)
+# when the snap is built on another architecture. Used by snapcraft.yaml's
+# helpers part.
+
+set -eu
+
+case "${1:?usage: rust-target <arch>}" in
+amd64) echo x86_64-unknown-linux-gnu x86_64-linux-gnu ;;
+arm64) echo aarch64-unknown-linux-gnu aarch64-linux-gnu ;;
+armhf) echo armv7-unknown-linux-gnueabihf arm-linux-gnueabihf ;;
+riscv64) echo riscv64gc-unknown-linux-gnu riscv64-linux-gnu ;;
+*)
+	echo "rust-target: unknown architecture ${1}" >&2
+	exit 1
+	;;
+esac

@@ -32,13 +32,21 @@ description: |
   snap's files, without changing your PATH.
 
 grade: devel
-# Built natively on each (build-on = build-for), so remote-build, a
-# Launchpad recipe or native CI runners all work from this file.
+# Built natively on each, so remote-build, a Launchpad recipe or native CI
+# runners all work from this file; and on amd64 for the others
+# (snapcraft pack --platform arm64), cross-compiling the helpers (see
+# helpers).
 platforms:
   amd64:
   arm64:
+    build-on: [amd64, arm64]
+    build-for: [arm64]
   armhf:
+    build-on: [amd64, armhf]
+    build-for: [armhf]
   riscv64:
+    build-on: [amd64, riscv64]
+    build-for: [riscv64]
 # Strict with no plugs: confined, idiot only touches its own state and the
 # bundled fzf. Anything else (host tools, network, devices, user files) is
 # handed back to the user's shell and runs there from /snap/idiot/current
@@ -149,23 +157,59 @@ parts:
     override-pull: |
       "${CRAFT_PROJECT_DIR}/snap/local/pull-tracked" tools
       # the plugin installs its toolchain in the default pull, which this
-      # replaces: install the rust-channel version here
-      rustup toolchain install 1.91.1 --profile minimal
+      # replaces: install the rust-channel version here (with the target's
+      # standard library when building for another architecture)
+      set --
+      if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
+        set -- --target "$("${CRAFT_PROJECT_DIR}/snap/local/rust-target" "${CRAFT_ARCH_BUILD_FOR}" | cut -d' ' -f1)"
+      fi
+      rustup toolchain install 1.91.1 --profile minimal "$@"
     rust-path:
       - idiot-store
       - idiot-helper
       - idiot-fetch
     build-packages:
       - git
+      # cross builds: the target's GCC links the helpers and compiles
+      # ring's and liblzma's C (snap/local/rust-target)
+      - on amd64 to arm64:
+          - gcc-aarch64-linux-gnu
+          - libc6-dev-arm64-cross
+      - on amd64 to armhf:
+          - gcc-arm-linux-gnueabihf
+          - libc6-dev-armhf-cross
+      - on amd64 to riscv64:
+          - gcc-riscv64-linux-gnu
+          - libc6-dev-riscv64-cross
     # each helper's --version is idiot's, computed as the idiot part does.
     # craftctl default runs the plugin's build in another process, which
-    # an export here never reaches: cargo reads it from .cargo/config.toml
+    # an export here never reaches: cargo reads it from .cargo/config.toml.
+    # Built for another architecture, the same file sets the target, its
+    # linker and C compiler (the plugin has no cross support), and a
+    # native idiot-helper is built too, for pkg-index to run: it is staged
+    # under native/ and never primed.
     override-build: |
       IDIOT_VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
       mkdir -p .cargo
       printf '[env]\nIDIOT_VERSION = "%s"\n' "${IDIOT_VERSION}" >.cargo/config.toml
+      cross=''
+      if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
+        cross=1
+        set -- $("${CRAFT_PROJECT_DIR}/snap/local/rust-target" "${CRAFT_ARCH_BUILD_FOR}")
+        triple="${1}" gnu="${2}"
+        printf 'CC_%s = "%s-gcc"\n' "$(printf '%s' "${triple}" | tr '-' '_')" "${gnu}" >>.cargo/config.toml
+        printf '[build]\ntarget = "%s"\n[target.%s]\nlinker = "%s-gcc"\n' \
+            "${triple}" "${triple}" "${gnu}" >>.cargo/config.toml
+      fi
       craftctl default
+      if [ -n "${cross}" ]; then
+        host="$(rustc -vV | sed -n 's/^host: //p')"
+        cargo build --release --locked -p idiot-helper --target "${host}" \
+            --target-dir "${CRAFT_PART_BUILD}/native-target"
+        install -Dm755 "${CRAFT_PART_BUILD}/native-target/${host}/release/idiot-helper" \
+            "${CRAFT_PART_INSTALL}/native/idiot-helper"
+      fi
     # they run host-side only: load core26's loader and libc there, like
     # the other host binaries
     build-attributes:
@@ -174,6 +218,9 @@ parts:
       bin/idiot-store: lib/idiot/libexec/idiot-store
       bin/idiot-helper: lib/idiot/libexec/idiot-helper
       bin/idiot-fetch: lib/idiot/libexec/idiot-fetch
+    # the build machine's idiot-helper (a cross build's, for pkg-index)
+    prime:
+      - -native
   packages:
     plugin: nil
     build-packages:
@@ -211,7 +258,8 @@ parts:
   # stripped to what the resolver reads. snapshot.ubuntu.com serves every
   # arch under /ubuntu (ports too) at a fixed time, so a rebuild gets the
   # same index; the release pocket never changes after release anyway.
-  # idiot-helper is run from the stage, before it is patched for the host.
+  # idiot-helper is run from the stage, before it is patched for the host
+  # (a cross build's native copy, see helpers).
   pkg-index:
     plugin: nil
     after:
@@ -248,7 +296,10 @@ parts:
         [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/${comp}.xz" | sha256sum -c --quiet
         set -- "$@" "${comp}=${work}/${comp}.xz"
       done
-      "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-strip "$@" |
+      # a cross build's target helper can't run here: the build machine's
+      helper="${CRAFT_STAGE}/native/idiot-helper"
+      [ -x "${helper}" ] || helper="${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper"
+      "${helper}" pkg-strip "$@" |
           xz -9 >"${dest}/release.idx.xz"
       # the commands index (idiot pkg provides): command -> package, from
       # the release pocket's Contents, checked against the signed Release
@@ -256,7 +307,7 @@ parts:
       curl -fsSL --retry 3 -o "${work}/contents.gz" "${snapshot}/dists/${PKG_SUITE}/${cpath}"
       want="$(awk -v p="${cpath}" '/^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 } s && $3 == p { print $1 }' "${work}/Release")"
       [ -n "${want}" ] && printf '%s  %s\n' "${want}" "${work}/contents.gz" | sha256sum -c --quiet
-      zcat "${work}/contents.gz" | "${CRAFT_STAGE}/lib/idiot/libexec/idiot-helper" pkg-commands - |
+      zcat "${work}/contents.gz" | "${helper}" pkg-commands - |
           xz -9 >"${dest}/commands.idx.xz"
       # a pipeline's status is its last command's: check what came out
       for idx in release.idx.xz commands.idx.xz; do
