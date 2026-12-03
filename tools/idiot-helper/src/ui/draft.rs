@@ -662,6 +662,17 @@ const KEYS: [(&str, &str); 7] = [
     ("?", "keys"),
 ];
 
+const SNAP_KEYS: [(&str, &str); 8] = [
+    ("Enter", "channel"),
+    ("p", "presence"),
+    ("d", "remove"),
+    ("a", "add snap"),
+    ("e", "editor"),
+    ("w", "write"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
 const HELP: [(&str, &str); 14] = [
     ("↑↓ k j", "move"),
     ("PgUp PgDn", "move by ten"),
@@ -948,7 +959,7 @@ impl Sheet {
         match h {
             "@kind" => Some(
                 if self.draft.scalar("classic") == Some("true") {
-                    "classic"
+                    "Classic"
                 } else {
                     "Ubuntu Core"
                 }
@@ -1023,6 +1034,15 @@ impl Sheet {
         }
     }
 
+    /// Whether header `h` must be given: a sheet row (kind, password,
+    /// next) always has a value, and a read-only one is set when writing.
+    fn required_here(&self, h: &str) -> bool {
+        h.starts_with('@')
+            || self.read_only(h)
+            || required(self.ty(), h)
+            || (h == "distribution" && self.draft.scalar("classic") == Some("true"))
+    }
+
     fn row_line(&self, i: usize, width: usize) -> Line<'static> {
         let t = self.t;
         let mut spans = vec![self.mark(i)];
@@ -1036,9 +1056,16 @@ impl Sheet {
                 };
                 let ro = self.read_only(h);
                 spans.push(Span::styled(
-                    format!("{label:<15} "),
+                    label.to_string(),
                     if ro { t.dim() } else { t.accent() },
                 ));
+                // required is the default: * marks what may be left out
+                let star = !self.required_here(h);
+                if star {
+                    spans.push(Span::styled(" *", t.dim()));
+                }
+                let used = label.chars().count() + if star { 2 } else { 0 };
+                spans.push(Span::raw(" ".repeat(15usize.saturating_sub(used) + 1)));
                 let note = self.note(h);
                 let room =
                     width.saturating_sub(20 + note.as_ref().map_or(0, |n| n.chars().count() + 2));
@@ -1065,12 +1092,10 @@ impl Sheet {
                     _ => {
                         let what = if ro {
                             "(set when writing)"
-                        } else if required(self.ty(), h)
-                            || (h == "distribution" && self.draft.scalar("classic") == Some("true"))
-                        {
+                        } else if self.required_here(h) {
                             "(required)"
                         } else {
-                            "(optional)"
+                            "(empty)"
                         };
                         spans.push(Span::styled(what, t.dim()));
                     }
@@ -1173,25 +1198,22 @@ impl Sheet {
                         lines.push(Line::from(v));
                     }
                 }
+                // what the footer's keys don't say
                 let hint = if self.read_only(h) {
-                    "Set when writing; not edited here."
+                    Some("Set when writing; not edited here.")
                 } else if matches!(self.draft.get(h), Some(HVal::X(_))) {
-                    "Not a plain value: edit it in the editor (e)."
-                } else if self.menu_for(h).is_some() {
-                    "Enter picks from its choices."
-                } else if is_list(h) {
-                    "Enter edits it, comma-separated."
+                    Some("Not a plain value: only the editor changes it.")
+                } else if is_list(h) && self.menu_for(h).is_none() {
+                    Some("A comma-separated list.")
                 } else {
-                    "Enter edits it."
+                    None
                 };
-                lines.push(Line::styled(hint, t.dim()));
+                if let Some(hint) = hint {
+                    lines.push(Line::styled(hint, t.dim()));
+                }
             }
             Row::SnapsHead => {
                 title = "snaps".into();
-                lines.push(Line::styled(
-                    "a adds a snap: the store's, or a name you type.",
-                    t.dim(),
-                ));
             }
             Row::View(n) => {
                 title = format!("view {n}");
@@ -1207,10 +1229,6 @@ impl Sheet {
                         if rules == 1 { "" } else { "s" }
                     )));
                 }
-                lines.push(Line::styled(
-                    "e edits the views and storage in the editor · d removes this view.",
-                    t.dim(),
-                ));
             }
             Row::Storage => {
                 title = "storage".into();
@@ -1218,7 +1236,7 @@ impl Sheet {
                     lines.push(Line::from(format!("• {e}")));
                 }
                 lines.push(Line::styled(
-                    "The storage schema (the signed body). e edits it in the editor.",
+                    "The storage schema (the signed body).",
                     t.dim(),
                 ));
             }
@@ -1241,10 +1259,6 @@ impl Sheet {
                         t.dim(),
                     ));
                 }
-                lines.push(Line::styled(
-                    "Enter picks its channel · p its presence · d removes it.",
-                    t.dim(),
-                ));
             }
         }
         let mut ps = self.row_problems(i);
@@ -1345,7 +1359,7 @@ impl Sheet {
                         ("core".into(), "Ubuntu Core".into()),
                         (
                             "classic".into(),
-                            "classic (Ubuntu Desktop or Server)".into(),
+                            "Classic (Ubuntu Desktop or Server)".into(),
                         ),
                     ],
                 );
@@ -2174,6 +2188,7 @@ impl Screen for Sheet {
             keys: match self.ty() {
                 "system-user" | "confdb-control" => &USER_KEYS,
                 "confdb-schema" => &CONFDB_KEYS,
+                _ if matches!(self.selected_row(), Some(Row::Snap(_))) => &SNAP_KEYS,
                 _ => &KEYS,
             },
             status,
@@ -2193,7 +2208,10 @@ impl Screen for Sheet {
         let editing = matches!(self.mode, Mode::Edit(..));
         let list = List::new(items)
             .block(widgets::pane(
-                Line::from(Span::styled(format!(" {} ", self.ty()), t.bold())),
+                Line::from(vec![
+                    Span::styled(format!(" {} ", self.ty()), t.bold()),
+                    Span::styled("· * optional ", t.dim()),
+                ]),
                 t,
                 matches!(self.mode, Mode::Browse | Mode::Edit(..)),
             ))
@@ -2954,6 +2972,16 @@ unknown\t\t\t
     }
 
     #[test]
+    fn a_star_marks_what_is_optional() {
+        let mut s = sheet(MODEL);
+        let out = screen(&mut s, 100, 30);
+        assert!(out.contains("* optional"), "{out}");
+        assert!(out.contains("display-name *"), "{out}");
+        assert!(!out.contains("model *") && !out.contains("base *"), "{out}");
+        assert!(out.contains("Ubuntu Core"), "{out}");
+    }
+
+    #[test]
     fn p_cycles_a_validation_set_snap() {
         let vs = r#"{"type": "validation-set", "authority-id": "abc", "account-id": "abc", "series": "16",
             "name": "set", "sequence": "1", "timestamp": "2026-12-01T10:00:00Z",
@@ -2984,7 +3012,7 @@ unknown\t\t\t
         send(&mut s, &keys("p"));
         assert_eq!(now(&s), (Some("required".into()), None), "any revision");
         let out = screen(&mut s, 100, 30);
-        assert!(out.contains("· p its"), "{out}");
+        assert!(out.contains("p presence"), "{out}");
     }
 
     #[test]
