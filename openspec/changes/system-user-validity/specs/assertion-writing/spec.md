@@ -118,10 +118,11 @@ In the draft sheet:
   An `until` set as a date or time SHALL stay as it is. The default
   `until` counts as the length `1 day`. An `until` read from a file
   being edited, or given with `--set`, counts as a time.
-- The `until` row SHALL show its length after `since` beside the time,
-  in the largest whole unit that fits (for example `· 1 day after
-  since`, `· 36 hours after since`). The `since` row SHALL show how far
-  it is from now (`· 1 hour ago`, `· in 2 days`).
+- The `until` row SHALL show its length after `since` as a dim note
+  beside the time, in the largest whole unit that divides it evenly
+  (for example `+1 day`, `+36 hours`), keeping the whole time visible on
+  an 80-column terminal. The `since` row SHALL show how far it is from
+  now, rounded down (`1 hour ago`, `in 2 days`).
 - `e` SHALL keep editing the raw values, as for every header. An `until`
   changed in the editor SHALL count as a time.
 
@@ -138,7 +139,7 @@ SHALL be reported like any other `until` (see "Checking an assertion").
 
 #### Scenario: Picking a length
 - **WHEN** the user highlights `until` in a system-user's sheet, presses Enter and picks `8 hours`, with `since` at `2026-12-03T09:00:00Z`
-- **THEN** `until` is `2026-12-03T17:00:00Z` and its row shows `· 8 hours after since`
+- **THEN** `until` is `2026-12-03T17:00:00Z` and its row shows `+8 hours`
 
 #### Scenario: A length follows since
 - **WHEN** `until` was picked as `1 week` and the user then picks `now` for `since` at 2026-12-03T10:00:00Z
@@ -150,7 +151,7 @@ SHALL be reported like any other `until` (see "Checking an assertion").
 
 #### Scenario: A typed length
 - **WHEN** the user types `90m` for `until` with `since` at `2026-12-03T09:00:00Z`
-- **THEN** `until` is `2026-12-03T10:30:00Z` and its row shows `· 90 minutes after since`
+- **THEN** `until` is `2026-12-03T10:30:00Z` and its row shows `+90 minutes`
 
 #### Scenario: Something that isn't a length or a time
 - **WHEN** the user types `tomorrow` for `until`

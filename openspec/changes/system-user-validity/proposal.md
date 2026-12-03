@@ -25,7 +25,7 @@ clock, or not synced yet): snapd rejects the assertion as not yet valid.
   moves when `since` changes. An `until` given as a date or time stays
   fixed.
 - The `until` row shows the length beside the timestamp (for example
-  `2026-12-04T09:00:00Z · 1 day after since`). The `since` row shows how
+  `2026-12-04T09:00:00Z  +1 day`). The `since` row shows how
   far it is from now.
 - In plain mode, the "Valid until" question also accepts a duration.
 - New option `--for <duration>` on `idiot assertion new system-user` (and

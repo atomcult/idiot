@@ -803,7 +803,6 @@ pub fn fmt_rfc3339(t: i64) -> String {
 
 /// A span in the largest whole unit that divides it evenly (`1 day`,
 /// `36 hours`, `90 minutes`); seconds round down to minutes.
-#[allow(dead_code)] // used by the sheet (system-user-validity 3.4)
 pub fn human_span(secs: i64) -> String {
     let m = secs.abs() / 60;
     let (n, unit) = if m == 0 {

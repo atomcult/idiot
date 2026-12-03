@@ -6,6 +6,7 @@
 //!     [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…]
 //!     [--kept h,…] [--problems <file>] [--pending <file>]
 //!     [--snaps-cmd <cmd>] [--channels-cmd <cmd>] [--accounts-cmd <cmd>]
+//!     [--until-for <length>]
 //! ```
 //!
 //! A leaf, as fzf is: the shell fills in the draft (defaults, the store's
@@ -40,6 +41,9 @@
 //!   or why the store couldn't say); `idiot auth list --tsv --fetch`),
 //!   run the first time an account header's menu opens; `--choices` may
 //!   hold `cred`, the name of the credential in use.
+//! - `--until-for <length>` (a system-user): `until` is that length
+//!   (`1d`, `8h`) after `since` and moves with it, until it is set as a
+//!   date or time (a typed one, `e`, `d`).
 //!
 //! It never sees a password (only whether to ask for one) and makes no
 //! network calls of its own.
@@ -544,6 +548,10 @@ enum Purpose {
     Channel(String),
     /// brand-id, authority-id or account-id: a saved login's account.
     Account(String),
+    /// A system-user's until: a length after since, or a date or time.
+    Until,
+    /// A system-user's since: a date or time.
+    Since,
 }
 
 struct Menu {
@@ -672,6 +680,9 @@ pub struct Sheet {
     cache: HashMap<String, Vec<String>>,
     password: &'static str,
     orig_password: &'static str,
+    /// A system-user's until as a length after since (seconds): it moves
+    /// with since. None when until is a date or time.
+    until_len: Option<i64>,
     problems: Vec<Problem>,
     rows: Vec<Row>,
     state: ListState,
@@ -761,6 +772,17 @@ fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
     k
 }
 
+/// A span rounded down to its largest whole unit (`1 hour`, `3 days`).
+fn rough_span(secs: i64) -> String {
+    let (n, unit) = match secs {
+        s if s >= 7 * 86400 => (s / (7 * 86400), "week"),
+        s if s >= 86400 => (s / 86400, "day"),
+        s if s >= 3600 => (s / 3600, "hour"),
+        s => (s / 60, "minute"),
+    };
+    format!("{n} {unit}{}", if n == 1 { "" } else { "s" })
+}
+
 impl Sheet {
     fn new(draft: Draft, t: Theme, edit: bool, arch: &str) -> Sheet {
         let password = if draft.get("password").is_some() {
@@ -789,6 +811,7 @@ impl Sheet {
             cache: HashMap::new(),
             password,
             orig_password: password,
+            until_len: None,
             problems: Vec::new(),
             rows: Vec::new(),
             state: ListState::default(),
@@ -1078,7 +1101,98 @@ impl Sheet {
         }
     }
 
+    /// The row's dim note: where its value came from, and for a
+    /// system-user's since and until how far they are from now and since.
     fn note(&self, h: &str) -> Option<String> {
+        match (self.source_note(h), self.time_note(h)) {
+            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
+            (a, b) => a.or(b),
+        }
+    }
+
+    fn time_note(&self, h: &str) -> Option<String> {
+        if self.ty() != "system-user" {
+            return None;
+        }
+        let t = self.draft.scalar(h).and_then(d::parse_when)?;
+        match h {
+            "until" => {
+                let since = self.draft.scalar("since").and_then(d::parse_when)?;
+                (t > since).then(|| format!("+{}", d::human_span(t - since)))
+            }
+            "since" => {
+                let diff = t - d::now();
+                if diff.abs() < 60 {
+                    None
+                } else if diff < 0 {
+                    Some(format!("{} ago", rough_span(-diff)))
+                } else {
+                    Some(format!("in {}", rough_span(diff)))
+                }
+            }
+            _ => None,
+        }
+    }
+
+    fn until_menu(&self) -> Menu {
+        let longest = if self.draft.get("models").is_none() {
+            "1 year (the most without models)"
+        } else {
+            "1 year"
+        };
+        let c = [
+            ("1h", "1 hour"),
+            ("8h", "8 hours"),
+            ("1d", "1 day"),
+            ("1w", "1 week"),
+            ("30d", "30 days"),
+            ("365d", longest),
+        ];
+        let mut m = Menu::new(
+            "until: how long after since (or type a length, date or time)",
+            Purpose::Until,
+            c.iter()
+                .map(|(k, l)| (k.to_string(), l.to_string()))
+                .collect(),
+        );
+        m.typed = true;
+        if let Some(l) = self.until_len {
+            if let Some((k, _)) = c.iter().find(|(k, _)| d::parse_length(k) == Some(l)) {
+                m.select(k);
+            }
+        }
+        m
+    }
+
+    fn since_menu(&self) -> Menu {
+        let now = d::now();
+        let c = [
+            (now - 3600, "an hour ago"),
+            (now - now.rem_euclid(86400), "start of today (UTC)"),
+            (now, "now"),
+        ];
+        let mut m = Menu::new(
+            "since (or type a date or time)",
+            Purpose::Since,
+            c.iter()
+                .map(|(t, l)| (d::fmt_rfc3339(*t), format!("{l}  {}", d::fmt_rfc3339(*t))))
+                .collect(),
+        );
+        m.typed = true;
+        m
+    }
+
+    /// Set since, moving until with it when it is a length.
+    fn set_since(&mut self, t: i64) {
+        self.draft.set_str("since", &d::fmt_rfc3339(t));
+        self.clear_store("since");
+        if let Some(l) = self.until_len {
+            self.draft.set_str("until", &d::fmt_rfc3339(t + l));
+            self.clear_store("until");
+        }
+    }
+
+    fn source_note(&self, h: &str) -> Option<String> {
         if h == "revision" && self.ty() == "model" {
             if let Some(was) = self.choices.get("was").and_then(|l| {
                 l.iter()
@@ -1758,6 +1872,8 @@ impl Sheet {
                 }
                 m
             }
+            "until" if self.ty() == "system-user" => self.until_menu(),
+            "since" if self.ty() == "system-user" => self.since_menu(),
             "@password" => {
                 let mut c: Vec<(String, String)> = Vec::new();
                 if self.orig_password == "keep" {
@@ -2160,6 +2276,37 @@ impl Sheet {
                 self.clear_store(&h);
             }
             _ if key.is_none() => {}
+            Purpose::Until => {
+                let k = key.unwrap_or_default();
+                if let Some(l) = d::parse_length(&k).filter(|l| *l > 0) {
+                    let Some(since) = self.draft.scalar("since").and_then(d::parse_when) else {
+                        self.say("set since first: a length counts from it", true);
+                        return;
+                    };
+                    self.draft.set_str("until", &d::fmt_rfc3339(since + l));
+                    self.until_len = Some(l);
+                } else if let Some(t) = d::parse_when(&k) {
+                    self.draft.set_str("until", &d::fmt_rfc3339(t));
+                    self.until_len = None;
+                } else {
+                    self.say(format!("until: {}, not '{k}'", d::WHEN_HELP), true);
+                    return;
+                }
+                self.clear_store("until");
+            }
+            Purpose::Since => {
+                let k = key.unwrap_or_default();
+                match d::parse_when(&k) {
+                    Some(t) if d::parse_length(&k).is_none() => self.set_since(t),
+                    _ => {
+                        self.say(
+                            format!("since: expected a date or an RFC 3339 time, not '{k}'"),
+                            true,
+                        );
+                        return;
+                    }
+                }
+            }
             Purpose::Pick(h) => {
                 let k = key.unwrap_or_default();
                 self.draft.set_str(&h, &k);
@@ -2378,6 +2525,9 @@ impl Sheet {
             {
                 self.draft.set(&h, None);
                 self.clear_store(&h);
+                if h == "until" {
+                    self.until_len = None;
+                }
                 self.refresh();
             }
             _ => {}
@@ -2559,6 +2709,12 @@ impl Sheet {
                         );
                         return;
                     }
+                }
+                // an until or since changed here is a time: until stays put
+                if dr.get("until") != self.draft.get("until")
+                    || dr.get("since") != self.draft.get("since")
+                {
+                    self.until_len = None;
                 }
                 self.draft = dr;
                 self.refresh();
@@ -2789,7 +2945,7 @@ impl Screen for Sheet {
 
 fn usage() -> u8 {
     eprintln!(
-        "usage: idiot-helper ui draft <draft.json> --type <model|system-user|validation-set> --result <file> [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…] [--kept h,…] [--problems <file>] [--pending <file>] [--snaps-cmd <cmd>] [--channels-cmd <cmd>] [--accounts-cmd <cmd>]"
+        "usage: idiot-helper ui draft <draft.json> --type <model|system-user|validation-set> --result <file> [--mode new|edit] [--arch <a>] [--choices <dir>] [--given h,…] [--kept h,…] [--problems <file>] [--pending <file>] [--snaps-cmd <cmd>] [--channels-cmd <cmd>] [--accounts-cmd <cmd>] [--until-for <length>]"
     );
     2
 }
@@ -2817,7 +2973,7 @@ pub fn run(args: &[String]) -> u8 {
         match a.as_str() {
             o @ ("--type" | "--result" | "--mode" | "--arch" | "--choices" | "--given"
             | "--kept" | "--problems" | "--pending" | "--snaps-cmd" | "--channels-cmd"
-            | "--accounts-cmd") => match it.next() {
+            | "--accounts-cmd" | "--until-for") => match it.next() {
                 Some(v) => {
                     opts.insert(o, v.clone());
                 }
@@ -2872,6 +3028,12 @@ pub fn run(args: &[String]) -> u8 {
     };
     s.given = list("--given");
     s.kept = list("--kept");
+    if let Some(l) = opts.get("--until-for") {
+        match d::parse_length(l).filter(|l| *l > 0) {
+            Some(l) if s.ty() == "system-user" => s.until_len = Some(l),
+            _ => return usage(),
+        }
+    }
     if let Some(dir) = opts.get("--choices") {
         for name in [
             "grade",
@@ -3199,6 +3361,142 @@ mod tests {
   "since": "2026-12-01T10:00:00Z",
   "until": "2027-12-01T10:00:00Z"
 }"#;
+
+    /// A system-user sheet whose since is 2026-12-03T09:00:00Z, until
+    /// a day later and kept to that length (as a new draft's).
+    fn user_sheet() -> Sheet {
+        let j = USER
+            .replace("2026-12-01T10:00:00Z", "2026-12-03T09:00:00Z")
+            .replace("2027-12-01T10:00:00Z", "2026-12-04T09:00:00Z");
+        let mut s = sheet(&j);
+        s.until_len = Some(86400);
+        s.refresh();
+        s
+    }
+
+    #[test]
+    fn picking_a_length() {
+        let mut s = user_sheet();
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let out = screen(&mut s, 100, 30);
+        assert!(out.contains("1 year (the most without models)"), "{out}");
+        // 1 day is highlighted: down once is 1 week
+        send(&mut s, &[key(KeyCode::Up), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("until"), Some("2026-12-03T17:00:00Z"));
+        let out = screen(&mut s, 100, 30);
+        let row = out.lines().find(|l| l.contains("until   ")).unwrap_or("");
+        // and at 80 columns the time still fits beside its length
+        let small = screen(&mut s, 80, 24);
+        let r80 = small.lines().find(|l| l.contains("until   ")).unwrap_or("");
+        assert!(
+            r80.contains("2026-12-03T17:00:00Z") && r80.contains("+8 hours"),
+            "{small}"
+        );
+        assert!(
+            row.contains("2026-12-03T17:00:00Z") && row.contains("+8 hours"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn a_length_follows_since_and_a_date_stays() {
+        let mut s = user_sheet();
+        select(&mut s, Row::Header("since".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("2026-12-05\n"));
+        assert_eq!(s.draft.scalar("since"), Some("2026-12-05T00:00:00Z"));
+        assert_eq!(
+            s.draft.scalar("until"),
+            Some("2026-12-06T00:00:00Z"),
+            "a length moves with since"
+        );
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("2026-12-12\n"));
+        assert_eq!(s.draft.scalar("until"), Some("2026-12-12T00:00:00Z"));
+        select(&mut s, Row::Header("since".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("2026-12-07\n"));
+        assert_eq!(
+            s.draft.scalar("until"),
+            Some("2026-12-12T00:00:00Z"),
+            "a typed date stays"
+        );
+    }
+
+    #[test]
+    fn typed_lengths_and_refusals() {
+        let mut s = user_sheet();
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("90m\n"));
+        assert_eq!(s.draft.scalar("until"), Some("2026-12-03T10:30:00Z"));
+        assert!(screen(&mut s, 100, 30).contains("+90 minutes"));
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("tomorrow\n"));
+        assert_eq!(s.draft.scalar("until"), Some("2026-12-03T10:30:00Z"));
+        let msg = s.message.clone().map(|(m, _)| m).unwrap_or_default();
+        assert!(msg.contains("expected a length (8h, 3d, 2w)"), "{msg}");
+        select(&mut s, Row::Header("since".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("2h\n"));
+        assert_eq!(s.draft.scalar("since"), Some("2026-12-03T09:00:00Z"));
+    }
+
+    #[test]
+    fn models_drop_the_longest_note() {
+        let mut s = user_sheet();
+        s.draft.set("models", Some(HVal::L(vec!["kiosk".into()])));
+        s.refresh();
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let out = screen(&mut s, 100, 30);
+        assert!(
+            out.contains("1 year") && !out.contains("the most without"),
+            "{out}"
+        );
+    }
+
+    #[test]
+    fn editing_keeps_the_files_until() {
+        // edit mode: no --until-for, so until is a time
+        let mut s = sheet(USER);
+        select(&mut s, Row::Header("since".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("2027-01-01\n"));
+        assert_eq!(s.draft.scalar("until"), Some("2027-12-01T10:00:00Z"));
+        // d on until makes it a time too
+        let mut s = user_sheet();
+        select(&mut s, Row::Header("until".into()));
+        send(&mut s, &keys("d"));
+        assert_eq!(s.until_len, None);
+    }
+
+    #[test]
+    fn until_for_option() {
+        let dir = std::env::temp_dir().join(format!("idiot-until-for-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = dir.join("d.json");
+        std::fs::write(&f, USER).unwrap();
+        let a = |extra: &[&str]| -> Vec<String> {
+            let mut v = vec![
+                f.display().to_string(),
+                "--type".into(),
+                "system-user".into(),
+                "--result".into(),
+                dir.join("r").display().to_string(),
+            ];
+            v.extend(extra.iter().map(|s| s.to_string()));
+            v
+        };
+        // a bad length is a usage error, before any terminal is needed
+        assert_eq!(run(&a(&["--until-for", "soon"])), 2);
+        assert_eq!(run(&a(&["--until-for", "0h"])), 2);
+        let _ = std::fs::remove_file(&f);
+        let _ = std::fs::remove_dir(&dir);
+    }
 
     #[test]
     fn password_outside_the_sheet() {

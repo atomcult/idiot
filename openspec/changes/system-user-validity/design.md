@@ -95,11 +95,12 @@ a length typed there is refused.
 
 ### 4. The row annotation
 
-`until`'s row value becomes `<time> · <n unit> after since`, using the
+`until`'s row gets the dim note `+<n unit>`, using the
 largest unit that divides evenly (weeks, days, hours, minutes). For
 example, 36 hours shows as `36 hours`, not `1.5 days`. A negative
-difference shows nothing extra: the check's "can't be before since"
-error already covers it. `since` shows `· <n unit> ago` or `· in <n
+difference shows nothing extra (a longer `· 1 day after since` was
+tried first, but it cut the time short on the row): the check's "can't be before since"
+error already covers it. `since` shows `<n unit> ago` or `in <n
 unit>` relative to now, rounded down to the largest whole unit, and
 nothing when it is within a minute of now. The annotation is dim, like
 other derived text.
@@ -124,7 +125,7 @@ other derived text.
   acceptable: the menu offers "start of today", and the user can type
   any time.
 - **A 1-day default may surprise someone** who expected the old year.
-  The `until` row shows `· 1 day after since` plainly, and the menu is
+  The `until` row shows `+1 day` plainly, and the menu is
   one key away.
 - **`until_len` is lost if the sheet closes and reopens** (after a store
   problem when writing). sh passes `--until-for` again only for a new

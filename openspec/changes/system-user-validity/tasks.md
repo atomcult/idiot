@@ -50,13 +50,13 @@
 
 ## 3. The sheet
 
-- [ ] 3.1 Add `ui draft --until-for <length>` (the module doc comment
+- [x] 3.1 Add `ui draft --until-for <length>` (the module doc comment
   too) and `Sheet.until_len`. sh passes `1d` for a new draft whose
   `until` it defaulted, or the `--for` value, and nothing in edit mode
   or when `until` was given. Verify with a ui test: a sheet started
   with `--until-for 1d` has `until_len` set, and one started in edit
   mode doesn't.
-- [ ] 3.2 Add `Purpose::Until` and `Purpose::Since` menus in `menu_for`,
+- [x] 3.2 Add `Purpose::Until` and `Purpose::Since` menus in `menu_for`,
   both typed:
   - `until`: lengths `1h 8h 1d 1w 30d 365d`, with the `365d` label
     noting it is the most without models when `models` is empty, and
@@ -68,25 +68,25 @@
   message. Add ui tests for the spec scenarios "Picking a length", "A
   typed length", "Something that isn't a length or a time" and "The
   longest without models".
-- [ ] 3.3 Make `until` follow `since`:
+- [x] 3.3 Make `until` follow `since`:
   - after `since` changes, recompute `until` when `until_len` is set;
   - clear `until_len` on a typed date or time, `e`, or `d` on `until`.
 
   Add ui tests for "A length follows since", "A typed date stays fixed"
   and "Editing keeps the file's times".
-- [ ] 3.4 Show the dim annotations: `· <span> after since` on `until`'s
-  row, and `· <span> ago` / `· in <span>` on `since`'s (nothing within
+- [x] 3.4 Show the dim notes: `+<span>` on `until`'s
+  row, and `<span> ago` / `in <span>` on `since`'s (nothing within
   a minute of now, or when `until` is before `since`). Add the `?` key
   text if the footer changes. Add a ui render test that checks the
-  `until` row of a new draft ends with `1 day after since`.
-- [ ] 3.5 Run `make check` and `make test`. Commit:
+  `until` row shows the whole time and `+8 hours`, at 80 columns too.
+- [x] 3.5 Run `make check` and `make test`. Commit:
   `feat(ui): pick a system-user's validity as a length`.
 
 ## 4. Integration
 
 - [ ] 4.1 With `make install` to a scratch `PREFIX` (not `~/.local`),
   run `idiot assertion new system-user` on a terminal and check:
-  - the `until` row shows `· 1 day after since`;
+  - the `until` row shows `+1 day`;
   - picking `8 hours` and then `now` for `since` moves `until`;
   - `w` writes a file that passes `idiot assertion check`.
 - [ ] 4.2 Run `openspec validate --all`.
