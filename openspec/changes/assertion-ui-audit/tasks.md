@@ -1,0 +1,42 @@
+# Tasks
+
+## 1. auth list: stale accounts and why a lookup failed
+
+- [ ] 1.1 `cmd/auth/list --tsv`: print a stale cached account with `stale` as a fifth field, and an empty fifth field for a current one
+- [ ] 1.2 `--fetch`: look up missing and stale accounts. On failure keep the stale account and set field 5 to `rejected` (idiot-store exit 2) or `store error`; cache only successes; never print idiot-store's stderr
+- [ ] 1.3 `tests/unit/auth-list.sh`: current, stale, rejected and store-error lines, using a stub idiot-store on PATH (no network)
+- [ ] 1.4 Update `cmd/auth/list --help` and the using-idiot skill's auth notes for the fifth field
+- [ ] 1.5 `make check`, then commit `feat(auth): say when a listed account is stale or couldn't be looked up`
+
+## 2. Account menus keep every login
+
+- [ ] 2.1 draft.rs `account_choices`: list `stale` accounts labelled `not checked`, and empty ones as non-choosable `account unknown — <reason>` entries; picking one says to run `idiot auth status <name>` (or `idiot auth add <name>` after `rejected`)
+- [ ] 2.2 draft.rs tests: two logins for one account both listed; unknown not choosable; stale marked
+- [ ] 2.3 `share/assertion.sh` `as_pick_account`: the same rows in fzf (unknown ones shown with their reason; picking one is refused and asked again); count only choosable rows towards "more than one"
+- [ ] 2.4 `as_account_id`: fall back to a stale cache when the store can't say, with a stderr note that it wasn't checked
+- [ ] 2.5 Find why `admin`'s whoami fails. This needs Lauren's go-ahead for an authenticated call. If idiot causes it (for example a brand-store credential asked without its store), fix it here; otherwise note it
+- [ ] 2.6 `make check`, then commit `fix(assertion): list every saved login in the account menus`
+
+## 3. Optional snaps and the sheet's redundancies
+
+- [ ] 3.1 A model snap row: `*` after an optional snap's name; type left out when it equals the name
+- [ ] 3.2 Snaps heading: drop `a: add`
+- [ ] 3.3 Left pane title: only `* optional`
+- [ ] 3.4 Detail pane: a header's value only when the row cuts it short or it is a list; drop "Set when writing; not edited here."; for a snap, skip the fields its row shows (show ID, a model snap's presence, raw fields)
+- [ ] 3.5 `?` help built per type (no snap keys for system-user or confdb types; the type's account header; `invalid` only for a validation set)
+- [ ] 3.6 draft.rs tests: optional snap marked, nothing said twice, help for system-user; update tests that expect the old title or detail text
+- [ ] 3.7 `make check`, then commit `feat(assertion): mark optional snaps in the draft sheet, say each thing once`
+
+## 4. Plain mode
+
+- [ ] 4.1 `as_account_headers`: stop asking for `authority-id`; take it from `--set`, the file being edited, else brand-id/account-id
+- [ ] 4.2 `as_model_kind`: "Ubuntu Core or Classic model (core/classic)" and "answer core or classic" wording with Classic capitalised
+- [ ] 4.3 `tests/bare-host.d/assertion-writer`: drop the authority-id answer from plain-mode prompt sequences; add a check that it follows brand-id
+- [ ] 4.4 `cmd/assertion/new` help and the using-idiot skill: authority-id isn't asked for
+- [ ] 4.5 `make check`, then commit `feat(assertion): plain mode takes authority-id from the brand`
+
+## 5. Verify
+
+- [ ] 5.1 `make test` passes
+- [ ] 5.2 After Lauren rebuilds the snap: bare-host assertion-writer on `local:`
+- [ ] 5.3 `openspec validate --all`
