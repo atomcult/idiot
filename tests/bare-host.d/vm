@@ -47,6 +47,17 @@ case "${qargs}" in
 *"file=${fw},"* | *"file=${fw} "*) ok "vm: boots the firmware idiot doctor reports (${fw##*/})" ;;
 *) fail "vm: doctor reported [${fw}], qemu runs: ${qargs}" ;;
 esac
+# its ssh forward listens on this machine only
+case "${qargs}" in
+*hostfwd=tcp::*) fail "vm: a forward listens on every interface: ${qargs}" ;;
+*hostfwd=tcp:127.0.0.1:*-:22*) ok "vm: the ssh forward is on 127.0.0.1" ;;
+*) fail "vm: no ssh forward on 127.0.0.1 in: ${qargs}" ;;
+esac
+if command -v ss >/dev/null; then
+	ss -Hltn | awk '{ print $4 }' | grep -Eq '^(0\.0\.0\.0|\*|\[::\]):80(2[2-9]|[3-9][0-9])$' &&
+		fail "vm: something listens on a VM port on every interface: $(ss -Hltn | tr '\n' '|')" ||
+		ok "vm: ss shows no VM port on every interface"
+fi
 # a graceful stop: the ACPI power button over QMP, as vm stop sends it
 name="$(basename "${image%.img}")"
 out="$(idiot vm stop --timeout 120 "${name}" 2>&1)"

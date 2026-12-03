@@ -448,6 +448,92 @@ fxv proposed | grep -q 'for resolute-proposed, not resolute-updates' && [ -z "$(
 	ok "pkg: an InRelease of another suite, or expired, is refused; a source's Codename is enough" ||
 	fail "pkg: Release fixtures: $(printf '%s' "${fx}" | tr '\n' '|')"
 
+# containment: nothing a package holds lands outside the prefix. The
+# packages are put together by hand (ar and tar), since a directory can't
+# hold a link and a file under it, which a .deb's data can.
+victim="${HOME}/contain-victim"
+rm -rf "${victim:?}"
+mkdir -p "${victim}"
+: >"${victim}/keep"
+cw="$(mktemp -d)"
+# ar_member <archive> <file>: append one member (name, mode 644)
+ar_member() {
+	_sz="$(stat -c %s "${2}")"
+	printf '%-16s%-12s%-6s%-6s%-8s%-10s`\n' "$(basename "${2}")" 0 0 0 100644 "${_sz}" >>"${1}"
+	cat "${2}" >>"${1}"
+	[ $((_sz % 2)) -eq 0 ] || printf '\n' >>"${1}"
+}
+# mkdeb <name> <data.tar>: a binary package of that name holding data.tar
+mkdeb() {
+	_d="${cw}/${1}.build"
+	mkdir -p "${_d}/control"
+	printf 'Package: %s\nVersion: 1.0\nArchitecture: all\nMaintainer: t <t@example.invalid>\nDescription: containment test\n' \
+		"${1}" >"${_d}/control/control"
+	tar -C "${_d}/control" -czf "${_d}/control.tar.gz" ./control
+	printf '2.0\n' >"${_d}/debian-binary"
+	cp "${2}" "${_d}/data.tar"
+	printf '!<arch>\n' >"${cw}/${1}_1.0_all.deb"
+	for m in debian-binary control.tar.gz data.tar; do ar_member "${cw}/${1}_1.0_all.deb" "${_d}/${m}"; done
+}
+# (a) one package: a link to the victim, then a file under it
+mkdir -p "${cw}/a1/usr/lib" "${cw}/a2/usr/lib/evil-x"
+ln -s "${victim}" "${cw}/a1/usr/lib/evil-x"
+printf 'x\n' >"${cw}/a2/usr/lib/evil-x/payload"
+tar -C "${cw}/a1" -cf "${cw}/a.tar" ./usr ./usr/lib ./usr/lib/evil-x
+tar -C "${cw}/a2" -rf "${cw}/a.tar" ./usr/lib/evil-x/payload
+mkdeb contain-a "${cw}/a.tar"
+o="$(idiot pkg install "${cw}/contain-a_1.0_all.deb" 2>&1)"
+rc=$?
+[ "${rc}" -ne 0 ] && [ ! -e "${victim}/payload" ] && [ "$(ls -A "${victim}")" = keep ] &&
+	! idiot pkg list | grep -q '^contain-a' && idiot run rg --version >/dev/null 2>&1 </dev/null &&
+	ok "pkg: a package with a file under its own link out is refused; nothing written outside" ||
+	fail "pkg: contain (a): rc ${rc}, victim: $(ls -A "${victim}"): ${o}"
+printf '%s' "${o}" | grep -qE "contain-a would put a file outside|couldn't unpack" &&
+	ok "pkg: and says why (${o##*: })" || fail "pkg: contain (a) message: ${o}"
+# (b) a link that climbs out, installed; then a file under it
+mkdir -p "${cw}/b1/usr/share" "${cw}/b2/usr/share/evil-y"
+ln -s ../../.. "${cw}/b1/usr/share/evil-y"
+tar -C "${cw}/b1" -cf "${cw}/b1.tar" ./usr ./usr/share ./usr/share/evil-y
+mkdeb contain-b1 "${cw}/b1.tar"
+printf 'x\n' >"${cw}/b2/usr/share/evil-y/payload"
+tar -C "${cw}/b2" -cf "${cw}/b2.tar" ./usr ./usr/share ./usr/share/evil-y ./usr/share/evil-y/payload
+mkdeb contain-b2 "${cw}/b2.tar"
+o1="$(idiot pkg install "${cw}/contain-b1_1.0_all.deb" 2>&1)" &&
+	ok "pkg: a package whose only oddity is a link out installs" || fail "pkg: contain (b1): ${o1}"
+o="$(idiot pkg install "${cw}/contain-b2_1.0_all.deb" 2>&1)"
+rc=$?
+[ "${rc}" -ne 0 ] && [ ! -e "${prefix}/payload" ] && [ ! -e "${HOME}/snap/idiot/common/payload" ] &&
+	printf '%s' "${o}" | grep -q 'contain-b2 would put a file outside.*usr/share/evil-y/payload' &&
+	ok "pkg: a file under another package's climbing link is refused" ||
+	fail "pkg: contain (b2): rc ${rc}: ${o}"
+idiot pkg remove contain-b1 >/dev/null 2>&1
+# (c) a file name with a newline
+mkdir -p "${cw}/c/usr/bin"
+printf 'x\n' >"${cw}/c/usr/bin/$(printf 'a\nb')"
+tar -C "${cw}/c" -cf "${cw}/c.tar" ./usr
+mkdeb contain-c "${cw}/c.tar"
+o="$(idiot pkg install "${cw}/contain-c_1.0_all.deb" 2>&1)"
+rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'newline' && ! idiot pkg list | grep -q '^contain-c' &&
+	ok "pkg: a file name with a newline is refused" || fail "pkg: contain (c): rc ${rc}: ${o}"
+# removal through a link that now leads out: the package goes, the file stays
+mkdir -p "${cw}/d/usr/share/contain-d"
+printf 'x\n' >"${cw}/d/usr/share/contain-d/file"
+tar -C "${cw}/d" -cf "${cw}/d.tar" ./usr
+mkdeb contain-d "${cw}/d.tar"
+idiot pkg install "${cw}/contain-d_1.0_all.deb" >/dev/null 2>&1
+rm -rf "${prefix:?}/root/usr/share/contain-d"
+ln -s "${victim}" "${prefix}/root/usr/share/contain-d"
+printf 'mine\n' >"${victim}/file"
+o="$(idiot pkg remove contain-d 2>&1)"
+rc=$?
+[ "${rc}" -eq 0 ] && [ "$(cat "${victim}/file" 2>/dev/null)" = mine ] &&
+	! idiot pkg list | grep -q '^contain-d' && printf '%s' "${o}" | grep -q 'left /usr/share/contain-d/file' &&
+	ok "pkg: a removal leaves a file through a link out, says so, and completes" ||
+	fail "pkg: contain (d): rc ${rc}, victim file: $(cat "${victim}/file" 2>&1): ${o}"
+rm -f "${prefix:?}/root/usr/share/contain-d"
+rm -rf "${cw:?}" "${victim:?}"
+
 idiot clean pkg --yes >/dev/null 2>&1 && [ ! -e "${cache}" ] &&
 	idiot run rg --version >/dev/null 2>&1 </dev/null &&
 	ok "pkg: clean pkg drops the cache, rg still runs" || fail "pkg: clean pkg"

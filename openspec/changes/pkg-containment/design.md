@@ -36,7 +36,10 @@ tree. The risk is in how `root/<f>`'s directory resolves:
 **Non-Goals:**
 - Not trusting what dpkg-deb's tar does inside the stage directory. The
   bare-host test checks that extraction itself doesn't write through a
-  symlink. If it ever does, extraction gets its own change.
+  symlink. If it ever does, extraction gets its own change. (Checked:
+  GNU tar puts a placeholder where a link to outside goes, so a file
+  under it fails with "Not a directory"; dpkg-deb -x fails, and the
+  install stops at "couldn't unpack" with nothing written outside.)
 - Not sandboxing what installed programs do when run (`idiot run`).
 - Not checking Conflicts/Replaces (unchanged).
 
