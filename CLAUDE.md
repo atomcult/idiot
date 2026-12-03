@@ -187,7 +187,8 @@ tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   python3 on the host): snapd-state (inspect image/diff),
                  #   assertion (assertion show), uefi-vars (vm vars),
                  #   qmp, port-free, swtpm-shutdown (vm's sockets),
-                 #   pkg-* (idiot pkg's index, versions, resolver, sources'
+                 #   pkg-* (idiot pkg's index, versions, resolver,
+                 #   pkg-contain: nothing lands outside the prefix, sources'
                  #   keys: pkg-dearmor, pkg-ppa), ui (idiot's full-screen
                  #   screens, ratatui on /dev/tty: ui state; each a leaf
                  #   like fzf, sh still owns the flow);

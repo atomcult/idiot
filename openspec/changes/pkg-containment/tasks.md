@@ -8,10 +8,10 @@
 
 ## 2. pkg uses it
 
-- [ ] 2.1 In `pkg_apply`, before anything is fetched, check every get-list package name (`[a-z0-9][a-z0-9+.-]*`) and `.deb` basename (not empty, not starting with `.`, ending `.deb`), dying with "nothing was installed" otherwise. Verify: a unit test sourcing pkg.sh with a crafted plan, or bare-host 3.2.
+- [x] 2.1 In `pkg_apply`, before anything is fetched, check every get-list package name (`[a-z0-9][a-z0-9+.-]*`) and `.deb` basename (not empty, not starting with `.`, ending `.deb`), dying with "nothing was installed" otherwise. Verify: a unit test sourcing pkg.sh with a crafted plan, or bare-host 3.2.
 - [ ] 2.2 After step 2 (list written) and before the commit point, run `pkg-contain install "${root}" "${stage}" <names in state order>`. On refusal, remove the stage and die naming the first package and path (plus "and N more"), with "nothing was installed". Verify: bare-host 3.1.
 - [ ] 2.3 In `pkg_finish` step 5, pass the `comm -23` output through `pkg-contain remove`, delete only what it prints, and report the skipped files after the change: a `!` line each, up to ten, then a count. The change still completes. Verify: bare-host 3.3.
-- [ ] 2.4 Update skills/using-idiot `references/commands.md` (pkg install/remove: refuses a package that reaches outside the prefix; removal skips such files) and the CLAUDE.md idiot-helper line (pkg-contain). `make check` passes; commit `fix(pkg): nothing moves or goes outside the prefix`.
+- [x] 2.4 Update skills/using-idiot `references/commands.md` (pkg install/remove: refuses a package that reaches outside the prefix; removal skips such files) and the CLAUDE.md idiot-helper line (pkg-contain). `make check` passes; commit `fix(pkg): nothing moves or goes outside the prefix`.
 
 ## 3. bare-host checks
 

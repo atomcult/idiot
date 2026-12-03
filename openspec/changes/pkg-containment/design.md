@@ -82,10 +82,20 @@ the flow and the messages.
   relative directory links inside the tree (merged-/usr style,
   `/usr/lib/jvm/default-java`).
 
+### `mv -fT`, and only directories are checked
+
+`pkg_finish` moved each file with `mv -f`. That follows a link already at
+the destination when it points to a directory: reinstalling a package
+whose `usr/lib/ssl/certs -> /etc/ssl/certs` is already in `root/` would
+move the new link into `/etc/ssl/certs`. `mv -fT` replaces the link
+itself, so a file's own name never resolves anywhere, and `pkg-contain`
+checks only the directories above it. (GNU coreutils `mv`, which both
+classic and Core have.)
+
 ### Names from the index, checked in sh
 
 The package names and `.deb` file names in `pkg_apply`'s get list are
-checked with a `case` (Debian policy: `[a-z0-9][a-z0-9+.-]*`; a `.deb`
+checked with `pkg_name_ok` and `pkg_deb_name_ok` (`case`) (Debian policy: `[a-z0-9][a-z0-9+.-]*`; a `.deb`
 basename not starting with `.` and ending `.deb`) before anything is
 fetched. They become directory and file names under `stage/`, `state/`
 and `debs/`, so this has to hold before any of those exist.

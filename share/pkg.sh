@@ -708,6 +708,28 @@ pkg_outdated() {
 # to the move, nothing installed changes. With nothing to fetch or drop it
 # returns 3, or 4 after saving a change of marks only (a dependency now
 # asked for, or the other way round).
+# Succeed if $1 is a Debian package name: lowercase letters, digits, +, -
+# and ., starting with a letter or digit.
+pkg_name_ok() {
+    case "${1}" in
+    [a-z0-9]*) ;;
+    *) return 1 ;;
+    esac
+    case "${1}" in
+    *[!a-z0-9+.-]*) return 1 ;;
+    esac
+}
+
+# Succeed if $1 is a plain .deb file name: no directory, not starting with
+# a dot, only the characters archive file names use.
+pkg_deb_name_ok() {
+    case "${1}" in
+    .* | *[!A-Za-z0-9+.~_%:-]*) return 1 ;;
+    ?*.deb) ;;
+    *) return 1 ;;
+    esac
+}
+
 pkg_apply() {
     _pa_plan="${1}"
     _pa_fetch="$(helper idiot-fetch)" || exit 1
@@ -723,6 +745,18 @@ pkg_apply() {
     _pa_get="$(awk -F'\t' '$1 == "want" && $15 == "fetch" {
         print $2, $3, $8, $9, $10, $13 }' "${_pa_plan}")"
     _pa_drop="$(awk -F'\t' '$1 == "drop" { print $2 }' "${_pa_plan}")"
+    # names become directories and files under stage/, state/ and debs/:
+    # a Debian package name, a plain .deb file name, whatever the index says
+    printf '%s\n' "${_pa_get}" | while read -r _pn_name _ _pn_file _; do
+        [ -n "${_pn_name}" ] || continue
+        pkg_name_ok "${_pn_name}" ||
+            die "the index names a package '${_pn_name}', which isn't a package name — nothing was installed"
+        pkg_deb_name_ok "${_pn_file##*/}" ||
+            die "${_pn_name}'s file '${_pn_file##*/}' isn't a .deb file name — nothing was installed"
+    done || exit 1
+    printf '%s\n' "${_pa_drop}" | while read -r _pn_name; do
+        [ -z "${_pn_name}" ] || pkg_name_ok "${_pn_name}" || die "invalid package name '${_pn_name}'"
+    done || exit 1
     if [ -z "${_pa_get}" ] && [ -z "${_pa_drop}" ]; then
         # nothing to change; launchers still follow this idiot's rules
         pkg_launchers
@@ -842,6 +876,26 @@ pkg_apply() {
         (cd "${_pu_dir}/files" && find . ! -type d | sed 's#^\./##' | sort) >"${_pu_dir}/list"
     done || exit 1
 
+    # nothing may land outside root/: a file under a directory that resolves
+    # out of it (a link, the packages' own or one already in root/) or with
+    # a newline in its name refuses the change, before anything is moved
+    _pa_names="$(printf '%s\n' "${_pa_get}" | awk 'NF { print $1 }' | tr '\n' ' ')"
+    # shellcheck disable=SC2086 # package names, checked above: no spaces
+    _pa_bad="$("${_pa_helper}" pkg-contain install "${_pa_root}" "${_pa_stage}" ${_pa_names})"
+    case "$?" in
+    0) ;;
+    1)
+        rm -rf "${_pa_stage:?}"
+        die "$(printf '%s\n' "${_pa_bad}" | awk -F'\t' '
+            NR == 1 { m = $1 " would put a file outside idiot'"'"'s prefix: " $2 " (" $3 ")" }
+            END { if (NR > 1) m = m " and " NR - 1 " more"; print m }') — nothing was installed"
+        ;;
+    *)
+        rm -rf "${_pa_stage:?}"
+        die "couldn't check the packages' files — nothing was installed"
+        ;;
+    esac
+
     # two packages shipping one file: Conflicts, Breaks and Replaces aren't
     # checked, so the one moved in last wins; say so when the contents
     # differ (the file stays while either owns it)
@@ -907,7 +961,8 @@ pkg_finish() {
         while IFS= read -r _pfn_f; do
             [ -e "${_pfn_dir}/files/${_pfn_f}" ] || [ -L "${_pfn_dir}/files/${_pfn_f}" ] || continue
             mkdir -p "${_pfn_root}/$(dirname "${_pfn_f}")"
-            mv -f "${_pfn_dir}/files/${_pfn_f}" "${_pfn_root}/${_pfn_f}" ||
+            # -T: a link already at the name is replaced, never followed
+            mv -fT "${_pfn_dir}/files/${_pfn_f}" "${_pfn_root}/${_pfn_f}" ||
                 die "couldn't move ${_pfn_f} into ${_pfn_root}"
         done <"${_pfn_dir}/list"
     done <"${_pfn_stage}/state/names" || exit 1
@@ -928,17 +983,30 @@ pkg_finish() {
     readlink -f "${PKG_BASE}" >"${_pfn_state}/base" 2>/dev/null || :
     pkg_suite >"${_pfn_state}/series"
 
-    # 5. delete files no installed package owns any more
+    # 5. delete files no installed package owns any more, but never one
+    # whose directory resolves outside root/ (pkg-contain keeps those back)
+    _pfn_h="$(helper idiot-helper)" || exit 1
     _pfn_keep="$(mktemp)"
+    _pfn_left="$(mktemp)"
     cat "${_pfn_state}"/files/* 2>/dev/null | sort -u >"${_pfn_keep}"
-    comm -23 "${_pfn_stage}/state/old" "${_pfn_keep}" | while IFS= read -r _pfn_f; do
-        rm -f "${_pfn_root:?}/${_pfn_f}"
-        _pfn_d="$(dirname "${_pfn_f}")"
-        while [ "${_pfn_d}" != . ] && rmdir "${_pfn_root}/${_pfn_d}" 2>/dev/null; do
-            _pfn_d="$(dirname "${_pfn_d}")"
+    comm -23 "${_pfn_stage}/state/old" "${_pfn_keep}" |
+        "${_pfn_h}" pkg-contain remove "${_pfn_root}" 2>"${_pfn_left}" |
+        while IFS= read -r _pfn_f; do
+            rm -f "${_pfn_root:?}/${_pfn_f}"
+            _pfn_d="$(dirname "${_pfn_f}")"
+            while [ "${_pfn_d}" != . ] && rmdir "${_pfn_root}/${_pfn_d}" 2>/dev/null; do
+                _pfn_d="$(dirname "${_pfn_d}")"
+            done
         done
-    done
     rm -f "${_pfn_keep}"
+    if [ -s "${_pfn_left}" ]; then
+        head -n 10 "${_pfn_left}" | while IFS="$(printf '\t')" read -r _pfn_f _pfn_why; do
+            say "${YELLOW}!${RESET} left /${_pfn_f}: ${_pfn_why}"
+        done
+        _pfn_n="$(wc -l <"${_pfn_left}")"
+        [ "${_pfn_n}" -le 10 ] || say "${YELLOW}!${RESET} and $((_pfn_n - 10)) more files outside idiot's prefix, left as they are"
+    fi
+    rm -f "${_pfn_left}"
 
     pkg_launchers
     while IFS= read -r _pfn_deb; do
