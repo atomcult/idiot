@@ -388,7 +388,7 @@ the only VM.
 
 #### Scenario: Old name
 - **WHEN** the user runs `idiot vm console-log --previous a`
-- **THEN** stderr notes that it is now `idiot vm logs --console`, and the previous boot's console output of `a` is printed
+- **THEN** the command fails without booting or creating a VM, with no note about a new name and nothing on stdout
 
 ### Requirement: Choosing a VM
 `idiot vm ssh`, `scp`, `vars` and `logs --console` SHALL act on the VM

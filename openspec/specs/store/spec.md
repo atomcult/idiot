@@ -55,7 +55,7 @@ say so on stderr. `--cred` SHALL be refused without `--account`.
 
 #### Scenario: Old name
 - **WHEN** the user runs `idiot store roles --tsv`
-- **THEN** stderr notes that it is now `idiot store list --account`, and stdout holds the same rows `idiot store list --account --tsv` prints
+- **THEN** the command fails as an unknown subcommand, with no note about a new name and nothing on stdout
 
 #### Scenario: Removing a credential through a store name
 - **WHEN** credential `work` is saved and the user runs `idiot store remove ../auth/work`

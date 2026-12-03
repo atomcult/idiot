@@ -193,7 +193,7 @@ the bundled fzf (host tools, the network, devices, or files the user names)
 SHALL run outside confinement; every other command SHALL run confined.
 
 Through the integration's function, the host-side idiot (from
-`/snap/<instance>/current`) SHALL decide, after resolving aliases:
+`/snap/<instance>/current`) SHALL decide, from the words as given:
 - a host command, help (bare `idiot`, or any command asked for help),
   `version`, `prompt` and `__complete` SHALL run there, outside
   confinement, without `snap run`;

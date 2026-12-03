@@ -43,7 +43,7 @@ cache alone and say why.
 
 #### Scenario: Old name
 - **WHEN** the user runs `idiot clean all -n`
-- **THEN** stderr notes that it is now `idiot clean`, and everything `idiot clean` would remove is listed and none is removed
+- **THEN** the command fails naming `all` as an unknown word, and nothing is listed or removed
 
 #### Scenario: Pkg cache
 - **WHEN** the user has installed packages with `idiot pkg` and runs `idiot clean pkg --yes`
