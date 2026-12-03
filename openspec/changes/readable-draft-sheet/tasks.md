@@ -27,7 +27,7 @@
 
 ## 3. Account names
 
-- [ ] 3.1 In `share/assertion.sh` `as_sheet_choices`, write
+- [x] 3.1 In `share/assertion.sh` `as_sheet_choices`, write
   `choices/names` from each saved credential's whoami cache. In the
   sheet, read it, and merge field 6 of the accounts TSV when the menu
   loads. Then:
@@ -37,7 +37,7 @@
 
   Add ui tests for "Whose account" and "An unknown account", and check
   that the menu shows the username.
-- [ ] 3.2 Run `make check` and commit: `feat(ui): name the accounts in
+- [x] 3.2 Run `make check` and commit: `feat(ui): name the accounts in
   the draft sheet`.
 
 ## 4. Linked `authority-id`

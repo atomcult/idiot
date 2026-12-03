@@ -1888,6 +1888,18 @@ as_sheet_choices() {
     _asc="${work}/choices"
     mkdir -p "${_asc}"
     printf '%s\n' "${cred:-${IDIOT_ACTIVE_CRED:-}}" >"${_asc}/cred"
+    # whose each account is: "account<TAB>username<TAB>credential" from the
+    # saved credentials' cached account status (stale too: it only names)
+    : >"${_asc}/names"
+    for _asc_f in "${IDIOT_AUTH_DIR}"/*; do
+        [ -f "${_asc_f}" ] || continue
+        _asc_w="$(whoami_cache_path "${_asc_f##*/}")"
+        [ -f "${_asc_w}" ] || continue
+        _asc_id="$(sed -n 's/^id: //p' "${_asc_w}" | head -n 1)"
+        [ -n "${_asc_id}" ] || continue
+        printf '%s\t%s\t%s\n' "${_asc_id}" "$(sed -n 's/^username: //p' "${_asc_w}" | head -n 1)" \
+            "${_asc_f##*/}" >>"${_asc}/names"
+    done
     case "${as_type}" in
     system-user)
         as_saved_models "$(as_get brand-id || :)" >"${_asc}/models"

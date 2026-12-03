@@ -40,7 +40,9 @@
 //!   name, account ID, store ID, expiry, account state (empty, `stale`,
 //!   or why the store couldn't say); `idiot auth list --tsv --fetch`),
 //!   run the first time an account header's menu opens; `--choices` may
-//!   hold `cred`, the name of the credential in use.
+//!   hold `cred`, the name of the credential in use, and `names`
+//!   (`account\tusername\tcredential`: whose each saved login's account is,
+//!   from its cached status), merged with the accounts list's sixth field.
 //! - `--until-for <length>` (a system-user): `until` is that length
 //!   (`1d`, `8h`) after `since` and moves with it, until it is set as a
 //!   date or time (a typed one, `e`, `d`).
@@ -1112,10 +1114,51 @@ impl Sheet {
     /// The row's dim note: where its value came from, and for a
     /// system-user's since and until how far they are from now and since.
     fn note(&self, h: &str) -> Option<String> {
-        match (self.source_note(h), self.time_note(h)) {
-            (Some(a), Some(b)) => Some(format!("{a} · {b}")),
-            (a, b) => a.or(b),
+        let notes: Vec<String> = [self.source_note(h), self.time_note(h), self.account_note(h)]
+            .into_iter()
+            .flatten()
+            .collect();
+        (!notes.is_empty()).then(|| notes.join(" · "))
+    }
+
+    /// Whose account `acct` is, from the saved logins' cached status:
+    /// `(username, credentials)`; None when no saved login has it.
+    fn account_names(&self, acct: &str) -> Option<(String, Vec<String>)> {
+        let mut user = String::new();
+        let mut creds: Vec<String> = Vec::new();
+        let mut add = |u: &str, c: &str| {
+            if user.is_empty() && !u.is_empty() {
+                user = u.to_string();
+            }
+            if !c.is_empty() && !creds.iter().any(|x| x == c) {
+                creds.push(c.to_string());
+            }
+        };
+        for l in self.choices.get("names").into_iter().flatten() {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.first() == Some(&acct) {
+                add(f.get(1).unwrap_or(&""), f.get(2).unwrap_or(&""));
+            }
         }
+        for l in self.cache.get("accounts").into_iter().flatten() {
+            let f: Vec<&str> = l.split('\t').collect();
+            if f.get(1) == Some(&acct) {
+                add(f.get(5).unwrap_or(&""), f.first().unwrap_or(&""));
+            }
+        }
+        (!creds.is_empty()).then_some((user, creds))
+    }
+
+    fn account_note(&self, h: &str) -> Option<String> {
+        if !matches!(h, "brand-id" | "authority-id" | "account-id") {
+            return None;
+        }
+        let v = self.draft.scalar(h).filter(|v| !v.is_empty())?;
+        Some(match self.account_names(v) {
+            Some((u, c)) if u.is_empty() => format!("({})", c.join(", ")),
+            Some((u, c)) => format!("{u} ({})", c.join(", ")),
+            None => "not a saved login".into(),
+        })
     }
 
     fn time_note(&self, h: &str) -> Option<String> {
@@ -2153,9 +2196,13 @@ impl Sheet {
                 } else {
                     "  not checked"
                 };
+                let user = f.get(5).filter(|u| !u.is_empty());
                 c.push((
                     format!("{acct}\t{name}"),
-                    format!("{name:<12} {acct}{unchecked}  {store}"),
+                    format!(
+                        "{name:<12} {acct}{}{unchecked}  {store}",
+                        user.map_or(String::new(), |u| format!("  {u}"))
+                    ),
                 ));
             }
         }
@@ -3063,6 +3110,7 @@ pub fn run(args: &[String]) -> u8 {
             "was",
             "cred",
             "essentials",
+            "names",
         ] {
             if let Ok(t) = std::fs::read_to_string(std::path::Path::new(dir).join(name)) {
                 let l: Vec<String> = t
@@ -3612,6 +3660,57 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
     }
 
     #[test]
+    fn whose_account() {
+        let mut s = sheet(MODEL);
+        s.choices.insert(
+            "names".into(),
+            vec![
+                "abc\tlauren-brock\twork".into(),
+                "abc\tlauren-brock\tadmin".into(),
+                "other\tsomeone\tci".into(),
+            ],
+        );
+        s.refresh();
+        let out = screen(&mut s, 120, 30);
+        let row = out
+            .lines()
+            .find(|l| l.contains("brand-id    "))
+            .unwrap_or("");
+        assert!(row.contains("lauren-brock (work, admin)"), "{out}");
+        s.draft.set_str("brand-id", "zzz999");
+        s.refresh();
+        let out = screen(&mut s, 120, 30);
+        let row = out
+            .lines()
+            .find(|l| l.contains("brand-id    "))
+            .unwrap_or("");
+        assert!(row.contains("not a saved login"), "{out}");
+    }
+
+    #[test]
+    fn usernames_in_the_account_menu() {
+        let mut s = sheet(MODEL);
+        s.accounts_cmd = Some("printf 'work\\tabc\\t\\t4102444800\\t\\tlauren-brock\\n'".into());
+        select(&mut s, Row::Header("brand-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        let out = screen(&mut s, 100, 30);
+        let line = out
+            .lines()
+            .find(|l| l.contains("work ") && l.contains("abc"))
+            .unwrap_or("");
+        assert!(line.contains("lauren-brock"), "{out}");
+        send(&mut s, &[key(KeyCode::Esc)]);
+        // the list's names reach the row's note too
+        let out = screen(&mut s, 120, 30);
+        let row = out
+            .lines()
+            .find(|l| l.contains("brand-id    "))
+            .unwrap_or("");
+        assert!(row.contains("lauren-brock (work)"), "{out}");
+    }
+
+    #[test]
     fn brand_from_a_saved_login() {
         let mut s = account_sheet();
         select(&mut s, Row::Header("brand-id".into()));
@@ -3624,7 +3723,10 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
             out.contains("account unknown (rejected)"),
             "a login with no account is listed, with why: {out}"
         );
-        let admin = out.lines().find(|l| l.contains("admin")).unwrap_or("");
+        let admin = out
+            .lines()
+            .find(|l| l.contains("admin ") && l.contains("workAcct"))
+            .unwrap_or("");
         assert!(
             admin.contains("workAcct") && admin.contains("not checked"),
             "a second login for one account, stale: {out}"
