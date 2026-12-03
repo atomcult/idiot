@@ -43,7 +43,7 @@
 
 ## 3. Model Service in idiot-store
 
-- [ ] 3.1 `tools/idiot-store`:
+- [x] 3.1 `tools/idiot-store`:
   - the store-details request (`brand-id`);
   - `gateway-exchange` (an in-memory login → token, a token file
     written atomically at 0600, and the expiry from `time-before`);
@@ -62,7 +62,7 @@
   - no token in stdout or stderr.
 
   Verify with `cargo test -p idiot-store`.
-- [ ] 3.2 Run `make check`, then commit: `feat(store): Model Service login
+- [x] 3.2 Run `make check`, then commit: `feat(store): Model Service login
   and lookups in idiot-store`.
 
 ## 4. `store models`, `store signing-keys`, and `auth add`

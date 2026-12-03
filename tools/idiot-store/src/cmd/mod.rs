@@ -2,6 +2,7 @@ pub mod download;
 pub mod expiry;
 pub mod login;
 pub mod metrics;
+pub mod model_service;
 pub mod published;
 pub mod query;
 pub mod repair;

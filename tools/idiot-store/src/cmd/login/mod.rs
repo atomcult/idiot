@@ -56,15 +56,21 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
     if args.check_card {
         return card_wanted(&args).map_err(|e| Failure::local(format!("the login card {e}")));
     }
-    let (Some(output), Some(expires)) = (args.output.clone(), args.expires.clone()) else {
-        return Err(Failure::local("--output and --expires are needed"));
+    let Some(expires) = args.expires.clone() else {
+        return Err(Failure::local("--expires is needed"));
+    };
+    let output = if args.no_save {
+        None
+    } else {
+        Some(
+            args.output
+                .clone()
+                .ok_or_else(|| Failure::local("--output is needed"))?,
+        )
     };
     // fail before prompting, not after a successful login
-    if output.exists() {
-        return Err(Failure::local(format!(
-            "{}: already exists",
-            output.display()
-        )));
+    if let Some(o) = output.as_ref().filter(|o| o.exists()) {
+        return Err(Failure::local(format!("{}: already exists", o.display())));
     }
     if let Some(r) = &args.result {
         if r.exists() {
@@ -85,12 +91,20 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
         channels: args.channels.clone(),
     };
 
-    let settled = if card_wanted(&args).is_ok() {
-        login_card(&args, &output, &restrictions)?
+    let (cred, settled) = if card_wanted(&args).is_ok() {
+        login_card(&args, &restrictions)?
     } else {
-        login_plain(&output, &restrictions)?;
-        restrictions
+        (
+            zeroize::Zeroizing::new(login_plain(&restrictions)?),
+            restrictions,
+        )
     };
+    if let Some(o) = &output {
+        write_private(o, cred.as_bytes())?;
+    }
+    if let Some(dir) = &args.gateway_token {
+        gateway_token(&args, dir, &cred)?;
+    }
     if let Some(r) = &args.result {
         let lines = format!(
             "expires={}\npermissions={}\nsnaps={}\nchannels={}\n",
@@ -104,12 +118,53 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
     Ok(())
 }
 
-/// The card; what the credential was made with.
+/// While the login is fresh: swap it for a Model Service token, saved in
+/// `dir` for the account (and with --store-brand, print the account and the
+/// store's brand). Only warns when the credential is being saved.
+fn gateway_token(args: &LoginArgs, dir: &std::path::Path, cred: &str) -> Result<(), Failure> {
+    use idiot_store::store::gateway;
+    let got = (|| -> Result<String, Failure> {
+        // first: the exchange takes only a login issued moments ago
+        let token = gateway::exchange(cred)?;
+        let me = idiot_store::store::whoami::whoami(cred)?;
+        gateway::save_token(dir, &me.id, &token)
+            .map_err(|e| Failure::local(format!("can't save the Model Service token: {e}")))?;
+        Ok(me.id)
+    })();
+    let account = match got {
+        Ok(a) => a,
+        Err(e) if !args.no_save => {
+            eprintln!(
+                "idiot-store: no Model Service token ({}) — Model Service lookups will ask for their own login",
+                e.message
+            );
+            return Ok(());
+        }
+        Err(e) => return Err(e),
+    };
+    if let Some(store) = &args.store_brand {
+        let mut auth = idiot_store::store::query::Auth::new(cred);
+        match gateway::store_brand(&mut auth, store)? {
+            Ok(brand) => println!("{account}\t{brand}"),
+            Err(idiot_store::store::query::Refusal::Permission(p)) => {
+                return Err(Failure::local(format!("the login lacks {p}")))
+            }
+            Err(idiot_store::store::query::Refusal::NotAdmin) => {
+                return Err(Failure {
+                    code: 4,
+                    message: format!("not an admin of store {store}"),
+                })
+            }
+        }
+    }
+    Ok(())
+}
+
+/// The card; the credential and what it was made with.
 fn login_card(
     args: &LoginArgs,
-    output: &std::path::Path,
     r: &Restrictions,
-) -> Result<Restrictions, Failure> {
+) -> Result<(zeroize::Zeroizing<String>, Restrictions), Failure> {
     let mut c = card::Card::new(
         card::Start {
             name: args.name.clone(),
@@ -129,8 +184,8 @@ fn login_card(
     let cred = c.credential.take();
     match (c.outcome(), cred) {
         (Some(card::Outcome::Saved), Some(cred)) => {
-            write_private(output, cred.as_bytes())?;
-            c.restrictions().map_err(Failure::local)
+            let settled = c.restrictions().map_err(Failure::local)?;
+            Ok((cred, settled))
         }
         (Some(card::Outcome::Failed(m, code)), _) => Err(Failure {
             code: *code,
@@ -148,7 +203,7 @@ fn login_card(
 }
 
 /// The line prompts, as before the card.
-fn login_plain(output: &std::path::Path, restrictions: &Restrictions) -> Result<(), Failure> {
+fn login_plain(restrictions: &Restrictions) -> Result<String, Failure> {
     let email = prompt_line("Email: ")?;
     if email.is_empty() {
         return Err(Failure::local("no email given: nothing saved"));
@@ -163,7 +218,7 @@ fn login_plain(output: &std::path::Path, restrictions: &Restrictions) -> Result<
         }
         other => other?,
     };
-    write_private(output, credential.as_bytes())
+    Ok(credential)
 }
 
 /// Prompts on the terminal (not stdin/stdout, which may be redirected) and

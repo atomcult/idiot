@@ -358,7 +358,7 @@ pub fn store_snaps(
 /// How the store answered an admin-only store call: `Ok(None)` for a
 /// success, a refusal for a missing permission or (404, other 403) no
 /// rights, an error otherwise.
-fn admin_refusal(reply: &Reply, json: &Value) -> Result<Option<Refusal>, StoreError> {
+pub(crate) fn admin_refusal(reply: &Reply, json: &Value) -> Result<Option<Refusal>, StoreError> {
     match reply.status {
         s if s.is_success() => Ok(None),
         StatusCode::FORBIDDEN

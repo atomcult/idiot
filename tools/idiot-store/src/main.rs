@@ -59,6 +59,10 @@ struct Cli {
 enum Commands {
     /// Log in on the terminal and write a new credential to a private file
     Login(LoginArgs),
+    /// A brand's Model Service models (`<name> <series>`) or signing keys
+    /// (`<name> <sha3-384>`), with a token from login --gateway-token. Exit
+    /// 2: the token was refused; 4: no Model Service for this brand
+    ModelService(ModelServiceArgs),
     /// Show the account behind a credential, as `snapcraft whoami` does
     Whoami(WhoamiArgs),
     /// Print a credential's expiry caveats (offline): `root|discharge <time>`
@@ -325,7 +329,7 @@ pub struct ProbeArgs {
 #[derive(Args)]
 pub struct LoginArgs {
     /// File to create (mode 0600; must not exist)
-    #[arg(long, value_name = "FILE", required_unless_present = "check_card")]
+    #[arg(long, value_name = "FILE", required_unless_present_any = ["check_card", "no_save"])]
     output: Option<std::path::PathBuf>,
     /// Comma-separated store permissions
     #[arg(long, value_delimiter = ',', default_value = DEFAULT_PERMISSIONS)]
@@ -361,6 +365,31 @@ pub struct LoginArgs {
     /// Exit 0 when the card can be used here, else 1 saying why
     #[arg(long)]
     check_card: bool,
+    /// Also swap the fresh login for a Model Service token (only possible
+    /// now) and write it to <DIR>/.gateway.<account-id>, mode 0600; a
+    /// failure only warns unless --no-save
+    #[arg(long, value_name = "DIR")]
+    gateway_token: Option<std::path::PathBuf>,
+    /// Keep only the Model Service token, not the credential (a failure to
+    /// get it is an error)
+    #[arg(long, requires = "gateway_token")]
+    no_save: bool,
+    /// With --gateway-token: print `<account-id> <brand-id>` for this store
+    #[arg(long, value_name = "STORE_ID", requires = "gateway_token")]
+    store_brand: Option<String>,
+}
+
+#[derive(Args)]
+pub struct ModelServiceArgs {
+    /// models, or signing-keys
+    #[arg(value_parser = ["models", "signing-keys"])]
+    kind: String,
+    /// The brand's account ID (a store's brand-id, not its store ID)
+    #[arg(long)]
+    brand: String,
+    /// The Model Service token's file (from login --gateway-token)
+    #[arg(long, value_name = "FILE")]
+    token: std::path::PathBuf,
 }
 
 #[derive(Args)]
@@ -400,6 +429,7 @@ fn main() -> ExitCode {
     }
     let result = match cli.command {
         Commands::Login(args) => cmd::login::run(args),
+        Commands::ModelService(args) => cmd::model_service::run(args),
         Commands::Whoami(args) => cmd::whoami::run(args),
         Commands::Expiry(args) => cmd::expiry::run(args),
         Commands::Repair(args) => cmd::repair::run(args),
