@@ -122,9 +122,21 @@ done
 # vm's group help has no boot options; vm boot's has them and no subcommands
 vm="$(NO_COLOR=1 idiot vm --help 2>&1 </dev/null)"
 boot="$(NO_COLOR=1 idiot vm boot --help 2>&1 </dev/null)"
-! printf '%s\n' "${vm}" | grep -q '^  --memory' && printf '%s\n' "${vm}" | grep -q 'idiot vm boot --help' &&
-    ok "help: vm lists its subcommands, names vm boot --help for boot's options" ||
-    fail "help: vm --help has boot's options or no pointer to vm boot --help"
+! printf '%s\n' "${vm}" | grep -q '^  --memory' && ! printf '%s\n' "${vm}" | grep -q 'idiot vm boot --help' &&
+    ! printf '%s\n' "${vm}" | grep -q 'shorter' &&
+    ok "help: vm lists its subcommands, with no boot options, pointer or shortcut" ||
+    fail "help: vm --help has boot's options, a pointer to vm boot --help, or a shortcut"
+# vm has no boot shortcut: a word that isn't a subcommand fails, --help or not
+: >"${TMPDIR:?}/core.img"
+for w in "foo --help" "${TMPDIR}/core.img" "--tpm"; do
+    # shellcheck disable=SC2086 # the words split on purpose
+    out="$(IDIOT_EVAL_FILE="${TMPDIR}/ef" IDIOT_SHELL=bash idiot vm ${w} 2>&1 </dev/null)"
+    rc=$?
+    [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'unknown subcommand' &&
+        ! printf '%s' "${out}" | grep -q '^Options:' &&
+        ok "help: vm ${w##*/} fails as an unknown subcommand" ||
+        fail "help: vm ${w##*/}: rc ${rc}: $(printf '%s' "${out}" | head -n 2)"
+done
 printf '%s\n' "${boot}" | awk '/^Options:$/ {o = 1} o && /^  --memory / {f = 1} END {exit !f}' &&
     ! printf '%s\n' "${boot}" | grep -q '^  install  ' &&
     ok "help: vm boot has its options and no subcommands" ||

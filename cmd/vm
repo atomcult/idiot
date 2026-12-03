@@ -604,9 +604,7 @@ _check_shared_image() {
 
 # The group's help: its subcommands; boot's options are in do_run's.
 _vm_help() {
-	help_heading "Usage:" "idiot vm boot [options] [<image>] [-- <qemu-args>]"
-	say "       idiot vm [options] <image>   (the same, shorter)"
-	say "       idiot vm <subcommand> [args...]"
+	help_heading "Usage:" "idiot vm <subcommand> [args...]"
 	echo >&2
 	say "Boots Ubuntu Core images in QEMU VMs that keep their state between"
 	say "runs, and works with the running ones: snaps, assertions, logs, ssh."
@@ -635,9 +633,6 @@ _vm_help() {
 	help_heading "Firmware and TPM:"
 	help_command "vars" "Inspect a VM's UEFI secure boot variables"
 	help_command "tpm" "Inspect a VM's TPM state with tpm2-tools"
-	echo >&2
-	say "Boot's options (memory, CPUs, ports, secure boot, TPM, a system user):"
-	say "  ${CYAN}idiot vm boot --help${RESET}"
 }
 
 do_run() {
@@ -663,7 +658,6 @@ do_run() {
 		case "${1}" in
 		-h | --help | help)
 			help_heading "Usage:" "idiot vm boot [options] [<image>] [-- <qemu-args>]"
-			say "       idiot vm [options] <image>   (the same, shorter)"
 			echo >&2
 			say "Boots an Ubuntu Core image in a QEMU VM that keeps its state between"
 			say "runs, or boots a VM again by --name. The VM's console stays on this"
@@ -2577,7 +2571,7 @@ main() {
 		shift
 		do_tpm "$@"
 		;;
-	*) do_run "$@" ;;
+	*) die "unknown subcommand: ${1} — see: idiot vm --help" ;;
 	esac
 }
 main "$@"

@@ -260,10 +260,10 @@ check_install() {
 _tool_table() {
 	_tt_qemu="$(snap_arch_to_qemu "$(uname_to_snap_arch)")"
 	cat <<EOF
-vm|qemu-system-${_tt_qemu}|$(vm_qemu_package "${_tt_qemu}")
-vm|qemu-img|qemu-utils
+vm boot|qemu-system-${_tt_qemu}|$(vm_qemu_package "${_tt_qemu}")
+vm boot|qemu-img|qemu-utils
 vm ssh|ssh|openssh-client
-vm --tpm|swtpm|swtpm
+vm boot --tpm|swtpm|swtpm
 inspect image|sfdisk|fdisk
 inspect image|debugfs|e2fsprogs
 inspect image|mcopy|mtools

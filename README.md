@@ -299,7 +299,7 @@ $ idiot vm boot --detach --name web --port 8080:80 core.img  # in the background
 $ idiot vm boot --name big --memory 8G --cpus 4 core.img      # a bigger guest
 ```
 
-`idiot vm <image>` (without `boot`) does the same. Images are read raw:
+Images are read raw:
 decompress cdimage's `.img.xz` first (`xz -dk ubuntu-core-24-amd64.img.xz`
 keeps the download); `vm boot` and `inspect` refuse an xz, gzip, zstd or
 bzip2 file, naming the command.
@@ -950,7 +950,7 @@ Install
 
 Tools
   ✓ qemu-system-x86_64          vm component
-  ! swtpm not found — needed by idiot vm --tpm; snap install idiot+tpm (or install the swtpm package)
+  ! swtpm not found — needed by idiot vm boot --tpm; snap install idiot+tpm (or install the swtpm package)
   ...
 
 VMs

@@ -65,7 +65,7 @@ components, and a host's own copy of a tool always wins:
 |---|---|---|
 | `core` | disk images (`inspect image`, `inspect diff`) | debugfs, mke2fs, mtools, sfdisk, sgdisk, parted, erofs, zstd, lz4, cpio, simg2img |
 | `vm` | `idiot vm` | qemu-system for amd64/arm64/armhf/riscv64, qemu-img, UEFI firmware |
-| `tpm` | `idiot vm --tpm`, `idiot vm tpm` | swtpm, swtpm_setup, tpm2-tools |
+| `tpm` | `idiot vm boot --tpm`, `idiot vm tpm` | swtpm, swtpm_setup, tpm2-tools |
 | `network` | networks | tcpdump, nmap, iw, dig, traceroute, mtr, iperf3, socat, curl, nft |
 | `hardware` | devices | lspci, lsusb, i2c-tools, dmidecode, lshw, smartctl, nvme, gpiod, can-utils, picocom |
 | `boot` | boot chain | efibootmgr, mokutil, efitools, keyctl, mkimage, fw_printenv, dtc, sbsign |

@@ -2,7 +2,7 @@
 
 ## 1. vm has no boot shortcut
 
-- [ ] 1.1 `cmd/vm`:
+- [x] 1.1 `cmd/vm`:
   - `main`'s unknown-word case dies with `unknown subcommand: <word> —
     see: idiot vm --help`;
   - `_vm_help`'s usage is `idiot vm <subcommand> [args...]` only, and
@@ -14,7 +14,7 @@
   - `vm foo --help` and `vm core.img` (with an existing file) fail with
     `unknown subcommand`;
   - `vm boot --help` is unchanged.
-- [ ] 1.2 Rewrite the shortcut uses as `idiot vm boot …` in:
+- [x] 1.2 Rewrite the shortcut uses as `idiot vm boot …` in:
   - `cmd/doctor`'s hints and `share/vm.sh` comments;
   - README.md, STYLE.md (the long-group example's ending) and
     `skills/using-idiot`;
@@ -23,7 +23,7 @@
   Check with `grep -rn 'idiot vm -'` and the `idiot vm <file>` forms
   that nothing but help-text examples of `vm boot` is left. Run `make
   check`.
-- [ ] 1.3 Commit: `feat(vm)!: drop the boot shortcut; unknown words fail`.
+- [x] 1.3 Commit: `feat(vm)!: drop the boot shortcut; unknown words fail`.
 
 ## 2. Files only where a file goes
 

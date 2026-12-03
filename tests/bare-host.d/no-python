@@ -38,7 +38,7 @@ if installed vm; then
 		sleep 0.2
 	done
 	truncate -s 64M "${work}/disk.img"
-	out="$(idiot vm --name taken --ssh-port 9437 --no-gfx "${work}/disk.img" </dev/null 2>&1)"
+	out="$(idiot vm boot --name taken --ssh-port 9437 --no-gfx "${work}/disk.img" </dev/null 2>&1)"
 	rc=$?
 	[ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -q 'port 9437 is in use' &&
 		! pgrep -f 'qemu-system.*taken' >/dev/null &&

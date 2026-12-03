@@ -32,9 +32,10 @@ cpl "auth,arch auth,lp auth,store" profile save w --fields auth,
 cpl "store,cred" prompt --format store,c
 cpl "" store browse --name ''
 cpl "" vm boot --ssh-port ''
-# the shorter form (idiot vm <image>) takes vm boot's options; vm alone lists subcommands
-cpl "--memory" vm --mem
-cpl "--ssh-port" vm core.img --ssh
+# a shorter form (idiot example <repo>) takes its subcommand's options;
+# vm has none: no options of its own, only its subcommands
+cpl "--bare --branch" example pc-gadget --b
+cpl "" vm --mem
 cpl "scp snapshot ssh stop" vm s
 cpl ":files" assertion new model -o ''
 cpl "1d 1h 1w 30d 8h" assertion new system-user --for ''

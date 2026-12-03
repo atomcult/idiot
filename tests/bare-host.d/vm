@@ -35,7 +35,7 @@ fw="$(idiot doctor 2>&1 | awk '/✓ .* secure boot firmware/ && /'"$(dpkg --prin
 log="$(mktemp)"
 state="$(mktemp -d)"
 sum="$(sha256sum <"${image}")"
-idiot vm --tpm --no-gfx --state-dir "${state}" "${image}" </dev/null >"${log}" 2>&1 &
+idiot vm boot --tpm --no-gfx --state-dir "${state}" "${image}" </dev/null >"${log}" 2>&1 &
 pid=$!
 for _ in $(seq "${secs}"); do
 	grep -aq 'Press enter to configure' "${log}" && break

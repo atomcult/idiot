@@ -150,7 +150,7 @@ rm -f "${cdir}/oldpad"
 sudo snap remove idiot+vm idiot+tpm >/dev/null
 out="$(idiot doctor 2>&1)"
 rc=$?
-printf '%s\n' "${out}" | grep -q "! swtpm not found — needed by idiot vm --tpm; snap install idiot+tpm (or install the swtpm package)" &&
+printf '%s\n' "${out}" | grep -q "! swtpm not found — needed by idiot vm boot --tpm; snap install idiot+tpm (or install the swtpm package)" &&
 	ok "doctor: missing tool names its component" || fail "doctor: $(printf '%s\n' "${out}" | grep swtpm)"
 printf '%s\n' "${out}" | grep -q "! ${qemu} not found — needed by idiot vm; snap install idiot+vm" &&
 	printf '%s\n' "${out}" | grep -q "! $(dpkg --print-architecture) secure boot firmware not found — idiot vm needs it; install the .* package, or: snap install idiot+vm" &&

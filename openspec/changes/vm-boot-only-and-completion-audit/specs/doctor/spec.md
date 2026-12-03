@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: Tool and component checks
-For each command that needs host tools (`vm`, `vm --tpm`, `vm ssh`,
+For each command that needs host tools (`vm boot`, `vm boot --tpm`, `vm ssh`,
 `inspect image`, `inspect diff`, `inspect state`, `inspect snap`,
 `kernel`, `example`, `model update`, `assertion sign`, `auth keys`,
 `run --sudo`, `clean`), `idiot doctor` SHALL check every tool that

@@ -344,7 +344,7 @@ complete_words() {
         _cw_help="$(_cp_help "${_cw_file}" ${_cw_subs})"
     done
     # no subcommand typed, but an option or another word: the shorter form
-    # (idiot vm --memory 4G …) has the options of the subcommand it stands for
+    # (idiot example <repo> --bare) has the options of the subcommand it stands for
     if [ -z "${_cw_subs}" ]; then
         _cw_def="$(printf '%s\n' "${_cw_help}" | awk -F '\t' '$1 == "d" { print $2; exit }')"
         case "${_cw_cur}" in -*) _cw_opt=1 ;; *) _cw_opt=0 ;; esac
