@@ -17,6 +17,6 @@
 ## 3. Verify
 
 - [x] 3.1 `make test` passes
-- [ ] 3.2 `tests/bare-host.d/host-side` (written; run it after Lauren rebuilds): from the function, a host command, a confined one (`arch set`, exporting), `store list --account`, help and a Tab completion all work
-- [ ] 3.3 After Lauren rebuilds: hyperfine through the function for `idiot` (help), `idiot version`, a host command's help, `idiot store use` and `__complete`, against today's numbers
+- [x] 3.2 `tests/bare-host.d/host-side` (written; run it after Lauren rebuilds): from the function, a host command, a confined one (`arch set`, exporting), `store list --account`, help and a Tab completion all work
+- [x] 3.3 After Lauren rebuilds: hyperfine through the function for `idiot` (help), `idiot version`, a host command's help, `idiot store use` and `__complete`, against today's numbers
 - [x] 3.4 `openspec validate --all`
