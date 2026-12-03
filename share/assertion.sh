@@ -2179,6 +2179,8 @@ as_sheet() {
             exit "${_as_rc}"
             ;;
         esac
+        # s: sign after writing (kept if the sheet opens again)
+        ! grep -qx 'sign=1' "${work}/result" || as_sign=1
         "${_as_h}" draft read "${work}/sheet.json" >"${work}/sheet.read" 2>"${work}/write.err" ||
             die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
         sed '/^[to]\t/d' "${work}/sheet.read" >"${as_rec}"

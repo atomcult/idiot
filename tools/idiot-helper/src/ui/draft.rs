@@ -14,6 +14,7 @@
 //! fill-ins for what changed, the password). On `w` it prints the draft on
 //! stdout and writes the result file:
 //!   password=keep|ask|none               (a system-user)
+//!   sign=1                               (`s`: sign it after writing)
 //!   cred=<name>                          (the saved credential whose account
 //!                                         was picked, when not the one in use)
 //!   snap <name> <channel> <new|changed>  (each snap the shell looks up:
@@ -702,9 +703,19 @@ pub struct Sheet {
     editor: String,
     work: std::path::PathBuf,
     out: Option<String>,
+    /// `s`: sign the draft after writing it (the shell does).
+    sign: bool,
 }
 
 const USER_KEYS: [(&str, &str); 5] = [
+    ("Enter", "edit"),
+    ("e", "editor"),
+    ("w/s", "write/sign"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
+const CONTROL_KEYS: [(&str, &str); 5] = [
     ("Enter", "edit"),
     ("e", "editor"),
     ("w", "write"),
@@ -716,7 +727,7 @@ const CONFDB_KEYS: [(&str, &str); 6] = [
     ("Enter", "edit"),
     ("d", "remove view"),
     ("e", "editor"),
-    ("w", "write"),
+    ("w/s", "write/sign"),
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
@@ -726,7 +737,7 @@ const KEYS: [(&str, &str); 7] = [
     ("a", "add snap"),
     ("d", "remove"),
     ("e", "editor"),
-    ("w", "write"),
+    ("w/s", "write/sign"),
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
@@ -737,7 +748,7 @@ const SNAP_KEYS: [(&str, &str); 8] = [
     ("d", "remove"),
     ("a", "add snap"),
     ("e", "editor"),
-    ("w", "write"),
+    ("w/s", "write/sign"),
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
@@ -776,9 +787,15 @@ fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
     k.extend([
         ("e", "open the draft in $VISUAL or $EDITOR"),
         ("w", "write the draft (not while it has errors)"),
-        ("Esc", "cancel: nothing is written"),
-        ("?", "these keys"),
     ]);
+    // a confdb-control is signed by the device itself
+    if ty != "confdb-control" {
+        k.push((
+            "s",
+            "write, then sign it (the key and passphrase are asked after)",
+        ));
+    }
+    k.extend([("Esc", "cancel: nothing is written"), ("?", "these keys")]);
     k
 }
 
@@ -832,6 +849,7 @@ impl Sheet {
             editor: editor(),
             work: std::env::temp_dir(),
             out: None,
+            sign: false,
         };
         s.refresh();
         s.state.select(Some(0));
@@ -2701,6 +2719,9 @@ impl Sheet {
         if let Some(c) = &self.switch_cred {
             out += &format!("cred={c}\n");
         }
+        if self.sign {
+            out += "sign=1\n";
+        }
         for s in &self.draft.snaps {
             if !self.is_pending(&s.name) {
                 continue;
@@ -2906,7 +2927,8 @@ impl Screen for Sheet {
             active: 0,
             crumbs: &[],
             keys: match self.ty() {
-                "system-user" | "confdb-control" => &USER_KEYS,
+                "confdb-control" => &CONTROL_KEYS,
+                "system-user" => &USER_KEYS,
                 "confdb-schema" => &CONFDB_KEYS,
                 _ if matches!(self.selected_row(), Some(Row::Snap(_))) => &SNAP_KEYS,
                 _ => &KEYS,
@@ -3051,6 +3073,14 @@ impl Screen for Sheet {
             KeyCode::Char('p') if self.has_snaps() => self.presence(),
             KeyCode::Char('e') => return Flow::Suspend,
             KeyCode::Char('w') => return self.write(),
+            KeyCode::Char('s') if self.ty() != "confdb-control" => {
+                self.sign = true;
+                let f = self.write();
+                if f == Flow::Continue {
+                    self.sign = false;
+                }
+                return f;
+            }
             KeyCode::Char('?') => self.help = true,
             KeyCode::Esc | KeyCode::Char('q') => {
                 if self.changed() {
@@ -3655,6 +3685,31 @@ mod tests {
         assert_eq!(run(&a(&["--until-for", "0h"])), 2);
         let _ = std::fs::remove_file(&f);
         let _ = std::fs::remove_dir(&dir);
+    }
+
+    #[test]
+    fn s_writes_and_signs() {
+        let mut s = user_sheet();
+        assert_eq!(send(&mut s, &keys("s")), Some(0));
+        assert_eq!(s.result(), "password=none\nsign=1\n");
+        // with an error: refused, and nothing to sign
+        let mut s = user_sheet();
+        s.draft.set("email", None);
+        s.refresh();
+        assert_eq!(send(&mut s, &keys("s")), None);
+        assert!(!s.sign);
+        assert!(!s.result().contains("sign="));
+        // w alone doesn't sign
+        let mut s = user_sheet();
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        assert!(!s.result().contains("sign="));
+    }
+
+    #[test]
+    fn no_s_for_a_confdb_control() {
+        assert!(help_keys("confdb-control").iter().all(|(k, _)| *k != "s"));
+        assert!(help_keys("system-user").iter().any(|(k, _)| *k == "s"));
+        assert!(help_keys("model").iter().any(|(k, _)| *k == "s"));
     }
 
     #[test]

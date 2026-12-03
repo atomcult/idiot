@@ -45,7 +45,7 @@
 
 ## 3. The `s` key in the sheet
 
-- [ ] 3.1 In `tools/idiot-helper/src/ui/draft.rs`:
+- [x] 3.1 In `tools/idiot-helper/src/ui/draft.rs`:
   - `s` runs `w`'s checks and quits with `sign=1` in the result;
   - the footer and `?` list it for every type but confdb-control;
   - the module doc lists `sign=1`.
@@ -53,13 +53,13 @@
   Add ui tests: `s` with an error stays open; `s` on a clean
   system-user gives `password=none\nsign=1\n`; `?` for a
   confdb-control has no `s`.
-- [ ] 3.2 In `as_sheet`, read `sign=1` into `as_sign`, kept across
+- [x] 3.2 In `as_sheet`, read `sign=1` into `as_sign`, kept across
   reopenings, so new and edit sign as with `--sign`. Check with a
   scratch-prefix install on a pseudo-terminal: `s` on a system-user
   with the stub `snap` writes `.json` and `.assert`.
-- [ ] 3.3 Run `make check` and `make test`. Commit:
+- [x] 3.3 Run `make check` and `make test`. Commit:
   `feat(ui): s writes and signs the draft`.
 
 ## 4. Integration
 
-- [ ] 4.1 Run `openspec validate --all`, and run `make test` once more.
+- [x] 4.1 Run `openspec validate --all`, and run `make test` once more.
