@@ -105,8 +105,6 @@ share/           # sourced helper modules (never executed directly)
                  #   require_wrapper, require_shell/asks_help (help never
                  #   needs init), emit_export, emit_unset, stdout_colors,
                  #   snap_component_dirs, snap_component_table
-  aliases.sh     # old command names → new ones (IDIOT_ALIASES), alias_resolve,
-                 #   alias_note; the dispatcher rewrites before dispatch
   arch.sh        # uname_to_snap_arch(), snap_arch_to_qemu(), STORE_ARCHES,
                  #   is_store_arch
   clean.sh       # clean_list_*/clean_remove_*, clean_show, clean_confirm
