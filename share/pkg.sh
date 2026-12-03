@@ -887,8 +887,8 @@ pkg_apply() {
     1)
         rm -rf "${_pa_stage:?}"
         die "$(printf '%s\n' "${_pa_bad}" | awk -F'\t' '
-            NR == 1 { m = $1 " would put a file outside idiot'"'"'s prefix: " $2 " (" $3 ")" }
-            END { if (NR > 1) m = m " and " NR - 1 " more"; print m }') — nothing was installed"
+            NR == 1 { m = $1 " can'"'"'t be installed inside idiot'"'"'s prefix: " $2 ": " $3 }
+            END { if (NR > 1) m = m " (and " NR - 1 " more)"; print m }') — nothing was installed"
         ;;
     *)
         rm -rf "${_pa_stage:?}"

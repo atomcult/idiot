@@ -183,9 +183,16 @@ fn push_components(q: &mut VecDeque<OsString>, p: &Path) {
     }
 }
 
+/// A path for output: one line, one field (a newline or tab in a name is
+/// written \n or \t).
 fn display(p: &[OsString]) -> String {
     p.iter()
-        .map(|c| c.to_string_lossy().into_owned())
+        .map(|c| {
+            c.to_string_lossy()
+                .replace('\\', "\\\\")
+                .replace('\n', "\\n")
+                .replace('\t', "\\t")
+        })
         .collect::<Vec<_>>()
         .join("/")
 }
@@ -514,7 +521,7 @@ mod tests {
         t.file("stage/a/files/usr/bin/a\n..");
         let (c, o) = t.install(&["a"]);
         assert_eq!(c, 1, "{o}");
-        assert!(o.contains("newline"), "{o}");
+        assert_eq!(o, "a\tusr/bin/a\\n..\tnewline\n");
     }
 
     #[test]

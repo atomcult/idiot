@@ -488,7 +488,7 @@ rc=$?
 	! idiot pkg list | grep -q '^contain-a' && idiot run rg --version >/dev/null 2>&1 </dev/null &&
 	ok "pkg: a package with a file under its own link out is refused; nothing written outside" ||
 	fail "pkg: contain (a): rc ${rc}, victim: $(ls -A "${victim}"): ${o}"
-printf '%s' "${o}" | grep -qE "contain-a would put a file outside|couldn't unpack" &&
+printf '%s' "${o}" | grep -qE "contain-a can't be installed inside|couldn't unpack" &&
 	ok "pkg: and says why (${o##*: })" || fail "pkg: contain (a) message: ${o}"
 # (b) a link that climbs out, installed; then a file under it
 mkdir -p "${cw}/b1/usr/share" "${cw}/b2/usr/share/evil-y"
@@ -503,7 +503,7 @@ o1="$(idiot pkg install "${cw}/contain-b1_1.0_all.deb" 2>&1)" &&
 o="$(idiot pkg install "${cw}/contain-b2_1.0_all.deb" 2>&1)"
 rc=$?
 [ "${rc}" -ne 0 ] && [ ! -e "${prefix}/payload" ] && [ ! -e "${HOME}/snap/idiot/common/payload" ] &&
-	printf '%s' "${o}" | grep -q 'contain-b2 would put a file outside.*usr/share/evil-y/payload' &&
+	printf '%s' "${o}" | grep -q "contain-b2 can't be installed inside idiot's prefix: usr/share/evil-y/payload: " &&
 	ok "pkg: a file under another package's climbing link is refused" ||
 	fail "pkg: contain (b2): rc ${rc}: ${o}"
 idiot pkg remove contain-b1 >/dev/null 2>&1
@@ -514,7 +514,8 @@ tar -C "${cw}/c" -cf "${cw}/c.tar" ./usr
 mkdeb contain-c "${cw}/c.tar"
 o="$(idiot pkg install "${cw}/contain-c_1.0_all.deb" 2>&1)"
 rc=$?
-[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q 'newline' && ! idiot pkg list | grep -q '^contain-c' &&
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -qF "contain-c can't be installed inside idiot's prefix: usr/bin/a\nb: a newline in a file name" &&
+	! idiot pkg list | grep -q '^contain-c' &&
 	ok "pkg: a file name with a newline is refused" || fail "pkg: contain (c): rc ${rc}: ${o}"
 # removal through a link that now leads out: the package goes, the file stays
 mkdir -p "${cw}/d/usr/share/contain-d"

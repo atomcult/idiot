@@ -9,8 +9,8 @@
 ## 2. pkg uses it
 
 - [x] 2.1 In `pkg_apply`, before anything is fetched, check every get-list package name (`[a-z0-9][a-z0-9+.-]*`) and `.deb` basename (not empty, not starting with `.`, ending `.deb`), dying with "nothing was installed" otherwise. Verify: a unit test sourcing pkg.sh with a crafted plan, or bare-host 3.2.
-- [ ] 2.2 After step 2 (list written) and before the commit point, run `pkg-contain install "${root}" "${stage}" <names in state order>`. On refusal, remove the stage and die naming the first package and path (plus "and N more"), with "nothing was installed". Verify: bare-host 3.1.
-- [ ] 2.3 In `pkg_finish` step 5, pass the `comm -23` output through `pkg-contain remove`, delete only what it prints, and report the skipped files after the change: a `!` line each, up to ten, then a count. The change still completes. Verify: bare-host 3.3.
+- [x] 2.2 After step 2 (list written) and before the commit point, run `pkg-contain install "${root}" "${stage}" <names in state order>`. On refusal, remove the stage and die naming the first package and path (plus "and N more"), with "nothing was installed". Verify: bare-host 3.1.
+- [x] 2.3 In `pkg_finish` step 5, pass the `comm -23` output through `pkg-contain remove`, delete only what it prints, and report the skipped files after the change: a `!` line each, up to ten, then a count. The change still completes. Verify: bare-host 3.3.
 - [x] 2.4 Update skills/using-idiot `references/commands.md` (pkg install/remove: refuses a package that reaches outside the prefix; removal skips such files) and the CLAUDE.md idiot-helper line (pkg-contain). `make check` passes; commit `fix(pkg): nothing moves or goes outside the prefix`.
 
 ## 3. bare-host checks
@@ -21,10 +21,10 @@
   - (c) a file name with a newline.
 
   Each install fails naming the package. The victim dir and the filesystem outside the prefix are untouched, and earlier packages still run. Also check that `dpkg-deb -x` itself doesn't write through (a)'s link: the victim is untouched after the stage exists.
-- [ ] 3.2 A crafted plan or index entry with a bad package name, or a `.deb` named `..`, is refused before fetching (if reachable from bare-host through a source; otherwise covered by 2.1's unit test).
-- [ ] 3.3 With a package installed, swap one of its directories in root for a link to a victim directory holding a same-named file, then `idiot pkg remove` it. The removal completes, says it left the file, and the victim file is still there.
+- [x] 3.2 A crafted plan or index entry with a bad package name, or a `.deb` named `..`, is refused before fetching (if reachable from bare-host through a source; otherwise covered by 2.1's unit test).
+- [x] 3.3 With a package installed, swap one of its directories in root for a link to a victim directory holding a same-named file, then `idiot pkg remove` it. The removal completes, says it left the file, and the victim file is still there.
 - [ ] 3.4 The usual installs (bat, vim, tmux, ripgrep, a deadsnakes python) still succeed. Time `idiot pkg install bat` before and after; the check adds well under the unpack time.
-- [ ] 3.5 In `tests/bare-host.d/vm`, while the VM runs, `ss -ltn` shows its ssh port (and a `--port` forward) on 127.0.0.1 only. Commit `test(bare-host): pkg containment; vm forwards on loopback`.
+- [x] 3.5 In `tests/bare-host.d/vm`, while the VM runs, `ss -ltn` shows its ssh port (and a `--port` forward) on 127.0.0.1 only. Commit `test(bare-host): pkg containment; vm forwards on loopback`.
 
 ## 4. Finish
 
