@@ -306,7 +306,7 @@ vm_login_user() {
 # ssh options for every connection to a VM. Host keys aren't checked: a
 # VM's host key changes on every reset. VM_SSH_EXTRA adds options (no
 # spaces inside one), e.g. '-o BatchMode=yes' or '-t'.
-VM_SSH_OPTS='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR'
+VM_SSH_OPTS='-o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null -o LogLevel=ERROR -o ForwardAgent=no -o ForwardX11=no'
 
 # Run ssh to the VM on host port $1 as user $2, passing the remaining
 # arguments to ssh as they are (as `idiot vm ssh` does).

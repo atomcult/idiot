@@ -16,7 +16,7 @@ _update_repo() {
 	else
 		say "Cloning '${BOLD}${_ur_name}${RESET}'..."
 		mkdir -p "${IDIOT_MODELS_DIR}"
-		git clone "${_ur_url}" "${_ur_clone}" >&2
+		git clone -- "${_ur_url}" "${_ur_clone}" >&2
 	fi
 }
 

@@ -36,7 +36,10 @@ ms_login() {
     _msl_h="$(helper idiot-helper)" || exit 1
     _msl_exp="$("${_msl_h}" draft time now 1d)" || exit 1
     ensure_auth_dir
-    _msl_res="$(mktemp -u "${TMPDIR:-/tmp}/idiot-ms.XXXXXX")" || die "can't make a temporary file name"
+    # in the private auth directory, as auth add's: nobody else can take
+    # the name first (it is in idiot-store's argv)
+    _msl_res="${IDIOT_AUTH_DIR}/.result.model-service.$$"
+    rm -f "${_msl_res}"
     # the card and prompts draw on the terminal (stdout too): the answer
     # comes back in the result file, never on stdout
     _msl_rc=0

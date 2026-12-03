@@ -22,17 +22,18 @@ main() {
 	name="${1:-}"
 
 	[ -n "${name}" ] || {
-		status_cmd="$(dirname "${0}")/status"
+		# fzf puts the entry in place of {}, quoted for sh (pick runs it
+		# with /bin/sh); the command's path is quoted here
+		status_cmd="$(shell_quote "$(dirname "${0}")/status")"
 		# confined in the snap, the preview can't reach the store
 		[ -z "${SNAP:-}" ] || status_cmd="${status_cmd} --cached"
 		export IDIOT_AUTH_DIR
-		# shellcheck disable=SC2016
-		preview_cmd='FORCE_COLOR=1 '"${status_cmd}"' --cred {} 2>&1'
+		preview_cmd="FORCE_COLOR=1 ${status_cmd} --cred {} 2>&1"
 		name=$(fzf_pick_from_dir \
 			"${IDIOT_AUTH_DIR}" \
 			"auth> " \
 			"no credentials found" \
-			"sh -c '${preview_cmd}'") || exit 0
+			"${preview_cmd}") || exit 0
 	}
 
 	require_cred "${name}"

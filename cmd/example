@@ -31,7 +31,7 @@ ensure_cached() {
 	path="$(_cache_path "${name}")" || die "invalid example name '${name}'"
 	if [ ! -d "${path}" ]; then
 		say "Fetching ${BOLD}${name}${RESET} into cache..."
-		git clone --mirror "${url}" "${path}" >&2 || die "fetch failed"
+		git clone --mirror -- "${url}" "${path}" >&2 || die "fetch failed"
 	fi
 	printf '%s\n' "${path}"
 }
@@ -130,6 +130,7 @@ do_add() {
 	*[!A-Za-z0-9_-]* | -* | help) die "invalid name '${name}': use letters, digits, hyphens and underscores, not starting with a hyphen" ;;
 	esac
 	case "${target}" in
+	-*) die "target must be a <user>/<repo> slug or a full URL" ;;
 	*://*) url="${target}" ;;
 	*/*) url="https://github.com/${target}" ;;
 	*) die "target must be a <user>/<repo> slug or a full URL" ;;
@@ -234,7 +235,7 @@ do_update() {
 			say "Updated ${BOLD}${name}${RESET}"
 		else
 			say "Fetching ${BOLD}${name}${RESET} into cache..."
-			git clone --mirror "${url}" "${path}" >&2 || die "fetch failed"
+			git clone --mirror -- "${url}" "${path}" >&2 || die "fetch failed"
 			say "Cached ${BOLD}${name}${RESET}"
 		fi
 	else
@@ -256,7 +257,7 @@ do_update() {
 					}
 				else
 					say "Fetching ${BOLD}${alias_name}${RESET} into cache..."
-					git clone --mirror "${url}" "${path}" >&2 || {
+					git clone --mirror -- "${url}" "${path}" >&2 || {
 						say "${YELLOW}warning:${RESET} failed to fetch '${alias_name}'"
 						failed=1
 					}
@@ -339,6 +340,10 @@ _parse_clone_args() {
 	done
 
 	[ -n "${repo}" ] || die "usage: idiot example clone <repo> [options]"
+	# never an option to git, never outside the repository
+	case "${repo}" in -*) die "invalid example '${repo}'" ;; esac
+	case "${ref}" in -*) die "invalid branch or tag '${ref}'" ;; esac
+	case "/${subdir}/" in */../* | */./*) die "invalid subdirectory '${subdir}': a path inside the repository" ;; esac
 }
 
 # Set dest from subdir or repo_name if not already provided.
@@ -436,7 +441,7 @@ EOF
 		# Local clone from mirror — fast, no network
 		set -- git clone
 		[ -n "${ref}" ] && set -- "$@" --branch "${ref}"
-		set -- "$@" "${cpath}" "${dest}"
+		set -- "$@" -- "${cpath}" "${dest}"
 		say "Cloning ${BOLD}${repo}${RESET} from cache..."
 		"$@" >&2 || die "clone failed"
 		say "Cloned to ${BOLD}${dest}${RESET}"
@@ -453,11 +458,11 @@ _clone_direct() {
 		require fzf "install fzf for interactive selection"
 		say "Fetching refs from ${BOLD}${repo}${RESET}..."
 		if [ "${pick_ref}" = "branch" ]; then
-			ref=$(git ls-remote --heads "${url}" |
+			ref=$(git ls-remote --heads -- "${url}" |
 				sed 's|.*refs/heads/||' | sort |
 				pick branch --prompt="branch> ") || exit 0
 		else
-			ref=$(git ls-remote --tags "${url}" |
+			ref=$(git ls-remote --tags -- "${url}" |
 				sed 's|.*refs/tags/||' | grep -v '\^{}' | sort -V |
 				pick tag --prompt="tag> ") || exit 0
 		fi
@@ -466,14 +471,14 @@ _clone_direct() {
 	_resolve_dest
 
 	if [ "${bare}" -eq 1 ]; then
-		tmpdir=$(mktemp -d)
+		tmpdir=$(mktemp -d) || die "can't create a temporary directory"
 		trap '[ -d "${tmpdir}" ] && rm -rf "${tmpdir}"' EXIT INT TERM
 		set -- git clone --depth 1
 		[ -n "${ref}" ] && set -- "$@" --branch "${ref}"
-		set -- "$@" "${url}" "${tmpdir}"
+		set -- "$@" -- "${url}" "${tmpdir}"
 		say "Cloning ${BOLD}${repo}${RESET}..."
 		"$@" >&2 || die "clone failed"
-		rm -rf "${tmpdir}/.git"
+		rm -rf "${tmpdir:?}/.git"
 		if [ -n "${subdir}" ]; then
 			src="${tmpdir}/${subdir}"
 			[ -d "${src}" ] || die "subdirectory '${subdir}' not found"
@@ -488,7 +493,7 @@ _clone_direct() {
 	else
 		set -- git clone
 		[ -n "${ref}" ] && set -- "$@" --branch "${ref}"
-		set -- "$@" "${url}" "${dest}"
+		set -- "$@" -- "${url}" "${dest}"
 		say "Cloning ${BOLD}${repo}${RESET}..."
 		"$@" >&2 || die "clone failed"
 		say "Cloned to ${BOLD}${dest}${RESET}"

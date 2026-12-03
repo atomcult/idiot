@@ -22,6 +22,7 @@ main() {
 	[ -n "${name}" ] && [ -n "${url}" ] || die "usage: idiot model add <name> <url>"
 
 	validate_model_repo_name "${name}"
+	case "${url}" in -*) die "invalid url '${url}'" ;; esac
 
 	[ -f "${IDIOT_DATA_DIR}/models/${name}" ] && die "cannot shadow built-in repo '${name}'"
 

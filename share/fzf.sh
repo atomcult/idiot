@@ -8,6 +8,9 @@
 # given after these so that a caller can override any of them. An fzf
 # older than 0.42 gets the border and layout only.
 pick() {
+    # fzf runs previews and binds with $SHELL -c, quoting {} for a POSIX
+    # shell: fish reads that quoting differently, and a candidate (a file
+    # name in a cloned repo) could run code. Always /bin/sh.
     _pk_title="${1}"
     shift
     if [ -z "${_pk_new:-}" ]; then
@@ -18,7 +21,7 @@ pick() {
         esac
     fi
     if [ "${_pk_new}" -eq 0 ]; then
-        fzf --border=rounded --layout=reverse "$@"
+        SHELL=/bin/sh fzf --border=rounded --layout=reverse "$@"
         return
     fi
     if [ -n "${NO_COLOR:-}" ]; then
@@ -26,7 +29,7 @@ pick() {
     else
         _pk_color='prompt:6,pointer:6,marker:6,spinner:6,label:6:bold,hl:-1:bold,hl+:-1:bold,header:-1:dim,info:-1:dim,border:-1:dim'
     fi
-    fzf --border=rounded --border-label=" ${_pk_title} " --info=inline-right \
+    SHELL=/bin/sh fzf --border=rounded --border-label=" ${_pk_title} " --info=inline-right \
         --layout=reverse --color="${_pk_color}" "$@"
 }
 

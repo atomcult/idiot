@@ -120,9 +120,14 @@ _padded() {
 		return
 	fi
 	_pd_tmp="$(umask 077 && mktemp)" || return 1
+	# never left behind, even when stopped while the helper runs
+	trap 'rm -f "${_pd_tmp}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
 	printf '%s' "${UBUNTU_STORE_AUTH}" >"${_pd_tmp}"
 	_pd_out="$("${helper}" repair --check "${_pd_tmp}" 2>/dev/null)"
 	rm -f "${_pd_tmp}"
+	trap - EXIT INT TERM
 	[ "${_pd_out}" = padded ]
 }
 

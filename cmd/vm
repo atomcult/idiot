@@ -885,9 +885,11 @@ do_run() {
 	_setup_workdir
 	_check_socket_paths
 
-	fwds="hostfwd=tcp::${ssh_port}-:22"
+	# this machine only: a dev VM has passwords and passwordless sudo, and
+	# an empty address would listen on every interface (the LAN too)
+	fwds="hostfwd=tcp:127.0.0.1:${ssh_port}-:22"
 	for _p in ${ports}; do
-		fwds="${fwds},hostfwd=tcp::${_p%%:*}-:${_p##*:}"
+		fwds="${fwds},hostfwd=tcp:127.0.0.1:${_p%%:*}-:${_p##*:}"
 	done
 
 	_build_disk_flags

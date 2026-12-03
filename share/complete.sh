@@ -302,7 +302,7 @@ complete_values() {
         validation-set)
             for _cpf_d in "${IDIOT_CACHE_DIR}/complete/account"/*; do
                 [ -f "${_cpf_d}/validation-sets" ] || continue
-                sed "s|^|${_cpf_d##*/}/|" "${_cpf_d}/validation-sets"
+                awk -v a="${_cpf_d##*/}" '{ print a "/" $0 }' "${_cpf_d}/validation-sets"
             done
             ;;
         esac
@@ -355,7 +355,7 @@ ${_cpm_d##*/}	${_cpm_d##*/}"
         [ -n "${_cpm_n}" ] || continue
         _cpm_m="$(assertcache_get "brand/${_cpm_b}" models)"
         if [ -n "${_cpm_m}" ]; then
-            printf '%s\n' "${_cpm_m}" | sed "s|^|${_cpm_n}/|"
+            printf '%s\n' "${_cpm_m}" | awk -v n="${_cpm_n}" '{ print n "/" $0 }'
         else
             printf '%s/\n' "${_cpm_n}"
         fi

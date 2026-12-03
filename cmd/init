@@ -104,7 +104,7 @@ idiot() {
     _idiot_d=${sh_dir}
     ${sh_mkdir}
     _idiot_ef="\$(mktemp -p "\$_idiot_d" idiot.XXXXXX)" || return 1
-    IDIOT_EVAL_FILE="\$_idiot_ef" ${bin_quoted} "\$@" || _idiot_rc=\$?
+    IDIOT_SHELL=${shell} IDIOT_EVAL_FILE="\$_idiot_ef" ${bin_quoted} "\$@" || _idiot_rc=\$?
     _idiot_c="\$(cat "\$_idiot_ef")"
     rm -f "\$_idiot_ef"
     _idiot_ef=
@@ -195,7 +195,7 @@ function idiot
     set -q _idiot_ef; and rm -f \$_idiot_ef
     ${fish_dir}
     set -g _idiot_ef (mktemp -p \$_dir idiot.XXXXXX); or return 1
-    IDIOT_EVAL_FILE=\$_idiot_ef ${bin_fish} \$argv
+    IDIOT_SHELL=fish IDIOT_EVAL_FILE=\$_idiot_ef ${bin_fish} \$argv
     set -l _idiot_rc \$status
     set -l _idiot_c (cat \$_idiot_ef | string collect)
     rm -f \$_idiot_ef
