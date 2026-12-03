@@ -22,5 +22,5 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Run `idiot assertion new model` in a terminal: pick core18, write, and check the file with `idiot assertion check`; pick core24 and back to core26, and confirm the proposals were looked up and written
-- [ ] 4.2 Run `openspec validate --all` and `make test`
+- [x] 4.1 Run `idiot assertion new model` in a terminal: pick core18, write, and check the file with `idiot assertion check`; pick core24 and back to core26, and confirm the proposals were looked up and written
+- [x] 4.2 Run `openspec validate --all` and `make test`

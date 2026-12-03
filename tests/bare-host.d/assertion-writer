@@ -246,6 +246,20 @@ drive "${work}/sheet.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o sh
 	idiot assertion check sheet.json 2>/dev/null &&
 	ok "assertion new (sheet): a model written with keys, the store's IDs, passes check" ||
 	fail "assertion new (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/sheet.tty" | tail -c 300)"
+# base from the menu (the 7th row): core18 (four down) writes the old
+# format; core18 and back to core26 writes the core26 proposals, looked up
+drive "${work}/base18.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o base18.json" \
+	'\r' 'kiosk-18' '\r' 'jjjjjj' '\r' '\033[B\033[B\033[B\033[B' '\r' 'w'
+[ "${sheet_rc}" = 0 ] && grep -q '"gadget": "pc=18"' base18.json && ! grep -q '"snaps"' base18.json &&
+	idiot assertion check base18.json 2>/dev/null &&
+	ok "assertion new (sheet): core18 from the base menu writes the old format" ||
+	fail "assertion new (sheet) core18: rc ${sheet_rc:-none}, $(screen_text "${work}/base18.tty" | tail -c 300)"
+drive "${work}/base26.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o base26.json" \
+	'\r' 'kiosk-26' '\r' 'jjjjjj' '\r' '\033[B\033[B\033[B\033[B' '\r' '\r' '\033[A\033[A\033[A\033[A' '\r' 'w'
+[ "${sheet_rc}" = 0 ] && [ "$(snapf base26.json pc-kernel default-channel)" = 26/stable ] &&
+	[ "$(grep -c '"id": ' base26.json)" -eq 5 ] && grep -q '"grade": "signed"' base26.json &&
+	ok "assertion new (sheet): core18 and back to core26 brings the snaps back, looked up" ||
+	fail "assertion new (sheet) core18 and back: rc ${sheet_rc:-none}, $(screen_text "${work}/base26.tty" | tail -c 300)"
 # p on the proposed console-conf (the last row, G) makes it required
 drive "${work}/presence.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o presence.json" \
 	'\r' 'kiosk-p' '\t' 'G' 'p' 'w'
