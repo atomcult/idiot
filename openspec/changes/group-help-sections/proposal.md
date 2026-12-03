@@ -35,6 +35,9 @@ lines, but nothing says what a block is.
   its options, the paragraphs about state and `--user`, and
   `IDIOT_VM_DIR`.
 - STYLE.md states the rule, and the unit help check enforces it.
+- Tab completion reads subcommands from labelled blocks too, and completes
+  `vm`'s shorter form (`idiot vm --mem<Tab>`) with `vm boot`'s options,
+  which `vm --help` no longer lists.
 
 Only help text on stderr changes. Nothing changes on stdout or in the eval
 file, and there are no new runtime dependencies.
@@ -50,12 +53,15 @@ None.
 - `command-layout`: "Help pages" allows labelled subcommand headings and
   requires them past eight subcommands; "Explicit forms for overloaded
   commands" says what `vm`'s help and `vm boot`'s help each show.
+- `shell-completion`: "Subcommands and options" reads subcommands from
+  labelled blocks, and gives a shorter form its subcommand's options.
 
 ## Impact
 
 - Code: `cmd/vm` (a group help apart from boot's), `cmd/store/help`,
-  `cmd/auth/help`, `cmd/pkg/help`.
+  `cmd/auth/help`, `cmd/pkg/help`, `share/complete.sh` (which parses
+  help for subcommands and options).
 - Docs: STYLE.md's help rules and its group example.
 - Tests: `tests/unit/help.sh` (labelled headings accepted; more than
   eight subcommands under one heading refused; `vm --help` and
-  `vm boot --help` checked apart).
+  `vm boot --help` checked apart), `tests/unit/complete.sh`.

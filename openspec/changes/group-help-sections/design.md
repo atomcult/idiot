@@ -65,6 +65,19 @@ So does a row listed twice. It also checks that `vm --help` has no
 `--memory` row and names `idiot vm boot --help`, and that `vm boot --help`
 has `--memory` under `Options:` and no `install` row.
 
+**Completion follows the help.** `share/complete.sh` builds Tab
+completion from each command file's help: subcommands from rows under
+`Subcommands:`, options from `help_option` rows. (Groups that are
+directories, such as `store`, `auth` and `pkg`, list their subcommands from
+`cmd/`, so their labels don't matter to it.) Two changes keep `vm`
+completing as before. On a page whose usage names `<subcommand>`, rows
+under any heading other than Options, Environment and Examples are
+subcommands. And the usage line just before "(the same, shorter)" names
+the subcommand a shorter form stands for (`boot` for `vm`, `clone` for
+`example`): once a word that isn't a subcommand follows the command, or
+the word being completed is an option, completion reads that
+subcommand's help instead. `vm <Tab>` still lists the subcommands.
+
 ## Risks / Trade-offs
 
 - Someone who looked up boot's options in `idiot vm --help` → that page
