@@ -79,9 +79,19 @@ case.
    and each `v` option;
 3. runs `idiot __complete` in a seeded state (a VM, a credential, a
    store, a profile, a model repository, an installed package stub);
-4. classifies each answer as `files`, `state`, `fixed`, `nothing` or
-   `cache`, and compares it with `tests/unit/complete-all.table`, one
-   `command<TAB>position<TAB>kind` row per line.
+4. classifies each answer as `files`, `values` or `nothing`, and
+   compares it with `tests/unit/complete-all.table`, one
+   `command<TAB>position<TAB>kind` row per line. Splitting `values` into
+   state, fixed and cache would only restate `complete_values`' table.
+   The three kinds catch the drift that matters: files where none go, a
+   name list gone missing, or a new option with no rule.
+
+It runs the completion functions in its own shell, not `idiot`. Each
+help page is parsed once (`IDIOT_COMPLETE_MEMO`, a directory kept only
+while the test runs), and each command file is swept in the background.
+That takes about 1.5 s, where about 250 separate `idiot __complete` runs
+took 8 s. `COMPLETE_ALL_WRITE=1` writes the table from the current
+answers, for review with `git diff`.
 
 A position missing from the table fails with a message to add a row.
 

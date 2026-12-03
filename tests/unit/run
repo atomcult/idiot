@@ -47,6 +47,7 @@ for check in "$@"; do
 	(cd "${t}" && env -i PATH="${PATH}" TERM=dumb NO_COLOR=1 LANG=C.UTF-8 \
 		HOME="${t}/home" IDIOT_DATA_HOME="${t}/data" IDIOT_CACHE_DIR="${t}/cache" \
 		XDG_RUNTIME_DIR="${t}/run" UNIT="${unit}" ROOT="${root}" TMPDIR="${t}" \
+		COMPLETE_ALL_WRITE="${COMPLETE_ALL_WRITE:-0}" \
 		sh "${check}" 2>&1 || printf 'FAIL  %s exited %s\n' "${check##*/}" "$?") |
 		tee -a "${log}" | show
 	rm -rf "${t:?}"

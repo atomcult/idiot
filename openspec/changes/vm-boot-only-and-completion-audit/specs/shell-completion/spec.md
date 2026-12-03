@@ -127,11 +127,11 @@ With nothing saved, they SHALL offer nothing.
 
 ### Requirement: Every argument has a completion rule
 The unit tests SHALL check every command's positional words and every
-option that takes a value against the kind of completion it should give:
-- files;
-- names from idiot's state;
-- fixed values;
-- the snap cache or assertion cache;
+option that takes a value against the kind of completion it should give,
+in a seeded state (a VM, a credential, a store, a profile, a model
+repository, an installed package, a source):
+- files (`:files`);
+- values (names from idiot's state, fixed values, or the caches);
 - nothing.
 
 They SHALL fail for a position with no expected kind recorded, so a new

@@ -64,12 +64,12 @@
 
 ## 4. The sweep test
 
-- [ ] 4.1 Add `tests/unit/complete-all.sh` and
+- [x] 4.1 Add `tests/unit/complete-all.sh` and
   `tests/unit/complete-all.table` (design §4). Fill the table from the
   sweep after groups 1–3, reviewing each row's kind against its help
   rather than copying output blindly. Check that removing a row makes
   the test fail with a message naming the missing position.
-- [ ] 4.2 Keep the test under 5 s (`time tests/unit/run complete-all`),
+- [x] 4.2 Keep the test under 5 s (`time tests/unit/run complete-all`),
   and note the time in the commit. Run `make check`, then commit:
   `test(complete): every argument has a completion rule`.
 

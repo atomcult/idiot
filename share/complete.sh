@@ -30,6 +30,16 @@
 #                           line (- for a literal word there), * for a
 #                           repeating last one (<snap>...)
 _cp_help() {
+    # IDIOT_COMPLETE_MEMO (tests/unit/complete-all.sh): a directory where
+    # each page's parse is kept, so a sweep parses each help once
+    if [ -n "${IDIOT_COMPLETE_MEMO:-}" ]; then
+        _cph_k="${IDIOT_COMPLETE_MEMO}/$(printf '%s' "$*" | cksum | cut -d ' ' -f 1)"
+        if [ ! -f "${_cph_k}" ]; then
+            IDIOT_COMPLETE_MEMO='' _cp_help "$@" >"${_cph_k}.$$" && mv -f "${_cph_k}.$$" "${_cph_k}"
+        fi
+        cat "${_cph_k}"
+        return 0
+    fi
     _cph_f="${1}"
     shift
     # the words of the command's path in its usage lines: idiot, the cmd/

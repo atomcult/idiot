@@ -1,0 +1,266 @@
+arch set	#1	values
+arch status	#1	nothing
+arch unset	#1	nothing
+assertion check	#1	files
+assertion edit	#1	values
+assertion edit	#2	nothing
+assertion edit	--add	nothing
+assertion edit	--arch	values
+assertion edit	--cred	values
+assertion edit	--set	nothing
+assertion edit	--snap	nothing
+assertion edit	-k	nothing
+assertion edit	-o	files
+assertion fetch	#1	values
+assertion fetch	#2	nothing
+assertion fetch	--arch	values
+assertion fetch	--cred	values
+assertion fetch	-o	files
+assertion list	#1	values
+assertion list	#2	nothing
+assertion list	#3	nothing
+assertion list	--cred	values
+assertion list	--sequence	values
+assertion new	#1	values
+assertion new	--add	nothing
+assertion new	--arch	values
+assertion new	--cred	values
+assertion new	--delegate	nothing
+assertion new	--for	values
+assertion new	--from	files
+assertion new	--from-store	nothing
+assertion new	--name	values
+assertion new	--no-snap	values
+assertion new	--set	nothing
+assertion new	--snap	nothing
+assertion new	--storage	files
+assertion new	--views	files
+assertion new	-k	nothing
+assertion new	-o	files
+assertion push	#1	files
+assertion push	--cred	values
+assertion show	#1	files
+assertion sign	#1	files
+assertion sign	-k	nothing
+assertion sign	-o	files
+auth add	#1	nothing
+auth add	--channels	nothing
+auth add	--expires	nothing
+auth add	--permissions	values
+auth add	--snaps	nothing
+auth bind	#1	values
+auth export	#1	values
+auth export	--file	files
+auth export	-f	files
+auth import	#1	nothing
+auth import	#2	files
+auth keys	#1	values
+auth keys	#2	nothing
+auth keys	--cred	values
+auth list	#1	nothing
+auth remove	#1	values
+auth status	#1	nothing
+auth status	--cred	values
+auth unset	#1	nothing
+auth use	#1	values
+clean	#1	values
+doctor	#1	nothing
+example	#1	values
+example	--branch	nothing
+example	--dest	files
+example	--subdir	files
+example	--tag	nothing
+example add	#1	nothing
+example add	#2	nothing
+example clone	#1	values
+example clone	--branch	nothing
+example clone	--dest	files
+example clone	--subdir	files
+example clone	--tag	nothing
+example clone add	#1	nothing
+example clone clone	#1	nothing
+example clone drop	#1	nothing
+example clone list	#1	nothing
+example clone remove	#1	nothing
+example clone update	#1	nothing
+example drop	#1	values
+example list	#1	nothing
+example remove	#1	nothing
+example update	#1	values
+image build	#1	files
+image build	--channel	nothing
+image build	--cred	values
+image build	--snap	files
+image build	--user	files
+image build	--validation	values
+image build	-o	files
+init	#1	values
+inspect diff	#1	files
+inspect diff	#2	files
+inspect image	#1	files
+inspect image	--name	values
+inspect snap	#1	files
+inspect state	#1	files
+inspect state	--name	values
+inspect state	--view	values
+inspect state	-o	files
+kernel	#1	values
+kernel	#2	values
+kernel	--branch	nothing
+kernel	--dest	files
+kernel	--flavour	values
+kernel	--series	values
+lp set	#1	nothing
+lp status	#1	nothing
+lp unset	#1	nothing
+model add	#1	nothing
+model add	#2	nothing
+model list	#1	nothing
+model pick	#1	files
+model pick	-o	files
+model remove	#1	values
+model update	#1	values
+pkg files	#1	values
+pkg install	#1	nothing
+pkg install	#2	nothing
+pkg install	#3	nothing
+pkg install	#4	nothing
+pkg list	#1	nothing
+pkg outdated	#1	nothing
+pkg owner	#1	files
+pkg owner	#2	nothing
+pkg provides	#1	nothing
+pkg refresh	#1	nothing
+pkg remove	#1	values
+pkg search	#1	nothing
+pkg show	#1	values
+pkg show	#2	nothing
+pkg source add	#1	nothing
+pkg source add	#2	nothing
+pkg source add	#3	nothing
+pkg source add	#4	nothing
+pkg source add	--key	files
+pkg source list	#1	nothing
+pkg source remove	#1	values
+pkg upgrade	#1	nothing
+profile list	#1	nothing
+profile remove	#1	values
+profile save	#1	nothing
+profile save	--fields	values
+profile status	#1	nothing
+profile unset	#1	nothing
+profile use	#1	values
+prompt	#1	values
+prompt	--format	values
+prompt	--separator	nothing
+run	#1	nothing
+run	#2	nothing
+run	--which	nothing
+status	#1	nothing
+store add	#1	nothing
+store add	#2	nothing
+store browse	#1	nothing
+store browse	#2	nothing
+store browse	--arch	values
+store browse	--base	nothing
+store browse	--channel	nothing
+store browse	--confinement	values
+store browse	--cred	values
+store browse	--name	nothing
+store browse	--publisher	nothing
+store browse	--revision	nothing
+store browse	--search	nothing
+store browse	--since	nothing
+store browse	--status	nothing
+store browse	--type	values
+store browse	--version	nothing
+store channels	#1	nothing
+store channels	--arch	values
+store channels	--cred	values
+store check	#1	nothing
+store check	#2	nothing
+store check	--arch	values
+store check	--channel	values
+store check	--cred	values
+store import	#1	nothing
+store import	--cred	values
+store list	#1	nothing
+store list	--cred	values
+store members	#1	nothing
+store members	--cred	values
+store members	--role	values
+store metrics	#1	nothing
+store metrics	--cred	values
+store metrics	--from	nothing
+store metrics	--metric	values
+store metrics	--to	nothing
+store models	#1	nothing
+store models	--cred	values
+store remove	#1	values
+store search	#1	nothing
+store search	--arch	values
+store search	--category	nothing
+store search	--cred	values
+store signing-keys	#1	nothing
+store signing-keys	--cred	values
+store snaps	#1	nothing
+store snaps	--cred	values
+store status	#1	nothing
+store tracks	#1	nothing
+store tracks	--cred	values
+store unset	#1	nothing
+store use	#1	values
+version	#1	nothing
+vm	#1	values
+vm ack	#1	files
+vm ack	--name	values
+vm boot	#1	files
+vm boot	--arch	values
+vm boot	--cpus	nothing
+vm boot	--memory	nothing
+vm boot	--name	values
+vm boot	--port	nothing
+vm boot	--ssh-port	nothing
+vm boot	--state-dir	files
+vm boot	--user	files
+vm console	#1	values
+vm control	#1	values
+vm control	#2	files
+vm delete	#1	values
+vm install	#1	files
+vm install	--channel	nothing
+vm install	--cred	values
+vm install	--name	values
+vm install	--timeout	nothing
+vm list	#1	nothing
+vm logs	#1	nothing
+vm logs	--name	values
+vm logs	-n	nothing
+vm remodel	#1	files
+vm remodel	#2	files
+vm remodel	--name	values
+vm remodel	--timeout	nothing
+vm reset	#1	values
+vm scp	#1	files
+vm scp	#2	files
+vm scp	--name	values
+vm scp	--port	nothing
+vm snapshot	#1	values
+vm snapshot create	#1	nothing
+vm snapshot create	--name	values
+vm snapshot delete	#1	nothing
+vm snapshot delete	--name	values
+vm snapshot list	#1	nothing
+vm snapshot list	--name	values
+vm snapshot restore	#1	nothing
+vm snapshot restore	--name	values
+vm ssh	#1	nothing
+vm ssh	--name	values
+vm ssh	--port	nothing
+vm stop	#1	values
+vm stop	--timeout	nothing
+vm tpm	#1	values
+vm validate	#1	files
+vm validate	#2	nothing
+vm validate	--name	values
+vm vars	#1	values
