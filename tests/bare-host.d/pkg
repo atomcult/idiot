@@ -142,11 +142,13 @@ up=$!
 sleep 1
 pkill -KILL -f 'cmd/pkg/upgrade' 2>/dev/null || :
 wait "${up}" 2>/dev/null
+# (a command that takes the lock: list doesn't, so it never waits)
 for _ in $(seq 60); do
-	o="$(idiot pkg list 2>&1)" && ! printf '%s' "${o}" | grep -q 'try again in a moment' && break
+	o="$(idiot pkg install tmux 2>&1)" && rc=0 || rc=$?
+	printf '%s' "${o}" | grep -q 'try again in a moment' || break
 	sleep 1
 done
-idiot pkg list >/dev/null 2>&1 && o="$(idiot pkg install tmux 2>&1)" &&
+[ "${rc}" -eq 0 ] && idiot pkg list >/dev/null 2>&1 &&
 	! printf '%s' "${o}" | grep -qi 'lock' &&
 	ok "pkg: after a kill -9, list and install run, no lock to take over" ||
 	fail "pkg: after kill -9: ${o}"
