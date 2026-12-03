@@ -1,8 +1,8 @@
 //! Account details behind a credential.
 
-use super::{client, credential, error_message};
+use super::error_message;
+use super::query::{self, Auth};
 use crate::error::StoreError;
-use crate::store::SendRetrying;
 use reqwest::StatusCode;
 use serde_json::Value;
 
@@ -41,21 +41,19 @@ impl WhoAmI {
     }
 }
 
-/// Asks the store who `credential` belongs to.
+/// Asks the store who `credential` belongs to, refreshing its discharge
+/// with Ubuntu SSO and asking again once when the store says it has
+/// expired (as every other store query does).
 pub fn whoami(credential: &str) -> Result<WhoAmI, StoreError> {
-    let header = credential::auth_header(credential)?;
-    let resp = client()?
-        .get(WHOAMI_ENDPOINT)
-        .header("Authorization", header)
-        .header("Accept", "application/json")
-        .send_retrying()?;
-    match resp.status() {
+    let c = query::client()?;
+    let mut auth = Auth::new(credential);
+    let r = query::send(&c, Some(&mut auth), || {
+        c.get(WHOAMI_ENDPOINT).header("Accept", "application/json")
+    })?;
+    match r.status {
         StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN => Err(StoreError::Rejected),
-        s if s.is_success() => parse(&resp.json()?),
-        _ => {
-            let json: Value = resp.json().unwrap_or(Value::Null);
-            Err(StoreError::Store(error_message(&json)))
-        }
+        s if s.is_success() => parse(&r.json()),
+        _ => Err(StoreError::Store(error_message(&r.json()))),
     }
 }
 

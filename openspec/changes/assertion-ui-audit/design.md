@@ -21,7 +21,9 @@ On Lauren's machine, `lauren-brock`'s cache holds the right account but
 is older than the credential. `admin` (a credential paired with a brand
 store) has never had its account cached. Why its whoami fails isn't
 known yet. Finding out needs an authenticated call, which waits for her
-go-ahead.
+go-ahead. (Found later: both logins failed because idiot-store's whoami
+didn't refresh an expired discharge, unlike every other store query. It
+now goes through the shared refresh-and-retry path.)
 
 ## Goals / Non-Goals
 
