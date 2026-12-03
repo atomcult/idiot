@@ -2,11 +2,11 @@
 
 ## 1. The writer's bases and old format (sh)
 
-- [ ] 1.1 Refuse a base outside `core16`–`core26` (and below `core20` for a classic model) in `as_model_kind`, naming the bases; verify with a `tests/unit/` case for `--set base=bare --no-edit` failing and writing nothing
-- [ ] 1.2 Make `as_essentials` give header-style gadget and kernel lines for `core16` (`pc`, `pc-kernel`) and `core18` (`pc=18`, `pc-kernel=18`), with no console-conf; verify with unit cases printing the lines for each base on amd64 and arm64
-- [ ] 1.3 Write old-format models in `as_model_essentials` and `as_model_snap`: `gadget` and `kernel` headers, other snaps in `required-snaps`, no `grade`, no `base` for core16, and a refused channel or presence; verify with unit cases for the "core18 in the old format", "core16 has no base header" and "Other snaps in required-snaps" scenarios
-- [ ] 1.4 Convert formats in `as_sheet_derive` when the base crosses core18/core20; verify with a unit case editing a core26 draft to `--set base=core18`
-- [ ] 1.5 Update `skills/using-idiot/` and `assertion new --help` where they describe bases; run `make check` and commit (`feat(assertion): Canonical bases only, core16 and core18 in the old model format`)
+- [x] 1.1 Refuse a base outside `core16`–`core26` (and below `core20` for a classic model) in `as_model_kind`, naming the bases; verify with a `tests/unit/` case for `--set base=bare --no-edit` failing and writing nothing
+- [x] 1.2 Make `as_essentials` give header-style gadget and kernel lines for `core16` (`pc`, `pc-kernel`) and `core18` (`pc=18`, `pc-kernel=18`), with no console-conf; verify with unit cases printing the lines for each base on amd64 and arm64
+- [x] 1.3 Write old-format models in `as_model_essentials` and `as_model_snap`: `gadget` and `kernel` headers, other snaps in `required-snaps`, no `grade`, no `base` for core16, and a refused channel or presence; verify with unit cases for the "core18 in the old format", "core16 has no base header" and "Other snaps in required-snaps" scenarios
+- [x] 1.4 Convert formats in `as_sheet_derive` when the base crosses core18/core20; verify with a unit case editing a core26 draft to `--set base=core18`
+- [x] 1.5 Update `skills/using-idiot/` and `assertion new --help` where they describe bases; run `make check` and commit (`feat(assertion): Canonical bases only, core16 and core18 in the old model format`)
 
 ## 2. The essentials table
 

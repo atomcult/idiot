@@ -520,16 +520,91 @@ as_vs_snap() {
     as_put f revision "${_avs_rev}"
 }
 
+# The bases a model can have (Canonical's), newest first.
+AS_BASES='core26 core24 core22 core20 core18 core16'
+
+# Succeed when base $1 takes the old model format: gadget and kernel
+# headers and required-snaps instead of the snaps list, no grade.
+as_old_base() {
+    case "${1}" in
+    core16 | core18) return 0 ;;
+    esac
+    return 1
+}
+
+# The model's base is one of AS_BASES, core20 or later for a classic
+# model; fails (as_fail) naming them otherwise.
+as_model_base_check() {
+    _amb="$(as_get base || :)"
+    [ -n "${_amb}" ] || return 0
+    case " ${AS_BASES} " in
+    *" ${_amb} "*) ;;
+    *)
+        as_fail base "'${_amb}' isn't a base a model can have — core16, core18, core20, core22, core24 or core26"
+        return 1
+        ;;
+    esac
+    if [ "${as_classic:-0}" -eq 1 ] && as_old_base "${_amb}"; then
+        as_fail base "a classic model's base is core20 or later, not ${_amb}"
+        return 1
+    fi
+}
+
+# The model's base changed from $1 to $2 (edit, --from, plain mode): the
+# old base's snap and its proposed gadget and kernel (still in the
+# proposed channel) go, for as_model_essentials to propose the new
+# base's. From the old format, grade comes back as signed and the snaps
+# required-snaps gave (no id or type) are looked up.
+as_model_rebase() {
+    [ -n "${1}" ] && [ -n "${2}" ] && [ "${1}" != "${2}" ] || return 0
+    ! as_snap_names | grep -qx -- "${1}" || as_drop_snap "${1}"
+    as_essentials "${1}" | awk '($1 == "gadget" || $1 == "kernel") && NF == 3 { print $2, $3 }' \
+        >"${work}/rebase"
+    while read -r _amr_n _amr_c; do
+        [ "$(as_snap_field "${_amr_n}" default-channel)" != "${_amr_c}" ] || as_drop_snap "${_amr_n}"
+    done <"${work}/rebase"
+    # a proposed extra (console-conf) still in the old base's channel moves
+    # to the new base's, or goes when the new base proposes none
+    as_essentials "${1}" | awk '$1 == "extra" { print $2, $3 }' >"${work}/rebase"
+    while read -r _amr_n _amr_c; do
+        [ "$(as_snap_field "${_amr_n}" default-channel)" = "${_amr_c}" ] || continue
+        _amr_p="$(as_snap_field "${_amr_n}" presence)"
+        _amr_to="$(as_essentials "${2}" | awk -v n="${_amr_n}" '$1 == "extra" && $2 == n { print $3 }')"
+        as_drop_snap "${_amr_n}"
+        [ -z "${_amr_to}" ] || as_model_snap "${_amr_n}" "${_amr_to}" '' "${_amr_p}" ||
+            as_keep_snap "${_amr_n}" "${_amr_to}" '' "${_amr_p}"
+    done <"${work}/rebase"
+    as_old_base "${1}" && ! as_old_base "${2}" || return 0
+    as_has grade || as_set grade signed
+    as_snap_names | while IFS= read -r _amr_n; do
+        [ -n "$(as_snap_field "${_amr_n}" id)" ] || printf '%s\n' "${_amr_n}"
+    done >"${work}/rebase"
+    while IFS= read -r _amr_n; do
+        _amr_p="$(as_snap_field "${_amr_n}" presence)"
+        as_model_snap "${_amr_n}" '' '' "${_amr_p}" || as_keep_snap "${_amr_n}" ''
+    done <"${work}/rebase"
+}
+
 # The essential snaps for base $1 on ${as_arch}: "role name channel" lines
 # (no name: ask, no default). A classic model's gadget and kernel are
 # optional ("gadget?", "kernel?"), with no default. An Ubuntu Core model on
 # core24 or later also gets console-conf, optional, in the base's track
-# (an "extra" line: see as_model_extra).
+# (an "extra" line: see as_model_extra). core16 and core18 (the old
+# format) get only a gadget and a kernel: core18's in its track, core16's
+# in latest (pc and pc-kernel have no 16 track).
 as_essentials() {
     _ae_track="${1#core}"
     case "${_ae_track}" in
     '' | *[!0-9]*) _ae_track='' ;;
     esac
+    if as_old_base "${1}"; then
+        [ "${_ae_track}" = 18 ] || _ae_track=latest
+        case "${as_arch}" in
+        amd64) printf 'gadget pc %s/stable\nkernel pc-kernel %s/stable\n' "${_ae_track}" "${_ae_track}" ;;
+        *) printf 'gadget\nkernel\n' ;;
+        esac
+        return 0
+    fi
     printf 'snapd snapd latest/stable\n'
     printf 'base %s latest/stable\n' "${1}"
     if [ "${as_classic:-0}" -eq 1 ]; then
@@ -845,9 +920,7 @@ as_editor() {
 # unless no_edit is 1, open it in the editor until it passes the check or
 # the user gives up (exit 1, nothing written).
 as_build() {
-    _ab_h="$(helper idiot-helper)" || exit 1
-    "${_ab_h}" draft write "${1}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
-        die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+    as_draft_write "${1}" check
     if [ "${no_edit:-0}" -eq 1 ] || [ "${as_asking}" -eq 0 ]; then
         as_check "${work}/draft.json" ||
             die "the draft has errors — nothing written"
@@ -864,6 +937,100 @@ as_build() {
         n* | N*) die "nothing written" ;;
         esac
     done
+}
+
+# The records as draft write takes them for a core16 or core18 model (the
+# old format), on stdout: the gadget and kernel snaps as the gadget and
+# kernel headers (name=track, no track for latest), the other snaps but
+# snapd, the base and core as required-snaps, and no grade or
+# storage-safety; core16 has no base header. What the old format can't
+# hold (an optional snap, a channel) goes to ${work}/old.problems as
+# "<where>\t<message>" lines.
+as_old_records() {
+    awk -F '\t' -v OFS='\t' -v probs="${work}/old.problems" '
+        function entry(r) { return r == "s" || r == "v" || r == "h" || r == "l" }
+        NR == FNR {
+            if ($1 == "h" && $2 == "base") base = $3
+            if (entry($1)) cur = ($1 == "s") ? $2 : ""
+            if ($1 == "s") names[++n] = $2
+            if ($1 == "f" && cur != "") F[cur, $2] = $3
+            next
+        }
+        entry($1) { cur = ($1 == "s") ? $2 : "" }
+        $1 == "s" || ($1 == "f" && cur != "") { next }
+        $1 == "x" && index($2, "snaps[") == 1 { next }
+        $1 == "h" && ($2 == "grade" || $2 == "storage-safety") { next }
+        $1 == "h" && $2 == "base" && base == "core16" { next }
+        $1 == "l" && $2 == "required-snaps" { next }
+        { print }
+        END {
+            printf "" >probs
+            for (i = 1; i <= n; i++) {
+                s = names[i]; t = F[s, "type"]; ch = F[s, "default-channel"]
+                track = ch; sub(/\/.*/, "", track)
+                if (track == "latest" || track == "stable" || track == "candidate" ||
+                    track == "beta" || track == "edge") track = ""
+                if (t == "snapd" || s == "snapd" || t == "base" || s == base ||
+                    t == "core" || s == "core") continue
+                if (t == "gadget" || t == "kernel") {
+                    print "h", t, s (track == "" ? "" : "=" track)
+                    continue
+                }
+                print "l", "required-snaps", s
+                if (F[s, "presence"] == "optional")
+                    print "required-snaps", "a " base " model can'"'"'t make " s " optional (the old model format)" >probs
+                if (ch != "" && ch != "latest/stable" && ch != "stable")
+                    print "required-snaps", "a " base " model can'"'"'t give " s " a channel (the old model format): " ch >probs
+            }
+        }' "${as_rec}" "${as_rec}"
+}
+
+# Records file $1 (a model's), read from a draft in the old format (no
+# snaps, a gadget or kernel header), back as the writer keeps them: the
+# gadget, kernel and required-snaps as snaps, and base core16 when there
+# is none. Other drafts are left as they are.
+as_from_old_records() {
+    awk -F '\t' '$1 == "s" { s = 1 } $1 == "h" && ($2 == "gadget" || $2 == "kernel") { g = 1 }
+        END { exit !(g && !s) }' "${1}" || return 0
+    awk -F '\t' -v OFS='\t' '
+        function snap(n, t, ch, p) {
+            out[++k] = "s\t" n
+            if (t != "") out[++k] = "f\ttype\t" t
+            out[++k] = "f\tdefault-channel\t" ch
+            if (p != "") out[++k] = "f\tpresence\t" p
+        }
+        function track(v,   i) {
+            i = index(v, "=")
+            return i ? substr(v, i + 1) "/stable" : "latest/stable"
+        }
+        function name(v,   i) { i = index(v, "="); return i ? substr(v, 1, i - 1) : v }
+        $1 == "h" && $2 == "base" { base = 1 }
+        $1 == "h" && ($2 == "gadget" || $2 == "kernel") { snap(name($3), $2, track($3), ""); next }
+        $1 == "l" && $2 == "required-snaps" { snap($3, "", "latest/stable", "required"); next }
+        { print }
+        END {
+            if (!base) print "h", "base", "core16"
+            for (i = 1; i <= k; i++) print out[i]
+        }' "${1}" >"${1}.new" && mv "${1}.new" "${1}"
+}
+
+# Write the records as ${work}/draft.json (draft write, type $1): a core16
+# or core18 model in the old format (as_old_records). With $2 = check,
+# what the old format can't hold is a problem (as_fail).
+as_draft_write() {
+    _adw_h="$(helper idiot-helper)" || exit 1
+    _adw_in="${as_rec}"
+    if [ "${1}" = model ] && as_old_base "$(as_get base || :)"; then
+        as_old_records >"${work}/records.old"
+        _adw_in="${work}/records.old"
+        if [ "${2:-}" = check ]; then
+            while IFS="${AS_TAB}" read -r _adw_at _adw_m; do
+                as_fail "${_adw_at}" "${_adw_m}" || :
+            done <"${work}/old.problems"
+        fi
+    fi
+    "${_adw_h}" draft write "${1}" <"${_adw_in}" >"${work}/draft.json" 2>"${work}/write.err" ||
+        die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
 }
 
 # Write draft $1 to $2 (- for stdout): through a temporary file beside it,
@@ -1172,7 +1339,21 @@ as_model_headers() {
     as_arch="$(as_get architecture)"
     as_model_kind
     as_header base "Base" core26 1
-    as_header grade "Grade (dangerous, signed or secured)" signed 1
+    as_model_base_check || :
+    # edit or --from: the base the source had (core16 when it had none)
+    if [ -f "${work}/source.records" ] && [ "${as_ui}" != sheet ]; then
+        as_model_rebase "$(awk -F '\t' '$1 == "h" && $2 == "base" { b = $3 } END { print b }' \
+            "${work}/source.records")" "$(as_get base || :)"
+    fi
+    if as_old_base "$(as_get base || :)"; then
+        if as_is_given grade; then
+            as_fail grade "a $(as_get base) model has no grade (the old model format)" || :
+        fi
+        as_unset grade
+        as_unset storage-safety
+    else
+        as_header grade "Grade (dangerous, signed or secured)" signed 1
+    fi
     # the global store has no store header
     if [ -n "${UBUNTU_STORE_ID:-}" ] || as_has store; then
         as_header store "Store" "${UBUNTU_STORE_ID:-}"
@@ -1582,6 +1763,7 @@ as_source_read() {
     as_src_keys="$(printf '%s' "${_asr_o}" | cut -f 3)"
     as_src_rev="$(printf '%s' "${_asr_o}" | cut -f 4)"
     sed '/^[to]\t/d' "${work}/source.read" >"${work}/source.records"
+    [ "${as_src_type}" != model ] || as_from_old_records "${work}/source.records"
 }
 
 # Say on stderr which assertion the draft starts from.
@@ -1734,6 +1916,9 @@ as_sheet_derive() {
             as_drop_snap "${as_sheet_base}"
         fi
         as_sheet_base="${_asd_base}"
+        as_model_base_check || :
+        # back from the old format (the sheet brings it back itself)
+        as_old_base "${_asd_base}" || as_has grade || as_set grade signed
         as_model_essentials
         ;;
     system-user) as_su_format ;;
@@ -1808,8 +1993,7 @@ as_sheet() {
     _as_kept="$(as_kept_list)"
     _as_accounts="$(shell_quote "${IDIOT_ROOT}/cmd/auth/list") --tsv --fetch"
     while :; do
-        "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
-            die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        as_draft_write "${as_type}"
         _as_rc=0
         "${_as_h}" ui draft "${work}/draft.json" --type "${as_type}" --mode "${as_mode}" \
             --arch "${as_arch}" --choices "${work}/choices" \
@@ -1833,13 +2017,13 @@ as_sheet() {
         "${_as_h}" draft read "${work}/sheet.json" >"${work}/sheet.read" 2>"${work}/write.err" ||
             die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
         sed '/^[to]\t/d' "${work}/sheet.read" >"${as_rec}"
+        [ "${as_type}" != model ] || as_from_old_records "${as_rec}"
         : >"${work}/store.tsv"
         : >"${work}/pending"
         as_sheet_switch
         as_sheet_fill
         as_sheet_derive
-        "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
-            die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        as_draft_write "${as_type}" check
         if ! grep -q '^error' "${work}/store.tsv" &&
             "${_as_h}" draft check "${work}/draft.json" >/dev/null 2>&1; then
             break
@@ -1853,7 +2037,6 @@ as_sheet() {
     none) as_unset password ;;
     esac
     as_sheet_warnings
-    "${_as_h}" draft write "${as_type}" <"${as_rec}" >"${work}/draft.json" 2>"${work}/write.err" ||
-        die "$(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+    as_draft_write "${as_type}"
     as_check "${work}/draft.json" || die "the draft has errors — nothing written"
 }

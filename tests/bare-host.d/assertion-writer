@@ -60,6 +60,27 @@ idiot assertion check bad.json 2>"${work}/err" && _rc=0 || _rc=$?
 	ok "assertion check: a bad draft exits 1 naming the snap" ||
 	fail "assertion check: bad: rc ${_rc}, $(cat "${work}/err")"
 
+# core16 and core18: the old model format; only Canonical's bases
+idiot assertion new model --set model=old --set brand-id=abcDEF123 --set base=core18 \
+	--snap hello --arch amd64 --no-edit -o - >old18.json 2>"${work}/err" </dev/null
+grep -q '"gadget": "pc=18"' old18.json && grep -q '"kernel": "pc-kernel=18"' old18.json &&
+	grep -q '"hello"' old18.json && ! grep -qE '"(snaps|grade)"' old18.json &&
+	idiot assertion check old18.json 2>/dev/null &&
+	ok "assertion new model: core18 in the old format (gadget, kernel, required-snaps; no grade)" ||
+	fail "assertion new model: core18: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+idiot assertion new model --set model=old --set brand-id=abcDEF123 --set base=core16 \
+	--arch amd64 --no-edit -o - >old16.json 2>"${work}/err" </dev/null
+grep -q '"gadget": "pc"' old16.json && ! grep -qE '"(base|snaps|grade)"' old16.json &&
+	ok "assertion new model: core16 has no base header" ||
+	fail "assertion new model: core16: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+idiot assertion edit old18.json --set base=core26 --no-edit -o - >back26.json 2>"${work}/err" </dev/null
+grep -q '"default-channel": "26/stable"' back26.json && grep -q '"grade": "signed"' back26.json &&
+	grep -q '"name": "hello"' back26.json && idiot assertion check back26.json 2>/dev/null &&
+	ok "assertion edit: core18 to core26 brings back the snaps list, looked up" ||
+	fail "assertion edit: core18 to core26: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+fails "new: not a Canonical base" 'core16, core18, core20' \
+	new model --set model=kiosk --set brand-id=abcDEF123 --set base=bare --no-edit -o -
+
 # Ubuntu Core vs classic models, and validation-set components (offline)
 sed '/"type": "model",/a\  "classic": "true",' kiosk.json >classic-nodist.json
 idiot assertion check classic-nodist.json 2>"${work}/err" && _rc=0 || _rc=$?

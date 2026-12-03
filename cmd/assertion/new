@@ -54,6 +54,10 @@ usage() {
 	say "asks for each header line by line instead (--no-edit also skips the editor)."
 	say "Without a terminal it takes the options and defaults, asking nothing."
 	echo >&2
+	say "A model's base is core16 to core26 (core20 or later for a classic model)."
+	say "core16 and core18 models are written in the old format: gadget and kernel"
+	say "headers (pc=18), other snaps in required-snaps, and no grade."
+	echo >&2
 	say "With --from or --from-store, another assertion's snaps and headers are"
 	say "the defaults; its identity (authority, brand or account, name, revision,"
 	say "times; a system-user's username, email and password) is not."
