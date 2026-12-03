@@ -26,4 +26,4 @@
 - [x] 4.1 `make check` and `make test` pass
 - [x] 4.2 `grep -rn` for the ten old names outside `openspec/changes/archive` finds only the delta specs and the removed-requirement migration text
 - [x] 4.3 `openspec validate remove-legacy-aliases --strict` passes
-- [ ] 4.4 After a rebuild: `tests/bare-host` with the `help` and `inspect` checks passes
+- [x] 4.4 After a rebuild: `tests/bare-host` with the `help` and `inspect` checks passes (v0.12.0+git7: 812/818; the 6 failures are pkg's PPA check, a 503 from ppa.launchpadcontent.net)
