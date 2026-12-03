@@ -42,10 +42,13 @@ for check in "$@"; do
 	t="$(mktemp -d)" || exit 1
 	mkdir -p "${t}/home" "${t}/data" "${t}/cache" "${t}/run"
 	chmod 700 "${t}/run"
+	# a check that exits non-zero (a syntax error, set -u, a crash) fails
+	# even when it printed nothing: the pipeline would hide its status
 	(cd "${t}" && env -i PATH="${PATH}" TERM=dumb NO_COLOR=1 LANG=C.UTF-8 \
 		HOME="${t}/home" IDIOT_DATA_HOME="${t}/data" IDIOT_CACHE_DIR="${t}/cache" \
 		XDG_RUNTIME_DIR="${t}/run" UNIT="${unit}" ROOT="${root}" TMPDIR="${t}" \
-		sh "${check}" 2>&1) | tee -a "${log}" | show
+		sh "${check}" 2>&1 || printf 'FAIL  %s exited %s\n' "${check##*/}" "$?") |
+		tee -a "${log}" | show
 	rm -rf "${t:?}"
 done
 
