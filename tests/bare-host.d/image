@@ -101,8 +101,9 @@ if installed core; then
 		idiot inspect image kiosk.img 2>&1 | grep -q 'Model: *xyz/kiosk' &&
 		ok "image: --user seeds systems/<label>/auto-import.assert, and inspect image still reads it" ||
 		fail "image: --user: rc ${rc}, ${o}"
-	refused "--user with a signed model names vm boot --user" "idiot vm boot --user" --user ada.assert signed.model
+	# the existing output would be refused first
 	rm -f kiosk.img
+	refused "--user with a signed model names vm boot --user" "idiot vm boot --user" --user ada.assert signed.model
 else
 	ok "image: --user checks skipped (needs idiot+core)"
 fi

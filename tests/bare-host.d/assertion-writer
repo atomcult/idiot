@@ -409,8 +409,9 @@ printf '%s' "${out}" | grep -q '"type": "confdb-schema"' && printf '%s' "${out}"
 	printf '%s' "${out}" | grep -q '"min": 1' && printf '%s' "${out}" | grep -q '"wifi-setup"' &&
 	ok "assertion new confdb-schema: a draft from --views and --storage, numbers kept" ||
 	fail "assertion new confdb-schema: $(printf '%s' "${out}" | head -n 3 | tr '\n' ' ') $(cat "${work}/err")"
-fails "new confdb-schema: no views" 'pass --views <file>' new confdb-schema --set account-id=abcDEF123 --set name=network --no-edit
+# before fails, which sets out
 printf '%s\n' "${out}" >network.json
+fails "new confdb-schema: no views" 'pass --views <file>' new confdb-schema --set account-id=abcDEF123 --set name=network --no-edit
 sed 's/"read-write"/"readwrite"/' network.json >bad-access.json
 fails "check: a confdb rule's access" 'access must be read, write or read-write' check bad-access.json
 sed 's/"storage": "wifi.ssid"/"request": "x"/' network.json >no-storage.json
