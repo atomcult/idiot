@@ -2,8 +2,8 @@
 
 ## 1. The architecture check
 
-- [ ] 1.1 In `snap/local/check-components`, add the ELF scan as a function with a `--elf <dir> <arch>` entry point. It covers programs and shared objects (e_type 2 or 3) under `bin`, `sbin`, `libexec` and `lib`, excluding `lib/firmware` and `share/`. Each one's e_machine must be 62, 183, 40 or 243 for amd64, arm64, armhf or riscv64; mismatches are printed as `path: <machine name>`, and the scan fails if there are any. Call it after a pack on the unpacked snap and on each `idiot+*.comp` beside it. Verify: `snap/local/check-components` on the current amd64 snap still passes.
-- [ ] 1.2 Add `tests/unit/check-components-elf.sh`. It writes 20-byte ELF headers (e_type and e_machine set) into a temporary tree: a matching program, a wrong-machine one in `lib/idiot/libexec`, one under `usr/share/qemu`, and one in `lib/firmware`. `--elf <dir> riscv64` must fail naming only the libexec file and `x86-64`, and must pass once that file is removed. `make check` passes; commit `build(snap): check-components checks each binary's architecture`.
+- [x] 1.1 In `snap/local/check-components`, add the ELF scan as a function with a `--elf <dir> <arch>` entry point. It covers programs and shared objects (e_type 2 or 3) under `bin`, `sbin`, `libexec` and `lib`, excluding `lib/firmware` and `share/`. Each one's e_machine must be 62, 183, 40 or 243 for amd64, arm64, armhf or riscv64; mismatches are printed as `path: <machine name>`, and the scan fails if there are any. Call it after a pack on the unpacked snap and on each `idiot+*.comp` beside it. Verify: `snap/local/check-components` on the current amd64 snap still passes.
+- [x] 1.2 Add `tests/unit/check-components-elf.sh`. It writes 20-byte ELF headers (e_type and e_machine set) into a temporary tree: a matching program, a wrong-machine one in `lib/idiot/libexec`, one under `usr/share/qemu`, and one in `lib/firmware`. `--elf <dir> riscv64` must fail naming only the libexec file and `x86-64`, and must pass once that file is removed. `make check` passes; commit `build(snap): check-components checks each binary's architecture`.
 
 ## 2. Cross-building the snap
 

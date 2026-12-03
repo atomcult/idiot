@@ -125,16 +125,26 @@ and it depends on the build machine's kernel setup.
 ### Architecture check in check-components
 
 `check-components` unpacks the snap, and each `idiot+*.comp` beside it,
-into its work directory. It looks at ELF files that are programs or
-shared objects (e_type 2 or 3) under a `bin`, `sbin`, `libexec` or `lib`
-directory, excluding `lib/firmware` and anything under `share/`. Each
-one's e_machine (`od -j18 -N2`, as `patchelf-host` reads it) must be the
-snap's architecture's: 62, 183, 40 or 243. The four architectures are all
-little-endian, and the offset is the same for 32- and 64-bit ELF.
+into its work directory. It checks ELF programs and shared objects
+(e_type 2 or 3), choosing them the way `patchelf-host` chooses what to
+patch:
 
-It prints each mismatch with its path and architecture name, then fails.
-The scan is a function with a `--elf <dir> <arch>` entry point, so a unit
-test can run it on a directory of made-up ELF headers without a snap.
+- any of them under a `bin`, `sbin` or `libexec` directory;
+- shared objects (`*.so`, `*.so.*`) under a `lib` directory;
+- anything else under `lib` that has a loader (a PT_INTERP program
+  header, read with `od` like the rest).
+
+Static files that aren't shared objects are left out (OpenSBI's
+`fw_dynamic.elf` sits in `usr/lib/<triplet>/opensbi`), and so are
+`share/` and `lib/firmware`.
+
+Each checked file's e_machine (`od -j18 -N2`, as `patchelf-host` reads
+it) must be the snap's architecture's: 62, 183, 40 or 243. The four
+architectures are all little-endian, and the offset is the same for 32-
+and 64-bit ELF. It prints each mismatch with its path and architecture
+name, then fails. The scan is a function with a `--elf <dir> <arch>`
+entry point, so a unit test can run it on hand-made ELF files without a
+snap.
 
 **Why not `file` or `readelf`:** check-components runs on the build
 machine after a pack, and `od` is everywhere.

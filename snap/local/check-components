@@ -1,6 +1,7 @@
 #!/bin/sh
 # snap/local/check-components - check a built snap's component indexes
 # Usage: check-components <idiot_*.snap>
+#        check-components --elf <dir> <arch>   (the architecture check alone)
 #
 # Every tool the bundled-tools spec promises for the snap's architecture
 # must be in its component's index (lib/idiot/share/components/<name>),
@@ -8,10 +9,97 @@
 # that snapcraft.yaml's base is the one patchelf-host and common.sh name,
 # that the snap's host fzf runs from that base (when it is installed here),
 # and that idiot pkg's indexes are in the pkg component (idiot+pkg.comp
-# beside the snap, when there is one), not the snap. Run after `snapcraft
-# pack`.
+# beside the snap, when there is one), not the snap. Every program and
+# shared library in the snap and in each component beside it must be for
+# the snap's architecture (a cross build's mistake would be the build
+# machine's). Run after `snapcraft pack`.
 
 set -eu
+
+# machine_name <e_machine>: its name, as file(1) says it
+machine_name() {
+	case "${1}" in
+	62) echo x86-64 ;;
+	183) echo aarch64 ;;
+	40) echo arm ;;
+	243) echo riscv64 ;;
+	3) echo x86 ;;
+	8) echo mips ;;
+	15) echo parisc ;;
+	21) echo ppc64 ;;
+	22) echo s390 ;;
+	*) echo "machine ${1}" ;;
+	esac
+}
+
+# u <file> <offset> <bytes>: the little-endian unsigned number there
+u() {
+	od -An -tu"${3}" -j"${2}" -N"${3}" "${1}" 2>/dev/null | tr -d ' '
+}
+
+# has_interp <file> <class>: succeed if ELF file <file> (class 1: 32-bit,
+# 2: 64-bit) has a PT_INTERP program header: a program, with a loader
+has_interp() {
+	if [ "${2}" = 2 ]; then
+		_off="$(u "${1}" 32 8)" _ent="$(u "${1}" 54 2)" _n="$(u "${1}" 56 2)"
+	else
+		_off="$(u "${1}" 28 4)" _ent="$(u "${1}" 42 2)" _n="$(u "${1}" 44 2)"
+	fi
+	_i=0
+	while [ "${_i}" -lt "${_n:-0}" ]; do
+		[ "$(u "${1}" $((_off + _i * _ent)) 4)" != 3 ] || return 0
+		_i=$((_i + 1))
+	done
+	return 1
+}
+
+# elf_scan <dir> <arch>: print each program or shared library in <dir>
+# that isn't for snap architecture <arch> ("<path>: <machine>"); fail if
+# there is one. Checked, as patchelf-host patches them: ELF files under a
+# bin, sbin or libexec directory, shared objects (*.so, *.so.*) under a
+# lib directory, and anything else under lib that has a loader. Static
+# files that aren't shared objects are left out (OpenSBI's fw_dynamic.elf
+# under usr/lib, a guest's firmware), as is all of share/ and lib/firmware.
+elf_scan() {
+	case "${2}" in
+	amd64) _want=62 ;;
+	arm64) _want=183 ;;
+	armhf) _want=40 ;;
+	riscv64) _want=243 ;;
+	*)
+		echo "unknown architecture: ${2}"
+		return 1
+		;;
+	esac
+	_dir="${1}"
+	_bad="$(find "${_dir}" -type f \( -path '*/bin/*' -o -path '*/sbin/*' -o -path '*/libexec/*' -o -path '*/lib/*' \) \
+		! -path '*/share/*' ! -path '*/lib/firmware/*' | while IFS= read -r _f; do
+		# the ELF header: magic and class, then (all four are little-endian)
+		# e_type at 16 and e_machine at 18, for 32- and 64-bit files alike
+		# shellcheck disable=SC2046 # twenty numbers, split on purpose
+		set -- $(od -An -tu1 -N20 "${_f}" 2>/dev/null)
+		[ "$#" -eq 20 ] && [ "${1}" = 127 ] && [ "${2}" = 69 ] && [ "${3}" = 76 ] && [ "${4}" = 70 ] || continue
+		_class="${5}"
+		_type=$((${17} + ${18} * 256))
+		[ "${_type}" -eq 2 ] || [ "${_type}" -eq 3 ] || continue
+		_m=$((${19} + ${20} * 256))
+		[ "${_m}" -ne "${_want}" ] || continue
+		case "${_f}" in
+		*/bin/* | */sbin/* | */libexec/* | *.so | *.so.*) ;;
+		*) has_interp "${_f}" "${_class}" || continue ;;
+		esac
+		printf '%s: %s\n' "${_f#"${_dir}"/}" "$(machine_name "${_m}")"
+	done)"
+	[ -z "${_bad}" ] || {
+		printf '%s\n' "${_bad}"
+		return 1
+	}
+}
+
+if [ "${1:-}" = --elf ]; then
+	elf_scan "${2:?usage: check-components --elf <dir> <arch>}" "${3:?usage: check-components --elf <dir> <arch>}"
+	exit
+fi
 
 snap="${1:?usage: check-components <snap file>}"
 # the architecture it was built for decides what it can have
@@ -94,5 +182,31 @@ if [ -f "${comp}" ]; then
 	done
 fi
 [ "${rc}" -ne 0 ] || echo "host/bin/fzf; archive keyring; pkg indexes in the component: ok"
+
+# every binary is for the snap's architecture: the snap's, and each
+# component's beside it
+elf_rc=0
+unsquashfs -q -d "${work}/all" "${snap}" >/dev/null 2>&1 || :
+out="$(elf_scan "${work}/all" "${arch}")" || {
+	printf '%s\n' "${out}" | sed 's/^/snap: /'
+	elf_rc=1
+}
+for comp in "$(dirname "${snap}")"/idiot+*.comp; do
+	[ -f "${comp}" ] || continue
+	name="${comp##*/idiot+}"
+	name="${name%.comp}"
+	rm -rf "${work:?}/comp"
+	unsquashfs -q -d "${work}/comp" "${comp}" >/dev/null 2>&1 || :
+	out="$(elf_scan "${work}/comp" "${arch}")" || {
+		printf '%s\n' "${out}" | sed "s/^/${name}: /"
+		elf_rc=1
+	}
+done
+if [ "${elf_rc}" -eq 0 ]; then
+	echo "binaries: all ${arch}"
+else
+	echo "binaries: some aren't ${arch} (above)"
+	rc=1
+fi
 rm -rf "${work:?}"
 exit "${rc}"
