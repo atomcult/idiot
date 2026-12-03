@@ -358,11 +358,23 @@ pair credentials with stores.
 ### Requirement: Fetching an assertion from the store
 `idiot assertion fetch <type> [<key>...]` SHALL fetch one assertion from
 the store's assertions service and accept these forms:
-- `account <account-id>`;
-- `account-key <sha3-384>`;
+- `account [<account-id>]`, the account of the credential in use (`--cred`,
+  else the active one) when none is given: from its cached account status,
+  else from one account request; failing before contacting the store when
+  there is no credential;
+- `account-key <sha3-384>` or `account-key <name>`: a name is looked up
+  first among this machine's keys (`snap keys`), then among the Model
+  Service signing keys idiot has listed for the active store's brand (see
+  "Model Service models and signing keys"), without contacting the store;
+  an unknown name SHALL fail naming both places;
 - `store [<store-id>]`, the active store's ID (`UBUNTU_STORE_ID`) when
   none is given, failing before contacting the store when neither is set;
-- `model <brand-id>/<model>`;
+- `model <brand>/<model>`, where `<brand>` is an account ID, a saved
+  credential's name (its cached account), an account username a saved
+  credential's cached account status has, or a saved store's name whose
+  brand idiot has looked up; resolved without contacting the store, in that
+  order. A word that matches more than one account SHALL fail listing the
+  matches;
 - `snap-declaration <snap-name>`, the snap-id looked up in the active store
   (`UBUNTU_STORE_ID`, else the global store);
 - `snap-revision <snap-name> <revision>`, the revision's SHA3-384 looked up
@@ -459,6 +471,22 @@ host command.
 - **WHEN** the user runs `idiot assertion fetch account canonical --cred nope` and no credential `nope` is saved
 - **THEN** the command fails with `credentials 'nope' not found` and contacts nothing
 
+#### Scenario: My own account
+- **WHEN** the active credential `work` has the cached account `abcDEF123` and the user runs `idiot assertion fetch account`
+- **THEN** the account assertion for `abcDEF123` is fetched, with no whoami request
+
+#### Scenario: A key by name
+- **WHEN** `snap keys` lists `brand-key` with SHA3-384 `Xy12…` and the user runs `idiot assertion fetch account-key brand-key`
+- **THEN** the account-key with `public-key-sha3-384` `Xy12…` is fetched
+
+#### Scenario: An unknown key name
+- **WHEN** no local key and no listed signing key is named `nope`
+- **THEN** `idiot assertion fetch account-key nope` fails before contacting the store, naming `snap keys` and `idiot store signing-keys`
+
+#### Scenario: A brand by credential or store name
+- **WHEN** credential `work` has the cached account `abcDEF123`, and saved store `iot` has the looked-up brand `SgO2EXiK`
+- **THEN** `fetch model work/kiosk` fetches `brand-id=abcDEF123`, and `fetch model iot/nas` fetches `brand-id=SgO2EXiK`
+
 ### Requirement: Fetched assertion output
 By default `idiot assertion fetch` SHALL print on stdout the summary and
 signature status `idiot assertion show` prints for the fetched stream,
@@ -554,6 +582,79 @@ nothing in the store.
 #### Scenario: Global store
 - **WHEN** no store is active
 - **THEN** the command fails saying the global store has no member list
+
+### Requirement: Model Service models and signing keys
+`idiot store models` SHALL print on stdout the models registered in the
+active store's Model Service: one per line, sorted by name, with the
+name and series. `idiot store signing-keys` SHALL print the Model
+Service's signing keys the same way, with each key's name and SHA3-384.
+- `--tsv` SHALL print the same fields tab-separated, with no heading.
+- `--cred <name>` SHALL choose the account, as for other store queries.
+- With the global store active, each SHALL fail saying the global store
+  has no Model Service.
+
+The brand looked up SHALL be the store's brand account, not its store ID.
+The command SHALL record it with the saved store, so later lookups and
+`fetch model <store>/…` need no store request.
+
+The requests SHALL ask the Model Service only for the fields listed: a
+model's name and series, and a key's name and SHA3-384. A model's API key
+and the people who created or changed an entry SHALL never be requested,
+printed or stored.
+
+They SHALL record what they list for completion (see "Assertion keys from
+the cache" in shell-completion).
+
+A store whose brand has no Model Service SHALL fail saying so. A refused
+token SHALL fail the same way as an expired one (see "The Model Service
+token"). Both commands SHALL be host commands, SHALL change nothing in
+the store, and SHALL never print a credential or token.
+
+#### Scenario: Models listed
+- **WHEN** store `IoTh4moam7vahMab9coo` (brand `SgO2EXiK2bwgtciB1mNjMYM6zcljwXZt`) is active, idiot has a valid Model Service token, and the user runs `idiot store models`
+- **THEN** stdout lists each model's name and series, such as `iotdevice-model  16`, and nothing about API keys or creators
+
+#### Scenario: Signing keys listed
+- **WHEN** the user runs `idiot store signing-keys --tsv` for the same store
+- **THEN** stdout has the line `serial-key<TAB>hQclOJhY…` with the key's whole SHA3-384
+
+#### Scenario: Global store
+- **WHEN** no store is active and the user runs `idiot store models`
+- **THEN** it fails saying the global store has no Model Service, without contacting the store
+
+### Requirement: The Model Service token
+The Model Service lookups SHALL use a Model Service token kept per
+account in `IDIOT_AUTH_DIR`. It SHALL be written atomically with mode
+0600, with its expiry beside it, and SHALL never be printed, logged,
+put in the environment or passed on a command line.
+
+When the account has no token, or it has expired:
+- **On a terminal,** the lookup SHALL log in for it: the same login card
+  as `idiot auth add`, for the account's Ubuntu One login, asking for
+  `store_admin` only and expiring after one day. That login SHALL be
+  used at once to read the store's brand account and to get the token,
+  and then SHALL be discarded, never saved as a credential.
+- **Without a terminal,** the lookup SHALL fail saying a Model Service
+  login needs a terminal and lasts 24 hours.
+
+A token the Model Service refuses SHALL be removed, and the lookup SHALL
+log in again as above. When the account isn't an admin of the store, the
+lookup SHALL fail saying so. `idiot auth remove` SHALL remove the token
+of a credential's account when no other saved credential has that
+account, and `idiot doctor` SHALL check its mode as it checks
+credentials.
+
+#### Scenario: A login once a day
+- **WHEN** the token expired yesterday and the user runs `idiot store models` on a terminal
+- **THEN** the login card asks for the Ubuntu One login, the models are listed, and a new token is saved for the next 24 hours with no new credential in `idiot auth list`
+
+#### Scenario: No terminal
+- **WHEN** there is no token and `idiot store models` runs without a terminal
+- **THEN** it fails saying a Model Service login needs a terminal, without contacting the store
+
+#### Scenario: The token stays secret
+- **WHEN** the token is saved
+- **THEN** its file is mode 0600, and the token appears in no output, argument list or environment variable
 
 ### Requirement: Exploring a store
 `idiot store browse [<snap>...]` SHALL open an fzf explorer of the active
