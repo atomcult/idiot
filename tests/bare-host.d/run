@@ -15,10 +15,10 @@
 	exit 1
 }
 
-# --list: seven components, the installed ones marked
+# --list: eight components, the installed ones marked
 list="$(idiot run --list)"
-if [ "$(printf '%s\n' "${list}" | wc -l)" -eq 7 ]; then
-	ok "run --list: seven components"
+if [ "$(printf '%s\n' "${list}" | wc -l)" -eq 8 ]; then
+	ok "run --list: eight components"
 else
 	fail "run --list: $(printf '%s\n' "${list}" | cut -f1,2 | tr '\n' ' ')"
 fi
