@@ -37,21 +37,23 @@ done
 # old: cached before it was saved again; fresh: cached after
 printf 'id: oldAcct\n' >"${w}/old"
 touch -d '2020-01-01' "${w}/old"
-printf 'id: freshAcct\n' >"${w}/fresh"
+printf 'id: freshAcct\nusername: fresh-user\n' >"${w}/fresh"
 touch -d '2020-01-01' "${IDIOT_AUTH_DIR}/fresh"
 
 list() { IDIOT_ROOT="${root}" "${root}/cmd/auth/list" "$@" 2>"${TMPDIR}/al-err"; }
 line() { printf '%s\n' "${out}" | awk -F '\t' -v n="${1}" '$1 == n { print $2 "|" $5 }'; }
+user() { printf '%s\n' "${out}" | awk -F '\t' -v n="${1}" '$1 == n { print $6 }'; }
 
 out="$(list --tsv)"
 [ "$(line fresh)" = "freshAcct|" ] && [ "$(line old)" = "oldAcct|stale" ] && [ "$(line refused)" = "|" ] &&
-    [ "$(printf '%s\n' "${out}" | awk -F '\t' '{ print NF }' | sort -u)" = 5 ] &&
-    ok "auth list: a current account, a stale one, none; five fields" ||
+    [ "$(printf '%s\n' "${out}" | awk -F '\t' '{ print NF }' | sort -u)" = 6 ] &&
+    [ "$(user fresh)" = fresh-user ] && [ -z "$(user refused)" ] &&
+    ok "auth list: a current account, a stale one, none; six fields, the cached username" ||
     fail "auth list --tsv: $(printf '%s' "${out}" | tr '\t\n' '|;')"
 
 out="$(list --tsv --fetch)"
 [ "$(line fresh)" = "freshAcct|" ] && [ "$(line old)" = "newAcct|" ] &&
-    grep -q '^id: newAcct$' "${w}/old" &&
+    grep -q '^id: newAcct$' "${w}/old" && [ "$(user old)" = x ] &&
     ok "auth list --fetch: a stale account asked for again, and cached" ||
     fail "auth list --fetch stale: $(printf '%s' "${out}" | tr '\t\n' '|;')"
 [ "$(line refused)" = "|rejected" ] && [ "$(line broken)" = "|store error" ] &&

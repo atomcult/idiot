@@ -2,12 +2,12 @@
 
 ## 1. Usernames in `auth list --tsv`
 
-- [ ] 1.1 In `cmd/auth/list`, print the cached `username:` as the sixth
+- [x] 1.1 In `cmd/auth/list`, print the cached `username:` as the sixth
   `--tsv` field (empty when not cached), and update its help line. Add a
   unit test (`tests/unit/auth-list.sh`): a whoami cache with `id:` and
   `username:` gives the six-field line; with no cache, the sixth field
   is empty. Verify with `make test-sh`.
-- [ ] 1.2 Update `skills/using-idiot/references/commands.md` (the
+- [x] 1.2 Update `skills/using-idiot/references/commands.md` (the
   `auth list --tsv` fields), run `make check`, and commit:
   `feat(auth): auth list --tsv gives the cached username`.
 

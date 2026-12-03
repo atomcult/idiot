@@ -13,12 +13,13 @@ include stores.sh
 # --fetch), empty when none is cached, and stale to 1 when the cache is
 # older than the credential (saved again since: maybe another account's).
 _account() {
-	acct=''
+	acct='' user=''
 	stale=0
 	_ac_c="$(whoami_cache_path "${1}")"
 	[ -f "${_ac_c}" ] || return 0
 	[ -z "$(find "${IDIOT_AUTH_DIR}/${1}" -newer "${_ac_c}" 2>/dev/null)" ] || stale=1
 	acct="$(sed -n 's/^id: //p' "${_ac_c}" | head -n 1)"
+	user="$(sed -n 's/^username: //p' "${_ac_c}" | head -n 1)"
 }
 
 # Ask the store for credential $1's account and cache the answer, as auth
@@ -26,7 +27,7 @@ _account() {
 # empty, nothing is cached, and why is rejected (the store refused the
 # credential) or store error. idiot-store's messages aren't shown.
 _fetch() {
-	fetched=''
+	fetched='' fetched_user=''
 	why=''
 	_f_rc=0
 	_f_raw="$("${helper}" whoami --file "${IDIOT_AUTH_DIR}/${1}" 2>/dev/null)" || _f_rc=$?
@@ -41,6 +42,7 @@ _fetch() {
 	_f_c="$(whoami_cache_path "${1}")"
 	(umask 077 && mkdir -p "${_f_c%/*}" && printf '%s\n' "${_f_raw}" >"${_f_c}") 2>/dev/null || :
 	fetched="${_f_id}"
+	fetched_user="$(printf '%s\n' "${_f_raw}" | sed -n 's/^username: //p' | head -n 1)"
 }
 
 # One line per saved credential on stdout: name, account ID, store ID
@@ -62,13 +64,14 @@ _tsv() {
 			_fetch "${n}"
 			if [ -n "${fetched}" ]; then
 				acct="${fetched}"
+				user="${fetched_user}"
 				state=''
 			else
 				state="${why}"
 			fi
 		fi
 		store="$(cred_store_id "${n}")" || store="${CRED_ANY_STORE}"
-		printf '%s\t%s\t%s\t%s\t%s\n' "${n}" "${acct}" "${store}" "${exp}" "${state}"
+		printf '%s\t%s\t%s\t%s\t%s\t%s\n' "${n}" "${acct}" "${store}" "${exp}" "${state}" "${user}"
 	done
 }
 
@@ -83,7 +86,7 @@ main() {
 			say "Lists the saved credentials, each with its expiry and store."
 			echo >&2
 			help_heading "Options:"
-			help_option "--tsv" "On stdout: name, account ID, store ID (empty: global, *: any), expiry (Unix time), account state"
+			help_option "--tsv" "On stdout: name, account ID, store ID (empty: global, *: any), expiry (Unix time), account state, username"
 			help_option "--fetch" "With --tsv: ask the store for accounts not cached yet or stale (unexpired ones)"
 			echo >&2
 			say "The account state is empty when the account is current, stale when it was"
