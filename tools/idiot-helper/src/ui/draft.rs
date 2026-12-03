@@ -611,6 +611,9 @@ pub struct Sheet {
     /// Snaps the shell is to look up, with the channel to use (a
     /// validation set's: its draft has no channel).
     pending: BTreeMap<String, String>,
+    /// The pending snaps the sheet opened with (a new model's proposals):
+    /// not the user's changes.
+    orig_pending: BTreeMap<String, String>,
     snaps_cmd: Option<String>,
     channels_cmd: Option<String>,
     accounts_cmd: Option<String>,
@@ -694,6 +697,7 @@ impl Sheet {
             choices: HashMap::new(),
             store: Vec::new(),
             pending: BTreeMap::new(),
+            orig_pending: BTreeMap::new(),
             snaps_cmd: None,
             channels_cmd: None,
             accounts_cmd: None,
@@ -847,7 +851,15 @@ impl Sheet {
     fn changed(&self) -> bool {
         self.draft != self.orig
             || self.password != self.orig_password
-            || self.pending.keys().any(|n| self.orig.snap(n).is_some())
+            || self
+                .pending
+                .iter()
+                .any(|(n, c)| self.orig.snap(n).is_some() && self.orig_pending.get(n) != Some(c))
+    }
+
+    /// What is pending now is what the sheet opened with.
+    fn keep_pending(&mut self) {
+        self.orig_pending = self.pending.clone();
     }
 
     /// Forget the shell's problems at `at` (a header, or snaps[<name>]).
@@ -2439,6 +2451,7 @@ pub fn run(args: &[String]) -> u8 {
                 s.pending.insert(l.into(), String::new());
             }
         }
+        s.keep_pending();
     }
     s.snaps_cmd = opts.get("--snaps-cmd").cloned();
     s.accounts_cmd = opts.get("--accounts-cmd").cloned();
@@ -2894,6 +2907,21 @@ unknown\t\t\t
         assert!(r.contains("snap\tpc\t26/stable\tnew\n"), "{r}");
         assert!(r.contains("snap\tconsole-conf\t26/stable\tnew\n"), "{r}");
         assert_eq!(r.lines().count(), 5, "{r}");
+    }
+
+    #[test]
+    fn escape_quits_with_only_the_proposals_pending() {
+        // a new model's proposals waiting for the store aren't the user's
+        // changes: Escape quits without asking
+        let proposed = r#"{"type": "model", "authority-id": "abc", "series": "16", "brand-id": "abc",
+            "architecture": "amd64", "base": "core26", "grade": "signed",
+            "timestamp": "2026-12-01T10:00:00Z",
+            "snaps": [{"name": "pc", "type": "gadget", "default-channel": "26/stable"}]}"#;
+        let mut s = sheet(proposed);
+        s.pending.insert("pc".into(), String::new());
+        s.keep_pending();
+        s.refresh();
+        assert_eq!(send(&mut s, &[key(KeyCode::Esc)]), Some(1));
     }
 
     #[test]
