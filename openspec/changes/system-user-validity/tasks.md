@@ -84,9 +84,9 @@
 
 ## 4. Integration
 
-- [ ] 4.1 With `make install` to a scratch `PREFIX` (not `~/.local`),
+- [x] 4.1 With `make install` to a scratch `PREFIX` (not `~/.local`),
   run `idiot assertion new system-user` on a terminal and check:
   - the `until` row shows `+1 day`;
   - picking `8 hours` and then `now` for `since` moves `until`;
   - `w` writes a file that passes `idiot assertion check`.
-- [ ] 4.2 Run `openspec validate --all`.
+- [x] 4.2 Run `openspec validate --all`.
