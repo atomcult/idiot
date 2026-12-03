@@ -5,6 +5,8 @@
 
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
+include stores.sh
+include assertcache.sh
 
 USAGE='idiot assertion list validation-set|confdb-schema [<name>] [--sequence all|latest|<N>] [--tsv | --json] [--cred <name>]'
 
@@ -23,6 +25,22 @@ usage() {
 	help_option "--tsv" "Tab-separated, the same columns, no heading"
 	help_option "--json" "The headers of each assertion, as the store serves them"
 	help_option "--cred <name>" "Use this saved credential instead of the active one"
+}
+
+# Record the validation-set names listed, per account, for completion
+# (best-effort): the whole listing replaces an account's names, one
+# filtered by --name adds to them.
+_record() {
+	printf '%s\n' "${1}" | awk -F '\t' '$1 == "validation-set" { print $2 }' | sort -u |
+		while IFS= read -r _r_a; do
+			if [ -n "${name}" ]; then
+				assertcache_add "account/${_r_a}" validation-sets "${name}"
+			else
+				printf '%s\n' "${1}" | awk -F '\t' -v a="${_r_a}" '$1 == "validation-set" && $2 == a { print $3 }' |
+					assertcache_set "account/${_r_a}" validation-sets
+			fi
+		done
+	return 0
 }
 
 main() {
@@ -97,6 +115,7 @@ main() {
 	fi
 	# validation-set: account name seq rev time snaps; confdb-schema: account name rev time views
 	if [ "${kind}" = validation-set ]; then
+		_record "${out}"
 		rows="$(printf '%s\n' "${out}" | awk -F '\t' '$1 == "validation-set" { print $3 "\t" $4 "\t" $5 "\t" $6 "\t" $7 }' |
 			sort -t "$(printf '\t')" -k1,1 -k2,2n)"
 		heading='name	sequence	revision	timestamp	snaps'

@@ -17,12 +17,13 @@ add one.
 fetch` it SHALL offer:
 - **after `account-key`:** the names of this machine's keys (`snap
   keys`), and the cached signing-key names of the active store's brand;
-- **after `model`:** the brand forms `fetch` accepts, each with a
-  trailing `/`: the saved credentials' cached account IDs, the saved
-  credentials' names, and the saved stores whose brand has been looked
-  up. Then, after `<brand>/`, that brand's cached model names;
-- **after `validation-set`:** the cached `<account-id>/<name>` pairs,
-  the credential in use's account first.
+- **after `model`:** `<name>/<model>` for each cached model of a
+  brand, or `<name>/` for a brand with none cached. `<name>` is a name
+  `fetch` accepts for the brand: a saved credential's name (for its
+  cached account), a saved store whose brand has been looked up, or
+  otherwise the brand's account ID (a brand seen only through `fetch`,
+  such as `canonical`);
+- **after `validation-set`:** the cached `<account-id>/<name>` pairs.
 
 #### Scenario: Models after a listing
 - **WHEN** `idiot store models` has listed `nas` and `ls-demo` for the brand of saved store `iot`, and it runs `idiot __complete assertion fetch model iot/`
@@ -37,5 +38,5 @@ fetch` it SHALL offer:
 - **THEN** stdout includes `abcDEF123/kiosk-set`
 
 #### Scenario: Nothing seen yet
-- **WHEN** nothing has been recorded and it runs `idiot __complete assertion fetch model ''`
-- **THEN** stdout has only the saved credentials' brand forms, and no request is made
+- **WHEN** nothing has been recorded, credential `work` is saved with a cached account, and it runs `idiot __complete assertion fetch model ''`
+- **THEN** stdout is `work/`, and no request is made

@@ -23,14 +23,14 @@
 
 ## 2. The assertion cache and completion
 
-- [ ] 2.1 `share/assertcache.sh` with best-effort writers and readers
+- [x] 2.1 `share/assertcache.sh` with best-effort writers and readers
   (design §5). Recording:
   - `fetch` records the models and validation sets it fetched;
   - `assertion list validation-set` replaces an account's names.
 
   Unit-test the safe-ID checks and that a read-only cache changes no
   exit status.
-- [ ] 2.2 `share/complete.sh`, for `assertion fetch`:
+- [x] 2.2 `share/complete.sh`, for `assertion fetch`:
   - `account-key`: local key names plus cached signing keys;
   - `model`: the brand forms with `/`, then the models after
     `<brand>/`;
@@ -38,7 +38,7 @@
 
   Add `tests/unit/complete.sh` cases for the four shell-completion
   scenarios, and check that no network is used (the run has none).
-- [ ] 2.3 Run `make check`, then commit: `feat(complete): assertion
+- [x] 2.3 Run `make check`, then commit: `feat(complete): assertion
   fetch completes from what idiot has seen`.
 
 ## 3. Model Service in idiot-store

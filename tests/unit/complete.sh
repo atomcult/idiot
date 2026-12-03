@@ -82,3 +82,28 @@ grep -qx bh-4999 "${d}/snaps" && ! grep -qx bh-4998 "${d}/snaps" &&
     fail "snap cache: bh-4999 $(grep -cx bh-4999 "${d}/snaps"), bh-4998 $(grep -cx bh-4998 "${d}/snaps")"
 cpls unit "zz-new zz-newer" store check zz
 rm -rf "${d:?}"
+
+# assertion fetch's keys: from the assertion cache and idiot's state only
+w="${IDIOT_CACHE_DIR:?}/whoami"
+mkdir -p "${IDIOT_DATA_HOME:?}/auth" "${IDIOT_DATA_HOME}/stores" "${w}" "${TMPDIR}/cbin"
+printf 'cred\n' >"${IDIOT_DATA_HOME}/auth/work"
+printf 'id: workAcct\nusername: lauren-brock\n' >"${w}/work"
+printf 'IoTstore1\n' >"${IDIOT_DATA_HOME}/stores/iot"
+printf 'brandAcct\n' >"${IDIOT_DATA_HOME}/stores/.brand.IoTstore1"
+c="${IDIOT_CACHE_DIR}/complete"
+mkdir -p "${c}/brand/brandAcct" "${c}/brand/canonical" "${c}/account/workAcct"
+printf 'ls-demo\nnas\n' >"${c}/brand/brandAcct/models"
+printf 'serial-key\tbrandSha\n' >"${c}/brand/brandAcct/signing-keys"
+printf 'ubuntu-core-24-amd64\n' >"${c}/brand/canonical/models"
+printf 'kiosk-set\n' >"${c}/account/workAcct/validation-sets"
+cat >"${TMPDIR}/cbin/snap" <<'STUB'
+#!/bin/sh
+[ "${1}" = keys ] && printf 'Name       SHA3-384\nbrand-key  localSha\n'
+STUB
+chmod +x "${TMPDIR}/cbin/snap"
+PATH="${TMPDIR}/cbin:${PATH}"
+cpl "iot/ls-demo iot/nas" assertion fetch model iot/
+cpl "canonical/ubuntu-core-24-amd64 iot/ls-demo iot/nas work/" assertion fetch model ''
+cpl "workAcct/kiosk-set" assertion fetch validation-set ''
+UBUNTU_STORE_ID=IoTstore1 cpl "brand-key serial-key" assertion fetch account-key ''
+cpl "brand-key" assertion fetch account-key ''

@@ -120,6 +120,11 @@ adds what it fetched: a model's brand and name, and a validation set's
 account and name. The `assertion list validation-set` TSV replaces an
 account's names.
 
+Completion offers `<name>/<model>` pairs, not bare `<name>/` forms
+(except for a brand with nothing cached). The shell integrations add a
+space after a completed word, so a `<name>/` that then needs the model
+typed would be awkward.
+
 ### 6. Resolving the brand for `fetch model`
 
 The brand word is resolved in this order:

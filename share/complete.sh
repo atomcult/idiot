@@ -214,6 +214,29 @@ complete_values() {
             validation-set serial system-user snap-resource-revision snap-resource-pair \
             confdb-schema
         ;;
+    # assertion fetch's keys: what idiot has seen (assertcache.sh); never
+    # a store request
+    "assertion fetch:#2")
+        include creds.sh
+        include stores.sh
+        include assertcache.sh
+        case "${3}" in
+        account-key)
+            snap keys 2>/dev/null | awk 'NR > 1 && NF >= 2 { print $1 }'
+            if [ -n "${UBUNTU_STORE_ID:-}" ] &&
+                _cpf_b="$(assertcache_store_brand "${UBUNTU_STORE_ID}")"; then
+                assertcache_get "brand/${_cpf_b}" signing-keys | cut -f 1
+            fi
+            ;;
+        model) _cp_fetch_models ;;
+        validation-set)
+            for _cpf_d in "${IDIOT_CACHE_DIR}/complete/account"/*; do
+                [ -f "${_cpf_d}/validation-sets" ] || continue
+                sed "s|^|${_cpf_d##*/}/|" "${_cpf_d}/validation-sets"
+            done
+            ;;
+        esac
+        ;;
     "store members:--role") printf '%s\n' admin review view access ;;
     "store browse:--confinement") printf '%s\n' strict classic devmode ;;
     "assertion new:--for") printf '%s\n' 1h 8h 1d 1w 30d ;;
@@ -239,6 +262,37 @@ complete_values() {
         ;;
     *) printf ':files\n' ;;
     esac
+}
+
+# fetch model's keys: for each name the brand can go by (a saved login, a
+# saved store with a recorded brand, else a brand's account ID),
+# <name>/<model> for each model seen for that brand, or <name>/ when none
+# has been.
+_cp_fetch_models() {
+    _cpm_names="$(
+        assertcache_logins | awk -F '\t' '{ print $3 "\t" $1 }'
+        for _cpm_f in "${IDIOT_STORES_DIR}"/*; do
+            [ -f "${_cpm_f}" ] || continue
+            _cpm_b="$(assertcache_store_brand "$(cat "${_cpm_f}")")" &&
+                printf '%s\t%s\n' "${_cpm_f##*/}" "${_cpm_b}"
+        done
+    )"
+    # a brand seen with no friendlier name: by its account ID
+    for _cpm_d in "${IDIOT_CACHE_DIR}/complete/brand"/*; do
+        [ -f "${_cpm_d}/models" ] || continue
+        printf '%s\n' "${_cpm_names}" | awk -F '\t' -v b="${_cpm_d##*/}" '$2 == b { f = 1 } END { exit f }' &&
+            _cpm_names="${_cpm_names}
+${_cpm_d##*/}	${_cpm_d##*/}"
+    done
+    printf '%s\n' "${_cpm_names}" | while IFS="$(printf '\t')" read -r _cpm_n _cpm_b; do
+        [ -n "${_cpm_n}" ] || continue
+        _cpm_m="$(assertcache_get "brand/${_cpm_b}" models)"
+        if [ -n "${_cpm_m}" ]; then
+            printf '%s\n' "${_cpm_m}" | sed "s|^|${_cpm_n}/|"
+        else
+            printf '%s/\n' "${_cpm_n}"
+        fi
+    done
 }
 
 # Keep the lines on stdin that start with $1, sorted, unique.
