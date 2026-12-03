@@ -167,7 +167,8 @@ main() {
 		--expires "${expires}" \
 		--description "idiot@$(uname -n)" \
 		--name "${name}" --store-label "$(_plain "${for_store}")" \
-		--choices "${choices}" --result "${result}" >&2 || rc=$?
+		--choices "${choices}" --result "${result}" \
+		--gateway-token "${IDIOT_AUTH_DIR}" >&2 || rc=$?
 	[ "${rc}" -eq 0 ] || exit "${rc}"
 	# the card may have changed the expiry
 	_settled="$(sed -n 's/^expires=//p' "${result}" 2>/dev/null)"

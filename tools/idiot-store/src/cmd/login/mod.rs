@@ -102,8 +102,11 @@ pub fn run(args: LoginArgs) -> Result<(), Failure> {
     if let Some(o) = &output {
         write_private(o, cred.as_bytes())?;
     }
+    // a token only for a login that can be an admin's (store_admin)
     if let Some(dir) = &args.gateway_token {
-        gateway_token(&args, dir, &cred)?;
+        if settled.permissions.iter().any(|p| p == "store_admin") {
+            gateway_token(&args, dir, &cred)?;
+        }
     }
     if let Some(r) = &args.result {
         let lines = format!(

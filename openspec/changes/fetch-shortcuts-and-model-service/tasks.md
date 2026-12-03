@@ -67,7 +67,7 @@
 
 ## 4. `store models`, `store signing-keys`, and `auth add`
 
-- [ ] 4.1 Add `cmd/store/models` and `cmd/store/signing-keys` (host
+- [x] 4.1 Add `cmd/store/models` and `cmd/store/signing-keys` (host
   commands):
   - token present and unexpired: look up directly;
   - otherwise, on a terminal, run `gateway-login` (saving the brand to
@@ -80,14 +80,14 @@
 
   Add `cmd/store/help` entries in its labelled blocks (In the active
   store). Add unit tests with a stub idiot-store for each branch.
-- [ ] 4.2 `cmd/auth/add`: when the permissions include `store_admin`,
+- [x] 4.2 `cmd/auth/add`: when the permissions include `store_admin`,
   have the login also run the exchange (a `login --gateway-token <file>`
   option on idiot-store, so it happens before the process ends), and
   warn on failure. `cmd/auth/remove` removes `.gateway.<account>` when
   no other saved credential shares the account. `doctor` checks the
   token file's mode. Add unit tests for the remove rule and the doctor
   check.
-- [ ] 4.3 Update the skill reference (store models / signing-keys, and
+- [x] 4.3 Update the skill reference (store models / signing-keys, and
   auth add's token). Run `make check` and `make test`, then commit:
   `feat(store): list a brand store's models and signing keys`.
 

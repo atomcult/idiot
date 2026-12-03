@@ -383,6 +383,8 @@ check_credentials() {
 				_cc_loose=1
 				# a credential is a secret; idiot's records beside it aren't
 				case "${_cc_file##*/}" in
+				.gateway.*.expires) _cc_report=_warn ;;
+				.gateway.*) _cc_report=_fail ;; # a Model Service token
 				.*) _cc_report=_warn ;;
 				*) _cc_report=_fail ;;
 				esac

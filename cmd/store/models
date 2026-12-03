@@ -1,0 +1,52 @@
+#!/usr/bin/env sh
+# cmd/store/models - the active store's Model Service models
+# idiot: host
+# Usage: idiot store models [--tsv] [--cred <name>]
+
+. "$(dirname "${0}")/../../share/common.sh"
+include creds.sh
+include stores.sh
+include assertcache.sh
+include modelservice.sh
+
+USAGE='idiot store models [--tsv] [--cred <name>]'
+
+usage() {
+	help_heading "Usage:" "${USAGE}"
+	echo >&2
+	say "Lists the models registered in the active store's Model Service: name and series."
+	say "The Model Service needs its own login, once a day: on a terminal it asks"
+	say "for one (store_admin, not saved as a credential) and keeps only its token."
+	echo >&2
+	help_heading "Options:"
+	help_option "--tsv" "Tab-separated: name, series"
+	help_option "--cred <name>" "The account to use: this saved credential's"
+}
+
+main() {
+	tsv=0
+	cred=''
+	while [ "$#" -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--tsv) tsv=1 ;;
+		--cred)
+			[ -n "${2:-}" ] || die "--cred needs a credential name"
+			cred="${2}"
+			shift
+			;;
+		*) die "usage: ${USAGE}" ;;
+		esac
+		shift
+	done
+	rows="$(ms_list models "${cred}")" || exit $?
+	if [ -z "${rows}" ]; then
+		say "${DIM}No models in $(store_label "${UBUNTU_STORE_ID}")'s Model Service.${RESET}"
+		exit 0
+	fi
+	printf '%s\n' "${rows}" | ms_print "${tsv}"
+}
+main "$@"

@@ -29,6 +29,10 @@ main() {
 	help_command "members" "List the active store's members and roles"
 	help_command "metrics" "Count the devices that run a snap, by channel, version, …"
 	echo >&2
+	help_heading "Model Service (its own login, once a day):"
+	help_command "models" "List the models registered in the active store"
+	help_command "signing-keys" "List the active store's signing keys"
+	echo >&2
 	help_heading "Environment:"
 	help_env "IDIOT_STORES_DIR" "Stores directory"
 	help_env "UBUNTU_STORE_ID" "Set by use: the active store's ID"

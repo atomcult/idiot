@@ -6,6 +6,17 @@
 include creds.sh
 include fzf.sh
 
+# Succeed when a saved credential (the one being removed is gone already)
+# has account $1 in its cached status.
+_shared() {
+	for _sh_f in "${IDIOT_AUTH_DIR}"/*; do
+		[ -f "${_sh_f}" ] || continue
+		[ "$(sed -n 's/^id: //p' "$(whoami_cache_path "${_sh_f##*/}")" 2>/dev/null | head -n 1)" != "${1}" ] ||
+			return 0
+	done
+	return 1
+}
+
 main() {
 	case "${1:-}" in
 	-h | --help | help)
@@ -40,7 +51,12 @@ main() {
 	[ "${name}" != "${IDIOT_ACTIVE_CRED:-}" ] || active=1
 	[ "${active}" -eq 0 ] || require_wrapper
 
+	# its account's Model Service token, unless another saved login shares it
+	acct="$(sed -n 's/^id: //p' "$(whoami_cache_path "${name}")" 2>/dev/null | head -n 1)"
 	rm "${cred_file}"
+	if [ -n "${acct}" ] && ! _shared "${acct}"; then
+		rm -f "${IDIOT_AUTH_DIR}/.gateway.${acct}" "${IDIOT_AUTH_DIR}/.gateway.${acct}.expires"
+	fi
 	rm -f "$(whoami_cache_path "${name}")" "$(cred_store_path "${name}")" \
 		"$(expiry_record_path "${name}")" "$(expiry_stamp_path "${name}")"
 	say "Removed credentials '${BOLD}${name}${RESET}'"

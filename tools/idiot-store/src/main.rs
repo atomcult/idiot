@@ -365,9 +365,9 @@ pub struct LoginArgs {
     /// Exit 0 when the card can be used here, else 1 saying why
     #[arg(long)]
     check_card: bool,
-    /// Also swap the fresh login for a Model Service token (only possible
-    /// now) and write it to <DIR>/.gateway.<account-id>, mode 0600; a
-    /// failure only warns unless --no-save
+    /// When the login has store_admin, also swap it for a Model Service
+    /// token (only possible now) and write it to <DIR>/.gateway.<account-id>,
+    /// mode 0600; a failure only warns unless --no-save
     #[arg(long, value_name = "DIR")]
     gateway_token: Option<std::path::PathBuf>,
     /// Keep only the Model Service token, not the credential (a failure to
