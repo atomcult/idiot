@@ -13,10 +13,17 @@ The snap is strictly confined with no interfaces. Confined, idiot only
 changes its own state (plus the bundled fzf). **A command runs confined only
 if it touches nothing but idiot's state and needs no tool but fzf;
 everything else is a host command** and carries a `# idiot: host` line in
-its header. Under the snap the dispatcher hands a host command (unless it
-is asked for help) to the user's shell with `emit_handoff`: the eval file
-gets one quoted invocation of `/snap/<instance>/current/lib/idiot/idiot`,
-which runs outside confinement. Outside a snap every command runs directly.
+its header. Under the snap, the function `idiot init` defines (and its
+Tab completion) calls the host-side idiot,
+`/snap/<instance>/current/lib/idiot/idiot`, which runs host commands,
+help, `version`, `prompt` and `__complete` itself, and re-runs any other
+command confined through `/snap/bin/<instance>` (`run_cmd` →
+`run_confined`, marked `IDIOT_COUNTED=1` so it's counted once): `snap
+run` costs ~63ms and buys nothing for a host command. When idiot runs
+confined and meets a host command (from `/snap/bin` without the function,
+or a confined command's host form), it hands it to the user's shell with
+`emit_handoff`: the eval file gets one quoted invocation of the host-side
+idiot. Outside a snap every command runs directly.
 
 - `idiot init` (from the snap) exports `IDIOT_SNAP`, `IDIOT_DATA_HOME` and
   `IDIOT_CACHE_DIR`: that is the host side's environment. Never `SNAP`.

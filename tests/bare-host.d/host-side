@@ -1,0 +1,50 @@
+#!/bin/bash
+# tests/bare-host.d/host-side - the function runs the snap's host side
+#
+# Usage: host-side
+# The integration's function calls /snap/idiot/current/lib/idiot/idiot,
+# which runs host commands, help, version and completion itself and sends
+# confined commands through snap run: a confined command still exports
+# (arch set) and is counted once, store list --account still hands its
+# host form over, and version from the function is much faster than
+# through /snap/bin/idiot (no snap run).
+
+# shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
+. "$(dirname "$0")/lib"
+
+declare -f idiot | grep -q "/snap/idiot/current/lib/idiot/idiot" &&
+	! declare -f idiot | grep -q /snap/bin/ &&
+	ok "host side: the function calls the snap's host-side idiot" ||
+	fail "host side: function: $(declare -f idiot | grep -m 1 IDIOT_EVAL_FILE)"
+
+count() { cat "${HOME}/snap/idiot/common/cache/invoke-count" 2>/dev/null || echo 0; }
+c0="$(count)"
+idiot arch set riscv64 2>/dev/null
+[ "${UBUNTU_STORE_ARCH:-}" = riscv64 ] && [ "$(count)" -eq $((c0 + 1)) ] &&
+	ok "host side: a confined command runs through snap run, exports, counted once" ||
+	fail "host side: arch set: UBUNTU_STORE_ARCH=${UBUNTU_STORE_ARCH:-} count ${c0} -> $(count)"
+idiot arch unset 2>/dev/null
+
+out="$(idiot store list --account 2>&1)"
+printf '%s' "${out}" | grep -qi 'credential' &&
+	ok "host side: store list --account still reaches its host form" ||
+	fail "host side: store list --account: ${out}"
+
+out="$(idiot vm --help 2>&1)" && printf '%s' "${out}" | grep -q 'Usage:' &&
+	[ -n "$(idiot __complete store u 2>/dev/null)" ] &&
+	ok "host side: help and completion answer" ||
+	fail "host side: help/completion: ${out}"
+
+# five runs each: version from the function, and through snap run
+ms() {
+	local s e
+	s=$(date +%s%N)
+	for _ in 1 2 3 4 5; do "$@" >/dev/null 2>&1; done
+	e=$(date +%s%N)
+	echo $(((e - s) / 5000000))
+}
+fast="$(ms idiot version)"
+slow="$(ms /snap/bin/idiot version)"
+[ "${fast}" -lt $((slow / 2)) ] &&
+	ok "host side: version from the function ${fast}ms, through snap run ${slow}ms" ||
+	fail "host side: version not faster: ${fast}ms vs ${slow}ms"

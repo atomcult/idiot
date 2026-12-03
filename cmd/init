@@ -11,10 +11,14 @@
 . "$(dirname "${0}")/../share/common.sh"
 
 # The command path baked into the user's shell must outlive upgrades: the
-# snap's /snap/bin entry (never a path inside one revision, which goes away
-# on refresh), else the installed launcher, else this checkout's script.
+# snap's host-side idiot in its refresh-proof current directory (never a
+# path inside one revision, which goes away on refresh), else the
+# installed launcher, else this checkout's script. The snap's host side
+# runs host commands, help, version, prompt and completion itself and
+# confined commands through /snap/bin (run_cmd), skipping snap run's
+# start-up where confinement buys nothing.
 if [ -n "${SNAP:-}" ]; then
-	IDIOT_BIN="/snap/bin/$(snap_instance)"
+	IDIOT_BIN="$(snap_current)/lib/idiot/idiot"
 elif [ -n "${IDIOT_LAUNCHER:-}" ]; then
 	IDIOT_BIN="${IDIOT_LAUNCHER}"
 else

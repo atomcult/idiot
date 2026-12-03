@@ -131,11 +131,14 @@ directory is elsewhere (for example under `/run/user`) fails with
 
 The snap is strictly confined with no interfaces to connect. Commands that
 only change idiot's own state (`auth use`, `store use`, `arch`, `lp`,
-`profile`, `status`, `prompt`) run confined. Commands that need host tools,
-the network or the user's files (`vm`, `run`, `inspect`, `auth add`,
-`auth export`, `doctor`, `clean`, `kernel`, `example`, `model update`) are
-handed back to the user's shell by the wrapper and run there, as the user,
-from the snap's files. This is why the shell integration must be loaded:
+`profile`, `status`) run confined. Commands that need host tools, the
+network or the user's files (`vm`, `run`, `inspect`, `auth add`, `auth
+export`, `doctor`, `clean`, `kernel`, `example`, `model update`) run in the
+user's shell, as the user, from the snap's files. The shell function calls
+the snap's host-side idiot, which runs those (and help, `version`,
+`prompt`, Tab completion) straight away and sends the confined ones through
+`snap run`, so only confined commands pay its start-up (about 60ms). This
+is why the shell integration must be loaded:
 without it, host commands can't run from the snap at all, and `idiot
 doctor` runs a reduced, confined set of checks and exits 1.
 

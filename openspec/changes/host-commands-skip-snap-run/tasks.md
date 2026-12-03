@@ -9,10 +9,10 @@
 
 ## 2. init calls the host-side idiot
 
-- [ ] 2.1 `cmd/init`: under the snap, `IDIOT_BIN` is `$(snap_current)/lib/idiot/idiot` for the function and for completion in bash, zsh and fish
-- [ ] 2.2 `tests/unit/`: init's output under a simulated snap calls the host-side path in all three shells
-- [ ] 2.3 CLAUDE.md ("Confined and host commands") and the using-idiot skill: the function runs host commands, help and completion host-side; only confined commands go through `snap run`
-- [ ] 2.4 `make check`, then commit `perf(init): call the snap's host-side idiot from the shell function`
+- [x] 2.1 `cmd/init`: under the snap, `IDIOT_BIN` is `$(snap_current)/lib/idiot/idiot` for the function and for completion in bash, zsh and fish
+- [x] 2.2 `tests/unit/`: init's output under a simulated snap calls the host-side path in all three shells
+- [x] 2.3 CLAUDE.md ("Confined and host commands") and the using-idiot skill: the function runs host commands, help and completion host-side; only confined commands go through `snap run`
+- [x] 2.4 `make check`, then commit `perf(init): call the snap's host-side idiot from the shell function`
 
 ## 3. Verify
 
