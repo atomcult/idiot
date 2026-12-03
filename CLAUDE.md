@@ -59,7 +59,11 @@ make install    # install to $PREFIX (default: ~/.local); builds idiot-store,
 make install-sh # the shell tree only (the snap builds the helpers in its own part)
 make uninstall
 make purge      # uninstall + delete user data dirs
-snap/local/check-components <snap>   # after snapcraft pack: promised tools in each index
+snap/local/check-components <snap>   # after snapcraft pack: promised tools in each index,
+                                     #   every binary for the snap's arch
+snapcraft pack --platform arm64 -o build/arm64   # another arch on amd64 (armhf, riscv64):
+                                     #   the helpers cross-compile; components share names,
+                                     #   so give each arch its own -o
 tests/bare-host [--boot download --kvm] <snap> [<comp>...]
                 # the snap + components in a bare local: LXD container: every
                 # tool runs, data/helpers/wrappers work, idiot run, refresh,
@@ -208,7 +212,9 @@ snap/local/      # build-time scripts for the snap: patchelf-host, relink
                  #   pull-tracked,
                  #   component-build (finish a tool component's part),
                  #   wrap/<tool> (setup a bundled tool needs, see component-build),
-                 #   check-components <snap> (promised tools are in the indexes)
+                 #   check-components <snap> (promised tools are in the indexes,
+                 #   binaries are the snap's arch), rust-target <arch> (a cross
+                 #   build's Rust triple and GCC)
 ```
 
 ## Every cmd/ file follows this structure

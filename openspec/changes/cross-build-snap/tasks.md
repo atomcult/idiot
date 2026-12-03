@@ -16,5 +16,5 @@
 
 ## 3. Docs and finish
 
-- [ ] 3.1 CLAUDE.md Commands: `snapcraft pack --platform <arch>` on amd64 for another architecture, then check-components. README's build section: the same in one line. Commit `docs: packing another architecture on amd64`.
+- [x] 3.1 CLAUDE.md Commands: `snapcraft pack --platform <arch>` on amd64 for another architecture, then check-components. README's build section: the same in one line. Commit `docs: packing another architecture on amd64`.
 - [ ] 3.2 `make check`, `make test` and `openspec validate --all` pass; a bare-host run on the amd64 pack (unchanged build path) passes; commit the tasks as done.

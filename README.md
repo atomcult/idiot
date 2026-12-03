@@ -1035,11 +1035,20 @@ After `snapcraft pack`, test the snap and its components on a bare host
 (a throwaway LXD container with none of their packages):
 
 ```sh
-snap/local/check-components idiot_*_amd64.snap   # every promised tool is in its component
+snap/local/check-components idiot_*_amd64.snap   # every promised tool is in its component, every binary amd64
 tests/bare-host idiot_*_amd64.snap                # ...and runs (all components next to it)
 tests/bare-host idiot_*_amd64.snap idiot+vm.comp idiot+tpm.comp   # just these
 tests/bare-host --boot download --kvm idiot_*_amd64.snap   # also boot Ubuntu Core 26
 tests/bare-host --remote my-arm64-box idiot_*_arm64.snap   # another arch, on its own LXD
+```
+
+Another architecture's snap packs on amd64 too, cross-compiling the
+helpers; give it its own output directory, since components have the same
+names for every architecture:
+
+```sh
+snapcraft pack --platform arm64 -o build/arm64    # or armhf, riscv64
+snap/local/check-components build/arm64/idiot_*_arm64.snap   # ...and every binary is arm64
 ```
 
 It never uses the default LXD remote (`--remote`, default `local`), mounts
