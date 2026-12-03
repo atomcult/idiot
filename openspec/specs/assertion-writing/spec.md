@@ -214,7 +214,10 @@ an error naming the snap, before the store is contacted.
 ### Requirement: Model essentials
 For a model, the writer SHALL ask for `model`, `base` (default `core26`),
 `grade` (`dangerous`, `signed` or `secured`; default `signed`) and an
-optional `display-name`. For an Ubuntu Core model (see "Classic models"),
+optional `display-name`. The bases SHALL be Canonical's: `core16`,
+`core18`, `core20`, `core22`, `core24` and `core26`; any other base
+SHALL be refused, naming them. A classic model SHALL take `core20` or
+later. For an Ubuntu Core model (see "Classic models"),
 before asking for other snaps, it SHALL propose the essential snaps for
 that base and architecture:
 - `snapd` in `latest/stable`;
@@ -252,6 +255,20 @@ default to `presence` `required`. A model SHALL be able to list validation
 sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 `prefer-enforce`).
 
+A model on `core16` or `core18` SHALL be written in the old model format:
+- no `snaps` list, no `grade` and no `storage-safety`;
+- a `gadget` and a `kernel` header: for amd64 `pc` and `pc-kernel`, with
+  the track as `=18` on `core18` (`pc=18`, `pc-kernel=18`) and no track
+  on `core16`; for any other architecture asked for with no default, as
+  above;
+- every other snap, given or added, in `required-snaps` (names only:
+  the old format has no channel or presence);
+- `base` `core18` on `core18`, and no `base` header on `core16`.
+
+No `console-conf` SHALL be proposed for either. Giving a snap a channel
+or presence (`--snap name=channel`, `p`) in an old-format model SHALL be
+refused, saying the old format can't hold them.
+
 #### Scenario: Essentials for core24 on amd64
 - **WHEN** the user writes an amd64 model with base `core24` and accepts the proposed essentials
 - **THEN** `snaps` holds `pc` and `pc-kernel` with `default-channel` `24/stable`, and `core24` and `snapd` with `latest/stable`, none with `presence`, and `console-conf` with `default-channel` `24/stable` and `presence` `optional`
@@ -287,6 +304,22 @@ sets (`account-id`, `name`, optional `sequence`, `mode` `enforce` or
 #### Scenario: No console-conf from a template
 - **WHEN** the user runs `idiot assertion new model --from kiosk.model` and `kiosk.model` has no `console-conf`
 - **THEN** `console-conf` is not added
+
+#### Scenario: core18 in the old format
+- **WHEN** the user runs `idiot assertion new model --set model=old --set base=core18 --no-edit -o -` without a terminal for amd64
+- **THEN** the draft has `"base": "core18"`, `"gadget": "pc=18"`, `"kernel": "pc-kernel=18"`, and no `snaps` or `grade`
+
+#### Scenario: core16 has no base header
+- **WHEN** the same command is run with `--set base=core16`
+- **THEN** the draft has `"gadget": "pc"` and `"kernel": "pc-kernel"`, and no `base`, `snaps` or `grade`
+
+#### Scenario: Other snaps in required-snaps
+- **WHEN** the user writes a core18 model with `--snap my-app`
+- **THEN** the draft has `"required-snaps": ["my-app"]`
+
+#### Scenario: Not a Canonical base
+- **WHEN** the user runs `idiot assertion new model --set base=bare --no-edit -o -`
+- **THEN** the command fails naming the bases it takes, and writes nothing
 
 ### Requirement: System users
 For a system-user, the writer SHALL ask for `email`, `username` (a
@@ -652,7 +685,9 @@ device can't install it.
 The draft sheet SHALL be a screen of idiot's full-screen terminal UI that
 shows the whole draft at once:
 - the headers of its type, one per row, each showing its value, or
-  `(required)` or `(optional)` when it has none;
+  `(required)` or `(empty)` when it has none, with `*` after the label
+  of a header that may be left out (required is the default, and the
+  pane's title says `* optional`);
 - for a model or validation set, a table of its snaps showing name,
   channel, and for a model its type or role, or for a validation set its
   presence and revision.
@@ -669,7 +704,10 @@ line.
 Enter on a header SHALL edit it in place, with its current value
 selected. A header with fixed choices SHALL offer them in a menu instead:
 - `grade`;
-- whether a model is Ubuntu Core or classic;
+- whether a model is Ubuntu Core or Classic;
+- a model's `base`: Canonical's bases, newest first (`core26` to
+  `core16`; `core26` to `core20` for a classic model), with no typed
+  value;
 - a validation set's next revision or new sequence;
 - a system-user's models (the saved models of its brand);
 - a system-user's ssh keys (the public keys in `~/.ssh`);
@@ -692,6 +730,22 @@ In the snaps table:
   On a model's essential snap, `p` SHALL change nothing and say the snap
   is always required. The presence chosen SHALL hold when the writer
   fills the snap in from the store.
+
+Picking a model's base SHALL re-propose its essential snaps in the
+sheet at once, as "Model essentials" proposes them for that base:
+- a snap still as the old base proposes it (that name in that channel)
+  SHALL be replaced by the new base's proposal, or removed when the new
+  base has none (`console-conf` before `core24`); a `console-conf` a
+  pick removed SHALL come back with a later pick of a base that proposes
+  it;
+- any other gadget, kernel or base snap (one the user picked another
+  channel for, or gave) SHALL be kept; when its channel's track isn't
+  the new base's, the sheet SHALL warn on it;
+- picking `core16` or `core18` SHALL show the draft in the old format
+  (a `gadget` and a `kernel` row, `required-snaps`, no snaps table and
+  no `grade`), and picking `core20` or later from there SHALL bring the
+  snaps table back, with the gadget and kernel as snaps and `grade`
+  `signed`.
 
 Values the writer fills in from the store or derives (`id`, `type`,
 `revision`, a default `sequence`, `timestamp`, `format`) SHALL be shown
@@ -785,6 +839,26 @@ When editing (`idiot assertion edit`):
 #### Scenario: Proposed kernel with no revision
 - **WHEN** the user writes an armhf core26 model in the sheet and `pi-kernel` has no armhf revision in `26/stable`
 - **THEN** pressing `w` reopens the sheet with `pi-kernel` marked, listing the channels where it has an armhf revision, and nothing is written
+
+#### Scenario: Optional headers marked
+- **WHEN** the user runs `idiot assertion new model` on a terminal
+- **THEN** `display-name` shows `*` after its label and `(empty)`, and `model` shows no `*` and `(required)`
+
+#### Scenario: Base from a menu
+- **WHEN** the user presses Enter on `base` in an Ubuntu Core model's sheet
+- **THEN** a menu offers `core26`, `core24`, `core22`, `core20`, `core18` and `core16`, and nothing else can be typed
+
+#### Scenario: A new base re-proposes the essentials
+- **WHEN** the user picks `core24` for a new amd64 model that had `core26`, without having changed its snaps
+- **THEN** the snaps table shows `core24`, `pc` and `pc-kernel` in `24/stable`, and `console-conf` in `24/stable`, and no `core26`
+
+#### Scenario: A snap the user chose is kept
+- **WHEN** the user has picked `26/edge` for `pc-kernel`, then picks `core24`
+- **THEN** `pc-kernel` keeps `26/edge` and is marked with a warning that its track isn't the base's
+
+#### Scenario: To the old format and back
+- **WHEN** the user picks `core18` for a new amd64 model, then picks `core26`
+- **THEN** after `core18` the sheet shows `gadget` `pc=18` and `kernel` `pc-kernel=18` with no snaps table or `grade`; after `core26` the snaps table is back with `pc` and `pc-kernel` in `26/stable`, and `grade` is `signed`
 
 ### Requirement: Listing published assertions
 `idiot assertion list validation-set|confdb-schema [<name>] [--sequence
