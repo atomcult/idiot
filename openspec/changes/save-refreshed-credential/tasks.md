@@ -17,6 +17,6 @@
 
 ## 3. Verify
 
-- [ ] 3.1 `make test` passes
+- [x] 3.1 `make test` passes
 - [ ] 3.2 With Lauren's go-ahead, on her machine: `idiot auth status --refresh --cred admin` once (it renews and saves), then again: no SSO request, and `auth list --tsv` still shows the account current
-- [ ] 3.3 `openspec validate --all`
+- [x] 3.3 `openspec validate --all`
