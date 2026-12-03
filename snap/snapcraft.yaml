@@ -149,11 +149,14 @@ parts:
       - idiot-fetch
     build-packages:
       - git
-    # each helper's --version is idiot's, computed as the idiot part does
+    # each helper's --version is idiot's, computed as the idiot part does.
+    # craftctl default runs the plugin's build in another process, which
+    # an export here never reaches: cargo reads it from .cargo/config.toml
     override-build: |
       IDIOT_VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
-      export IDIOT_VERSION
+      mkdir -p .cargo
+      printf '[env]\nIDIOT_VERSION = "%s"\n' "${IDIOT_VERSION}" >.cargo/config.toml
       craftctl default
     # they run host-side only: load core26's loader and libc there, like
     # the other host binaries
