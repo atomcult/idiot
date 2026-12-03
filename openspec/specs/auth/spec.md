@@ -24,12 +24,19 @@ are none.
 on stdout, with tab-separated fields: the name, the account ID from the
 cached account status (empty when none is cached), the paired store ID
 (empty for the global store, `*` for any store or no recorded pairing),
-and the expiry as Unix time (empty when unknown). It SHALL NOT contact the
-store, unless `--fetch` is also given: then, for each credential with no
-cached account that hasn't expired, one at a time, it SHALL ask the store
-for the account, cache it as `idiot auth status` does, and print it. A
-credential the store rejects SHALL be printed with an empty account ID.
-No credential SHALL ever be printed.
+the expiry as Unix time (empty when unknown), and how sure the account ID
+is: empty when it comes from a cache newer than the credential or was
+just fetched, `stale` when it comes from a cache older than the
+credential (the credential was saved again since, so it may be another
+account's), or, with `--fetch`, why the store couldn't say: `rejected`
+when the store refused the credential, `store error` when the store
+couldn't be asked. A stale cached account SHALL be printed rather than
+left empty. It SHALL NOT contact the store, unless `--fetch` is also
+given: then, for each unexpired credential with no cached account or a
+stale one, one at a time, it SHALL ask the store for the account, cache
+it as `idiot auth status` does, and print it; when the store can't say,
+a stale account SHALL still be printed, with the reason in the fifth
+field. No credential SHALL ever be printed.
 
 #### Scenario: Listing credentials
 - **WHEN** credentials `work` and `personal` are saved and the user runs `idiot auth list`
@@ -49,11 +56,19 @@ No credential SHALL ever be printed.
 
 #### Scenario: Listing for scripts
 - **WHEN** credential `work` has a cached account `abcDEF123`, is paired with the global store and expires at 1798761600, and the user runs `idiot auth list --tsv`
-- **THEN** stdout has the line `work<TAB>abcDEF123<TAB><TAB>1798761600`, and nothing is printed on stderr
+- **THEN** stdout has the line `work<TAB>abcDEF123<TAB><TAB>1798761600<TAB>`, and nothing is printed on stderr
 
 #### Scenario: Fetching missing accounts
 - **WHEN** credential `ci` has no cached account and the user runs `idiot auth list --tsv --fetch`
 - **THEN** the store is asked for `ci`'s account once, the answer is cached, and `ci`'s line has the account ID
+
+#### Scenario: A stale cached account
+- **WHEN** credential `work` was saved again after its account `abcDEF123` was cached, and the user runs `idiot auth list --tsv`
+- **THEN** `work`'s line has `abcDEF123` as its account and `stale` as its fifth field, and the store isn't asked
+
+#### Scenario: A lookup that fails
+- **WHEN** credential `admin` has no cached account, the store refuses it, and the user runs `idiot auth list --tsv --fetch`
+- **THEN** `admin`'s line has an empty account and `rejected` as its fifth field, and nothing is cached
 
 ### Requirement: Creating a credential
 `idiot auth add <name>` SHALL create a new store credential without

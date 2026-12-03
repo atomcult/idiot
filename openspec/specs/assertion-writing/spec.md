@@ -85,20 +85,31 @@ The writer SHALL offer the saved credentials' accounts for `brand-id`
 (model, system-user) and `account-id` (validation set): in the draft sheet
 as a menu (see "The draft sheet"), and in plain mode on a terminal, when
 more than one credential is saved, as a picker that also accepts a typed
-account ID, with the active credential's account first. Expired
-credentials SHALL NOT be offered. When the account picked belongs to a
+account ID, with the active credential's account first. Every saved
+credential that hasn't expired SHALL be listed, each with its own
+credential and store, even when two belong to the same account. A
+credential whose account is only known from a stale cache (see `idiot
+auth list --tsv`) SHALL be offered marked `not checked`; one whose account
+isn't known at all SHALL be listed as `account unknown` with the reason
+the store gave, and SHALL NOT be choosable. Expired credentials SHALL NOT
+be offered in plain mode. When the active credential's account is only
+known from a stale cache and the store can't say, the writer SHALL use
+the stale account as the default, saying on stderr that it wasn't
+checked. When the account picked belongs to a
 saved credential other than the one in use, the writer SHALL use that
 credential for its store lookups from then on, say so on stderr, look up
 again when writing the snaps already looked up, and warn when that
 credential is paired with a different store from the active one.
 
-When `brand-id` changes and `authority-id` was equal to it and wasn't
-given (`--set`, or read from the file being edited), `authority-id` SHALL
-change with it.
+`authority-id` SHALL NOT be asked for in plain mode: it SHALL be the
+given value (`--set`, or read from the file being edited), else equal to
+`brand-id` (model, system-user) or `account-id` (validation set). When
+`brand-id` changes and `authority-id` was equal to it and wasn't given,
+`authority-id` SHALL change with it.
 
 #### Scenario: Brand from the credential
 - **WHEN** the active credential belongs to account `abcDEF123` and the user runs `idiot assertion new model`
-- **THEN** the `authority-id` and `brand-id` prompts both default to `abcDEF123`
+- **THEN** the `brand-id` prompt defaults to `abcDEF123`, `authority-id` isn't asked for, and the model's `authority-id` is `abcDEF123`
 
 #### Scenario: Brand store active
 - **WHEN** `UBUNTU_STORE_ID` is `acme-store-id` and the user writes a model accepting the defaults
@@ -119,6 +130,18 @@ change with it.
 #### Scenario: Authority given separately
 - **WHEN** the user runs `idiot assertion new model --set authority-id=canonical` and then picks another account for `brand-id`
 - **THEN** `authority-id` stays `canonical`
+
+#### Scenario: Two logins for one account
+- **WHEN** credentials `lauren` and `admin` are both saved for account `614iAngR4rHH2bVbZO4LNL85289fPJkG`, and the user opens the menu for `brand-id`
+- **THEN** both are listed with that account, each with its own credential and store
+
+#### Scenario: An account that can't be looked up
+- **WHEN** credential `admin` has no cached account and the store refuses it while the menu for `brand-id` is open
+- **THEN** `admin` is listed dim as `account unknown` with `rejected`, and can't be chosen
+
+#### Scenario: A stale account offered
+- **WHEN** credential `work` was saved again after its account `abcDEF123` was cached, and the store can't be asked
+- **THEN** the menu offers `abcDEF123` for `work`, marked `not checked`
 
 ### Requirement: Snaps from the store
 For each snap in a model or validation set, the writer SHALL take the name
@@ -687,10 +710,22 @@ shows the whole draft at once:
 - the headers of its type, one per row, each showing its value, or
   `(required)` or `(empty)` when it has none, with `*` after the label
   of a header that may be left out (required is the default, and the
-  pane's title says `* optional`);
+  pane's title is only the legend `* optional`, the top line naming the
+  type);
 - for a model or validation set, a table of its snaps showing name,
-  channel, and for a model its type or role, or for a validation set its
-  presence and revision.
+  channel, and for a model its type or role (left out when it is the
+  snap's own name), with `*` after the name of an optional snap, or for
+  a validation set its presence and revision.
+
+The pane beside it SHALL show what the highlighted row doesn't already
+say: a header's value only when the row cuts it short or it is a list;
+for a snap, its fields other than those its row shows (its ID, a model
+snap's presence); then the row's problems. A value the writer sets when
+writing SHALL say so once, on its row. The footer SHALL list the keys
+for the highlighted row; the snaps table's heading SHALL NOT repeat
+them. `?` SHALL list only the keys that apply to the draft's type: no
+snap keys for a system-user, the account header the type has, and
+`invalid` presence only for a validation set.
 
 Values given with `--set`, `--add`, `--snap` or `--from`, or read from the
 file being edited, SHALL be shown as given.
@@ -714,9 +749,11 @@ selected. A header with fixed choices SHALL offer them in a menu instead:
 - `brand-id`, `authority-id` and a validation set's `account-id`: the
   saved credentials' accounts (`<account id>  <credential>  <store>`),
   loaded in the background like the snaps menu, accepting a typed account
-  ID. A credential whose account isn't cached yet SHALL be looked up
-  while the menu is open; an expired one SHALL be shown dim and can't be
-  chosen.
+  ID. A credential whose account isn't cached yet, or is cached from
+  before the credential was saved again, SHALL be looked up while the
+  menu is open; one the store can't resolve SHALL stay listed (see
+  "Defaults from the environment"); an expired one SHALL be shown dim
+  and can't be chosen.
 
 In the snaps table:
 - `a` SHALL add a snap, offering the snaps the credential sees in the
@@ -843,6 +880,18 @@ When editing (`idiot assertion edit`):
 #### Scenario: Optional headers marked
 - **WHEN** the user runs `idiot assertion new model` on a terminal
 - **THEN** `display-name` shows `*` after its label and `(empty)`, and `model` shows no `*` and `(required)`
+
+#### Scenario: Optional snaps marked
+- **WHEN** a model's sheet has `console-conf` with presence `optional` and `pc` required
+- **THEN** `console-conf`'s row shows `*` after its name and `pc`'s doesn't
+
+#### Scenario: Nothing said twice
+- **WHEN** the user highlights `brand-id` (value `abcDEF123`) and then `timestamp` in a model's sheet
+- **THEN** the pane beside shows neither value again, and `timestamp`'s row alone says it is set when writing
+
+#### Scenario: Help for the type
+- **WHEN** the user presses `?` in a system-user's sheet
+- **THEN** the keys listed don't mention snaps or presence
 
 #### Scenario: Base from a menu
 - **WHEN** the user presses Enter on `base` in an Ubuntu Core model's sheet
