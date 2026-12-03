@@ -2,11 +2,11 @@
 
 ## 1. auth list: stale accounts and why a lookup failed
 
-- [ ] 1.1 `cmd/auth/list --tsv`: print a stale cached account with `stale` as a fifth field, and an empty fifth field for a current one
-- [ ] 1.2 `--fetch`: look up missing and stale accounts. On failure keep the stale account and set field 5 to `rejected` (idiot-store exit 2) or `store error`; cache only successes; never print idiot-store's stderr
-- [ ] 1.3 `tests/unit/auth-list.sh`: current, stale, rejected and store-error lines, using a stub idiot-store on PATH (no network)
-- [ ] 1.4 Update `cmd/auth/list --help` and the using-idiot skill's auth notes for the fifth field
-- [ ] 1.5 `make check`, then commit `feat(auth): say when a listed account is stale or couldn't be looked up`
+- [x] 1.1 `cmd/auth/list --tsv`: print a stale cached account with `stale` as a fifth field, and an empty fifth field for a current one
+- [x] 1.2 `--fetch`: look up missing and stale accounts. On failure keep the stale account and set field 5 to `rejected` (idiot-store exit 2) or `store error`; cache only successes; never print idiot-store's stderr
+- [x] 1.3 `tests/unit/auth-list.sh`: current, stale, rejected and store-error lines, using a stub idiot-store on PATH (no network)
+- [x] 1.4 Update `cmd/auth/list --help` and the using-idiot skill's auth notes for the fifth field
+- [x] 1.5 `make check`, then commit `feat(auth): say when a listed account is stale or couldn't be looked up`
 
 ## 2. Account menus keep every login
 
