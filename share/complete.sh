@@ -368,9 +368,12 @@ _cp_fileish() {
     tr '[:upper:]' '[:lower:]' | grep -Eq 'file|dir|image|disk|src|dst|path|\.img|\.json|\.model'
 }
 
-# Keep the lines on stdin that start with $1, sorted, unique.
+# Keep the lines on stdin that start with $1, sorted, unique: plain words
+# only (letters, digits and . _ / + : = , @ -). bash puts a candidate on
+# the command line as it is, so a cached name with anything a shell acts
+# on (a space, ; $ ` and the rest) is never offered.
 _cp_filter() {
-    awk -v p="${1}" 'p == "" || index($0, p) == 1' | sort -u
+    awk -v p="${1}" '(p == "" || index($0, p) == 1) && /^[A-Za-z0-9._\/+:=,@-]+$/' | sort -u
 }
 
 # shellcheck disable=SC2154 # _cw_cur, _cw_w and _cw_prev are set by eval

@@ -109,6 +109,19 @@ cpl "workAcct/kiosk-set" assertion fetch validation-set ''
 UBUNTU_STORE_ID=IoTstore1 cpl "brand-key serial-key" assertion fetch account-key ''
 cpl "brand-key" assertion fetch account-key ''
 
+# candidates are plain words: a cached name a shell would act on is never
+# offered (bash inserts candidates as they are), nor recorded
+# shellcheck disable=SC2016 # the $(id) is a name the cache must refuse, not run
+printf 'ls-demo\nnas\nx;touch /tmp/owned\na$(id)\n' >"${c}/brand/brandAcct/models"
+cpl "iot/ls-demo iot/nas" assertion fetch model iot/
+# shellcheck disable=SC2016 # as above; and the script's own expansions
+printf 'pi5-model\na$(id)\nb c\nkey-a\tshaA\nkey;b\tshaB\n' |
+    IDIOT_ROOT="${ROOT}" sh -c '. "${IDIOT_ROOT}/share/common.sh"; include assertcache.sh; assertcache_set brand/zzBrand models'
+[ "$(cat "${c}/brand/zzBrand/models")" = "$(printf 'key-a\tshaA\npi5-model')" ] &&
+    ok "complete: the assertion cache records only plain names" ||
+    fail "complete: the assertion cache recorded: $(cat "${c}/brand/zzBrand/models")"
+printf 'ls-demo\nnas\n' >"${c}/brand/brandAcct/models"
+
 # files only where the help's placeholder names a file
 for w in "status" "vm list" "pkg refresh" "auth add" "profile save"; do
     # shellcheck disable=SC2086 # the words split on purpose

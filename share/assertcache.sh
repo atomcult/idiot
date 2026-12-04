@@ -28,7 +28,9 @@ assertcache_file() {
     printf '%s/complete/%s/%s' "${IDIOT_CACHE_DIR}" "${1}" "${2}"
 }
 
-# Replace cache file $2 of $1 with the lines on stdin (sorted, unique).
+# Replace cache file $2 of $1 with the lines on stdin (sorted, unique):
+# only lines whose tab-separated fields are plain words (as _cp_filter
+# keeps them), the first not empty. The names come from the store.
 assertcache_set() (
     _acs_f="$(assertcache_file "${1}" "${2}")" || {
         cat >/dev/null
@@ -43,7 +45,9 @@ assertcache_set() (
         cat >/dev/null
         exit 0
     }
-    if sed '/^$/d' | sort -u >"${_acs_t}" 2>/dev/null; then
+    if awk -F '\t' '$1 != "" {
+            for (i = 1; i <= NF; i++) if ($i !~ /^[A-Za-z0-9._\/+:=,@-]*$/) next
+            print }' | sort -u >"${_acs_t}" 2>/dev/null; then
         mv -f "${_acs_t}" "${_acs_f}" 2>/dev/null || rm -f "${_acs_t}" 2>/dev/null
     else
         rm -f "${_acs_t}" 2>/dev/null

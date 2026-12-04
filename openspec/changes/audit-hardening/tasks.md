@@ -38,8 +38,8 @@
 
 ## 6. Completion offers plain words
 
-- [ ] 6.1 `_cp_filter` keeps only plain-word lines; `assertcache_set` and `assertcache_add` record only such names; verify the spec's three scenarios in `tests/unit/complete.sh`, and that `tests/unit/complete-all.sh` passes
-- [ ] 6.2 `make check`, then commit: `fix(complete): candidates and cached names are plain words`
+- [x] 6.1 `_cp_filter` keeps only plain-word lines; `assertcache_set` and `assertcache_add` record only such names; verify the spec's three scenarios in `tests/unit/complete.sh`, and that `tests/unit/complete-all.sh` passes
+- [x] 6.2 `make check`, then commit: `fix(complete): candidates and cached names are plain words`
 
 ## 7. Integration
 
