@@ -9,9 +9,12 @@ USER_DIR   = $(DATA_HOME)/idiot
 CACHE_DIR  = $(CACHE_HOME)/idiot
 
 VERSION  := $(shell git describe --tags --always --dirty 2>/dev/null || printf 'unknown')
+# the helpers' sources (snap/local/tools-id): built into their --version and
+# recorded as share/tools-id, which idiot doctor compares
+TOOLS_ID ?= $(shell snap/local/tools-id)
 
 SHARE_FILES := $(wildcard share/*.sh)
-SHELL_FILES := idiot $(SHARE_FILES) $(wildcard .githooks/* snap/local/wrap/*) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components snap/local/rust-target snap/local/elf-lib snap/local/base-filter tests/bare-host $(shell find cmd tests/bare-host.d tests/unit -type f ! -name '*.model' ! -name '*.table')
+SHELL_FILES := idiot $(SHARE_FILES) $(wildcard .githooks/* snap/local/wrap/*) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components snap/local/rust-target snap/local/elf-lib snap/local/base-filter snap/local/tools-id tests/bare-host $(shell find cmd tests/bare-host.d tests/unit -type f ! -name '*.model' ! -name '*.table')
 
 # Rust binaries installed to lib/idiot/libexec: idiot-store (the store
 # client), idiot-helper (parsing, hashing and sockets) and idiot-fetch
@@ -56,7 +59,7 @@ hooks: ## Use .githooks/ (make check and the unit tests before each commit): run
 check: fmt-check ## shfmt, shellcheck, cargo fmt --check, clippy and openspec validate (before every commit)
 	@$(LOG) "SHELLCHECK" "idiot share/*.sh snap/local/* cmd/** tests/ .githooks/"
 	@rc=0; \
-	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components snap/local/rust-target snap/local/elf-lib snap/local/base-filter tests/bare-host || rc=1; \
+	shellcheck idiot $(SHARE_FILES) snap/local/patchelf-host snap/local/relink snap/local/pull-tracked snap/local/component-build snap/local/vm-build snap/local/check-components snap/local/rust-target snap/local/elf-lib snap/local/base-filter snap/local/tools-id tests/bare-host || rc=1; \
 	find tests/bare-host.d -type f ! -name '*.model' | xargs shellcheck -x || rc=1; \
 	find cmd -type f | xargs shellcheck -x || rc=1; \
 	find tests/unit -type f ! -name '*.table' | xargs shellcheck -x || rc=1; \
@@ -106,6 +109,7 @@ install-sh: ## Install the shell tree only (the snap builds the helpers in its o
 	@rm -rf '$(LIBDIR)/cmd' '$(LIBDIR)/share'
 	@cp -rp cmd share '$(LIBDIR)/'
 	@printf '%s\n' '$(VERSION)' > '$(LIBDIR)/share/version'
+	@printf '%s\n' '$(TOOLS_ID)' > '$(LIBDIR)/share/tools-id'
 	@cksum < cmd/init > '$(LIBDIR)/share/init-id'
 	@$(LOG) "INSTALL" "$(LIBDIR)/libexec/patchelf-host relink"
 	@install -d '$(LIBDIR)/libexec'
@@ -121,7 +125,7 @@ helper: ## Build idiot-store, idiot-helper and idiot-fetch (release)
 	@command -v '$(CARGO)' >/dev/null 2>&1 || { \
 	    printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR" "cargo not found: idiot-store, idiot-helper and idiot-fetch need a Rust toolchain"; exit 1; }
 	@$(LOG) "CARGO" "build --release tools (workspace)"
-	@IDIOT_VERSION='$(VERSION)' $(CARGO) build --quiet --release --locked --workspace $(WORKSPACE)
+	@IDIOT_TOOLS_ID='$(TOOLS_ID)' $(CARGO) build --quiet --release --locked --workspace $(WORKSPACE)
 
 install-helper: helper ## Build and install the helpers to PREFIX
 	@install -d '$(LIBDIR)/libexec'

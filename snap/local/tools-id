@@ -1,0 +1,21 @@
+#!/bin/sh
+# snap/local/tools-id - the identity of the helpers' sources
+# Usage: tools-id [<repo>]   (default: the current directory's repository)
+#
+# Prints git's tree hash of <repo>/tools, 12 hex digits, with -dirty when
+# tools/ has uncommitted or untracked changes, or unknown outside a git
+# checkout. idiot-store, idiot-helper and idiot-fetch are built with it
+# (their --version), and make install-sh records it as share/tools-id:
+# idiot doctor compares the two. It changes only when tools/ does, which is
+# when the helpers are rebuilt.
+
+repo="${1:-.}"
+id="$(git -C "${repo}" -c safe.directory='*' rev-parse --short=12 HEAD:tools 2>/dev/null)" || id=''
+if [ -z "${id}" ]; then
+	echo unknown
+	exit 0
+fi
+if [ -n "$(git -C "${repo}" -c safe.directory='*' status --porcelain -- tools 2>/dev/null)" ]; then
+	id="${id}-dirty"
+fi
+printf '%s\n' "${id}"

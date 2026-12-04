@@ -16,6 +16,9 @@ use std::io::{Read, Write};
 use std::process::ExitCode;
 use std::time::Duration;
 
+#[path = "../../version.rs"]
+mod version;
+
 const USAGE: &str = "usage: idiot-fetch <url> <dest> [--sha256 <hex>] [--max-size <bytes>]";
 
 struct Opts {
@@ -155,11 +158,7 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     if matches!(args.first().map(String::as_str), Some("-V" | "--version")) {
-        // idiot's version (git describe), from the build
-        println!(
-            "idiot-fetch {}",
-            option_env!("IDIOT_VERSION").unwrap_or("unknown")
-        );
+        println!("{}", version::line("idiot-fetch"));
         return ExitCode::SUCCESS;
     }
     let o = match parse(&args) {

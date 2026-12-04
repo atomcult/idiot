@@ -20,6 +20,8 @@ mod snapd_state;
 mod sockets;
 mod uefi_vars;
 mod ui;
+#[path = "../../version.rs"]
+mod version;
 
 const USAGE: &str = "usage: idiot-helper <command> [args...]
 
@@ -58,11 +60,7 @@ fn main() -> ExitCode {
             0
         }
         "-V" | "--version" => {
-            // idiot's version (git describe), from the build
-            println!(
-                "idiot-helper {}",
-                option_env!("IDIOT_VERSION").unwrap_or("unknown")
-            );
+            println!("{}", version::line("idiot-helper"));
             0
         }
         "snapd-state" => snapd_state::run(rest),

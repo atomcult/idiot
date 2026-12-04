@@ -39,6 +39,8 @@ use clap::{Args, Parser, Subcommand};
 use std::process::ExitCode;
 
 mod cmd;
+#[path = "../../version.rs"]
+mod version;
 
 /// Permissions `snapcraft export-login` asks for by default.
 const DEFAULT_PERMISSIONS: &str = "package_access,package_manage,package_metrics,package_push,package_register,package_release,package_update";
@@ -46,8 +48,7 @@ const DEFAULT_PERMISSIONS: &str = "package_access,package_manage,package_metrics
 #[derive(Parser)]
 #[command(
     name = "idiot-store",
-    // idiot's version (git describe), from the build; `unknown` otherwise
-    version = option_env!("IDIOT_VERSION").unwrap_or("unknown"),
+    // -V/--version is handled before parsing (version::line)
     about = "Snap Store login and whoami for idiot"
 )]
 struct Cli {
@@ -417,6 +418,10 @@ pub struct RepairArgs {
 }
 
 fn main() -> ExitCode {
+    if matches!(std::env::args().nth(1).as_deref(), Some("-V" | "--version")) {
+        println!("{}", version::line("idiot-store"));
+        return ExitCode::SUCCESS;
+    }
     let cli = match Cli::try_parse() {
         Ok(cli) => cli,
         Err(e) => {
