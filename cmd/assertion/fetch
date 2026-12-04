@@ -108,6 +108,11 @@ main() {
 	done
 	[ -n "${kind}" ] || die "usage: idiot assertion fetch [options] <type> [<key>...]"
 	[ "${raw}" -eq 0 ] || [ -z "${out}" ] || die "--raw and -o can't both be given"
+	# before asking the store: a file can be written there
+	if [ -n "${out}" ]; then
+		[ ! -d "${out}" ] || die "-o ${out}: that's a directory — give a file name"
+		[ -d "$(dirname -- "${out}")" ] || die "-o ${out}: no directory $(dirname -- "${out}")"
+	fi
 
 	# the shortcuts, as header words; "header=value" words pass through
 	k1="$(printf '%s' "${keys}" | sed -n 1p)"
@@ -217,9 +222,9 @@ EOF
 		exit 0
 	fi
 	if [ -n "${out}" ]; then
-		dir="$(dirname "${out}")"
-		tmp="$(mktemp "${dir}/.$(basename "${out}").XXXXXX")" || die "can't write in ${dir}"
-		if ! { cat "${work}/stream" >"${tmp}" && mv "${tmp}" "${out}"; }; then
+		dir="$(dirname -- "${out}")"
+		tmp="$(mktemp "${dir}/.$(basename -- "${out}").XXXXXX")" || die "can't write in ${dir}"
+		if ! { cat "${work}/stream" >"${tmp}" && mv -- "${tmp}" "${out}"; }; then
 			rm -f "${tmp}"
 			die "couldn't write ${out}"
 		fi

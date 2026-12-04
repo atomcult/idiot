@@ -27,8 +27,8 @@
 
 ## 4. assertion fetch -o refuses a directory
 
-- [ ] 4.1 In `cmd/assertion/fetch`, fail before fetching when `-o` names a directory or its directory doesn't exist; verify with a `tests/unit/` check (no network: it fails first) and that `tests/bare-host.d/assertion-writer`'s fetch checks are unchanged
-- [ ] 4.2 `make check`, then commit: `fix(assertion): fetch -o refuses a directory`
+- [x] 4.1 In `cmd/assertion/fetch`, fail before fetching when `-o` names a directory or its directory doesn't exist; verify with a `tests/unit/` check (no network: it fails first) and that `tests/bare-host.d/assertion-writer`'s fetch checks are unchanged
+- [x] 4.2 `make check`, then commit: `fix(assertion): fetch -o refuses a directory`
 
 ## 5. Confined only inside the idiot snap
 
