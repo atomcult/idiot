@@ -265,7 +265,9 @@ vm_swtpm_stop() {
     _vss_pidf="${1}/swtpm.pid"
     [ -f "${_vss_pidf}" ] || return 0
     _vss="$(tr -dc '0-9' <"${_vss_pidf}")"
-    if [ -n "${_vss}" ] && kill -0 "${_vss}" 2>/dev/null; then
+    # only a swtpm: a pid file left by a crash may name another process now
+    if [ -n "${_vss}" ] && kill -0 "${_vss}" 2>/dev/null &&
+        tr '\0' '\n' <"/proc/${_vss}/cmdline" 2>/dev/null | head -n 1 | grep -q 'swtpm'; then
         kill "${_vss}" 2>/dev/null || :
         sleep 0.2
         if kill -0 "${_vss}" 2>/dev/null &&

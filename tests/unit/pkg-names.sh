@@ -35,3 +35,33 @@ done
 [ -z "${bad}" ] &&
     ok "pkg names: archive .deb names pass, paths and others don't" ||
     fail "pkg names: .deb wrong for:${bad}"
+
+# an unpacked package is looked over before anything follows its paths
+t="$(mktemp -d)"
+mkdir -p "${t}/fine/usr/share/doc" "${t}/fine/usr/bin" "${t}/host/share/man" \
+    "${t}/link-usr" "${t}/link-share/usr" "${t}/nl/a
+host"
+ln -s ../host "${t}/link-usr/usr"
+ln -s ../../host/share "${t}/link-share/usr/share"
+: >"${t}/nl/a
+host/x"
+bad=''
+[ -z "$(pkg_unpacked_why "${t}/fine")" ] || bad="${bad} fine"
+for d in link-usr link-share nl; do
+    [ -n "$(pkg_unpacked_why "${t}/${d}")" ] || bad="${bad} ${d}"
+done
+[ -z "${bad}" ] &&
+    ok "pkg unpack: usr or usr/share as a link, and a newline in a name, are refused" ||
+    fail "pkg unpack: wrong for:${bad}"
+rm -rf "${t:?}"
+
+bad=''
+for n in main universe non-free-firmware contrib; do
+    pkg_comp_ok "${n}" || bad="${bad} ${n}"
+done
+for n in '' .. ../x -x 'a/b' '*' .hidden; do
+    ! pkg_comp_ok "${n}" || bad="${bad} '${n}'"
+done
+[ -z "${bad}" ] &&
+    ok "pkg components: component names pass, paths, options and globs don't" ||
+    fail "pkg components: wrong for:${bad}"

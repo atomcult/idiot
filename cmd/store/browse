@@ -245,7 +245,7 @@ _fetch_maps() {
 	_fm_rc=0
 	# shellcheck disable=SC2086 # snap names: [a-z0-9-] only, split on purpose
 	"${helper}" channel-maps ${query_file:+--file "${query_file}"} \
-		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} ${_fm_need} >"${_fm_tmp}" || _fm_rc=$?
+		${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} -- ${_fm_need} >"${_fm_tmp}" || _fm_rc=$?
 	case "${_fm_rc}" in
 	0) ;;
 	2) die "the store rejected the credential — check it: idiot auth status" ;;
@@ -459,7 +459,8 @@ _list() {
 			die "the search failed: ${_ls_err:-idiot-store exit ${_ls_rc}}"
 			;;
 		esac
-		names="$(printf '%s\n' "${_ls_out}" | awk -F '\t' '$1 == "result" { printf " %s", $2 }')"
+		names="$(printf '%s\n' "${_ls_out}" | awk -F '\t' '
+			$1 == "result" && $2 ~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/ { printf " %s", $2 }')"
 		[ -n "${names}" ] || {
 			say "nothing matched '${search}' in $(store_label "${UBUNTU_STORE_ID:-}")"
 			exit 0
@@ -479,7 +480,9 @@ _list() {
 		store_snap_list
 		[ -z "${store_snap_partial:-}" ] || store_partial_note "${store_snap_partial:-}" "store browse"
 		store_ambiguous_note
-		printf '%s\n' "${store_snap_rows:-}" | grep -v '^$' >"${dir}/list.all"
+		# names are used as words and file names below: snap names only
+		printf '%s\n' "${store_snap_rows:-}" |
+			awk -F '\t' '$1 ~ /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/' >"${dir}/list.all"
 	fi
 	_list_filter
 }

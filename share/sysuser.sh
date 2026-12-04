@@ -76,12 +76,12 @@ $(printf '%s\n' "${_vuc_mh}" | awk -F '\t' -v i="${_vuc_mi:-1}" '$1 == i && $2 =
                 die "--user: the system-user is signed by ${_vuc_auth}, which neither is the brand ${_vuc_brand} nor is in the model's system-user-authority — the guest would ignore it"
         fi
         _vuc_models="$(_vuc_list models)"
-        if [ -n "${_vuc_models}" ] && ! printf '%s\n' "${_vuc_models}" | grep -qxF "${_vuc_model}"; then
+        if [ -n "${_vuc_models}" ] && ! printf '%s\n' "${_vuc_models}" | grep -qxF -- "${_vuc_model}"; then
             die "--user: the system-user is for models $(printf '%s' "${_vuc_models}" | paste -sd, - | sed 's/,/, /g'), not ${_vuc_model} — the guest would ignore it"
         fi
         _vuc_series="$(_vuc_list series)"
         _vuc_mseries="$(_vuc_m series)"
-        if [ -n "${_vuc_series}" ] && ! printf '%s\n' "${_vuc_series}" | grep -qxF "${_vuc_mseries:-16}"; then
+        if [ -n "${_vuc_series}" ] && ! printf '%s\n' "${_vuc_series}" | grep -qxF -- "${_vuc_mseries:-16}"; then
             die "--user: the system-user is for series $(printf '%s' "${_vuc_series}" | paste -sd, - | sed 's/,/, /g'), not the model's ${_vuc_mseries:-16} — the guest would ignore it"
         fi
         _vuc_key="$(_vuc sign-key-sha3-384)"

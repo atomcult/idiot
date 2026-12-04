@@ -470,6 +470,11 @@ pkg_fetch_list() {
     awk '/^Acquire-By-Hash: *yes *$/ { f = 1 } END { exit !f }' "${_pf_new}/Release" &&
         _pf_byhash=1
     for _pf_comp in ${_pf_comps}; do
+        pkg_comp_ok "${_pf_comp}" || {
+            _pkg_refresh_failed "${_pf_label}" "${_pf_dir}" \
+                "'${_pf_comp}' isn't a component name" "${_pf_new}" "${PKG_FAIL_INSTEAD:-}"
+            return 1
+        }
         _pf_path="${_pf_comp}/binary-${_pf_arch}/Packages.xz"
         _pf_want="$(awk -v p="${_pf_path}" '
             /^SHA256:/ { s = 1; next } /^[^ ]/ { s = 0 }
@@ -608,6 +613,10 @@ _pkg_refresh_failed() {
 # Works from a source install too (no share/pkg/source needed). Prints the
 # directories, one per line; fails when a pocket has no verified copy.
 pkg_series_lists() {
+    # both become a directory name under the cache
+    case "${1}${2}" in
+    '' | *[!a-z0-9]*) die "not a series and an architecture: '${1}' '${2}'" ;;
+    esac
     case "${2}" in
     amd64 | i386) _psl_url=http://archive.ubuntu.com/ubuntu ;;
     *) _psl_url=http://ports.ubuntu.com/ubuntu-ports ;;
@@ -727,6 +736,33 @@ pkg_deb_name_ok() {
     .* | *[!A-Za-z0-9+.~_%:-]*) return 1 ;;
     ?*.deb) ;;
     *) return 1 ;;
+    esac
+}
+
+# Why the tree a package was unpacked into ($1) can't be worked on, or
+# nothing when it can. Before anything is done to it, since what follows
+# reads its paths line by line and removes directories under usr/share: a
+# name with a newline in it would be read as two paths, the second anywhere
+# on this machine, and usr or usr/share as a link would send the removal
+# wherever it points.
+pkg_unpacked_why() {
+    _puw_nl="$(printf '\nx')"
+    _puw_nl="${_puw_nl%x}"
+    if [ -n "$(find "${1}" -name "*${_puw_nl}*" 2>/dev/null | head -c 1)" ]; then
+        printf 'a file name in it has a newline'
+    elif [ -L "${1}/usr" ]; then
+        printf 'its usr is a link'
+    elif [ -L "${1}/usr/share" ]; then
+        printf 'its usr/share is a link'
+    fi
+}
+
+# Succeed if $1 is a repository component's name (main, universe,
+# non-free-firmware): it becomes a file name in the lists directory, and a
+# source's comes from its Release file.
+pkg_comp_ok() {
+    case "${1}" in
+    '' | [!A-Za-z0-9]* | *[!A-Za-z0-9._+-]*) return 1 ;;
     esac
 }
 
@@ -862,6 +898,9 @@ pkg_apply() {
             die "couldn't unpack ${_pu_file##*/} — nothing was installed"
         "${_pa_dpkg}" -e "${_pu_deb}" "${_pu_dir}/control" ||
             die "couldn't read ${_pu_file##*/}'s control files — nothing was installed"
+        _pu_why="$(pkg_unpacked_why "${_pu_dir}/files")"
+        [ -z "${_pu_why}" ] ||
+            die "${_pu_name} can't be installed inside idiot's prefix: ${_pu_why} — nothing was installed"
         for _pu_d in doc doc-base man info lintian bug; do
             rm -rf "${_pu_dir:?}/files/usr/share/${_pu_d}"
         done

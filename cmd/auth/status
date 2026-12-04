@@ -69,6 +69,9 @@ main() {
 		file="${IDIOT_AUTH_DIR}/${cred}"
 	else
 		name="${IDIOT_ACTIVE_CRED:-}"
+		# from the environment: a credential's name, or nothing (it names
+		# files below)
+		case "${name}" in '' | .* | *[!A-Za-z0-9._-]*) name='' ;; esac
 		auth="${UBUNTU_STORE_AUTH:-${SNAPCRAFT_STORE_CREDENTIALS:-}}"
 		[ -n "${auth}" ] || {
 			say "${DIM}Not logged in${RESET}"
@@ -100,7 +103,7 @@ main() {
 		else
 			fetch_status
 			mkdir -p "$(dirname "${whoami_cache}")"
-			printf '%s\n' "${raw}" >"${whoami_cache}"
+			(umask 077 && printf '%s\n' "${raw}" >"${whoami_cache}")
 		fi
 	elif [ "${cached}" -eq 1 ]; then
 		say "${DIM}Status not cached for an unnamed credential${RESET}"

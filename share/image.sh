@@ -258,7 +258,7 @@ image_pick_label() {
         rm -f "${1}/systems.in"
         # only a label the seed has
         _ipl="$(cat "${1}/label")"
-        [ -z "${_ipl}" ] || grep -qxF "${_ipl}" "${1}/labels" || : >"${1}/label"
+        [ -z "${_ipl}" ] || grep -qxF -- "${_ipl}" "${1}/labels" || : >"${1}/label"
     fi
     [ ! -s "${1}/label" ] || return 0
     case "$(wc -l <"${1}/labels")" in

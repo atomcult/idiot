@@ -124,10 +124,13 @@ _padded() {
 	trap 'rm -f "${_pd_tmp}"' EXIT
 	trap 'exit 130' INT
 	trap 'exit 143' TERM
+	trap 'exit 129' HUP
 	printf '%s' "${UBUNTU_STORE_AUTH}" >"${_pd_tmp}"
 	_pd_out="$("${helper}" repair --check "${_pd_tmp}" 2>/dev/null)"
 	rm -f "${_pd_tmp}"
-	trap - EXIT INT TERM
+	# back to common.sh's (Ctrl-C still exits through the EXIT traps)
+	trap - EXIT TERM HUP
+	trap 'exit 130' INT
 	[ "${_pd_out}" = padded ]
 }
 

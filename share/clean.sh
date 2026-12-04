@@ -2,20 +2,23 @@
 # share/clean.sh - listing, confirmation and removal for `idiot clean`
 # Source this file; do not execute directly.
 
-# Print the names of instances in snapcraft's LXD project, one per line.
+# Print the names of instances in snapcraft's LXD project, one per line:
+# on local:, where snapcraft builds, never the default remote (which may be
+# another machine).
 # Callers check `require lxc` first: a die in here would only exit the
 # command substitution it runs in.
 clean_list_containers() {
-    lxc list --project snapcraft --format csv --columns n 2>/dev/null
+    lxc list local: --project snapcraft --format csv --columns n 2>/dev/null
 }
 
 # Print the names of snaps installed from local files (sideloaded, x<N>
-# revisions), one per line, never the idiot snap this runs from. Callers
-# check `require snap` first.
+# revisions), one per line, never an idiot snap (this one, another instance,
+# or one installed beside a source install: removing it takes its data).
+# Callers check `require snap` first.
 clean_list_snaps() {
     _cls_self=''
     [ -z "$(snap_root)" ] || _cls_self="$(snap_instance)"
-    snap list 2>/dev/null | awk -v self="${_cls_self}" 'NR>1 && $3 ~ /^x[0-9]+$/ && $1 != self {print $1}'
+    snap list 2>/dev/null | awk -v self="${_cls_self}" 'NR>1 && $3 ~ /^x[0-9]+$/ && $1 != self && $1 != "idiot" && $1 !~ /^idiot_/ {print $1}'
 }
 
 # The directory the shell integration makes its eval files in (as
@@ -100,7 +103,7 @@ clean_remove_containers() {
     while IFS= read -r _crc_name; do
         [ -n "${_crc_name}" ] || continue
         say "Deleting ${BOLD}${_crc_name}${RESET}..."
-        lxc delete --project snapcraft --force "${_crc_name}" \
+        lxc delete --project snapcraft --force "local:${_crc_name}" \
             </dev/null >&2 || _crc_failed=1
     done <<EOF
 ${1}

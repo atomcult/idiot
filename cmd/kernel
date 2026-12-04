@@ -234,7 +234,7 @@ main() {
 
 	# Clone
 	say "Cloning ${BOLD}${_label}${RESET} (${series})..."
-	GIT_TERMINAL_PROMPT=0 git clone --branch "${branch}" "${url}" "${dest}" >&2 ||
+	GIT_TERMINAL_PROMPT=0 git clone --branch "${branch}" -- "${url}" "${dest}" >&2 ||
 		die "clone failed"
 	say "Cloned to ${BOLD}${dest}${RESET} ${DIM}(${branch})${RESET}"
 }

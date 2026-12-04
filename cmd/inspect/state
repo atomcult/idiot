@@ -133,7 +133,7 @@ _from_vm() {
 	_redact_from _guest sudo -n cat "${SNAPD_STATE}"
 	# the seed's systems and modeenv, without sudo (an old guest without
 	# systems/ gives none)
-	_guest sh -c "$(shell_quote "${SYSTEMS_SNIPPET}")" >"${work}/systems" 2>/dev/null ||
+	_guest sh -c "${SYSTEMS_SNIPPET}" >"${work}/systems" 2>/dev/null ||
 		printf 'source\tseed\n' >"${work}/systems"
 }
 

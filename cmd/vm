@@ -867,7 +867,7 @@ do_run() {
 	vm_conf_set "${name}" ports "${ports}"
 	vm_conf_set "${name}" ssh_port "${ssh_port}"
 	if [ -n "${user_file}" ]; then
-		cp "${user_file}" "$(vm_dir "${name}")/user.assert" || die "couldn't copy ${user_file} into VM '${name}'"
+		cp -- "${user_file}" "$(vm_dir "${name}")/user.assert" || die "couldn't copy ${user_file} into VM '${name}'"
 		chmod 600 "$(vm_dir "${name}")/user.assert"
 		vm_conf_set "${name}" user "${user_name}"
 	elif [ "${no_user}" -eq 1 ]; then

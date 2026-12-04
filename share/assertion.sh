@@ -350,7 +350,7 @@ as_lookup() {
     _al_rc=0
     # shellcheck disable=SC2154 # query_file is set by query_cred
     "${_al_h}" info ${query_file:+--file "${query_file}"} \
-        ${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} "${1}" \
+        ${UBUNTU_STORE_ID:+--store "${UBUNTU_STORE_ID}"} -- "${1}" \
         >"${_al_f}" 2>"${work}/info.err" || _al_rc=$?
     [ "${_al_rc}" -eq 0 ] && return 0
     rm -f "${_al_f}"
@@ -907,7 +907,8 @@ as_latest_sequence() {
     "${_als_h}" assertion validation-set "account-id=${1}" "name=${2}" \
         >"${work}/vs.latest" 2>/dev/null || _als_rc=$?
     case "${_als_rc}" in
-    0) awk '/^$/ { exit } /^sequence: / { print $2; exit }' "${work}/vs.latest" ;;
+    # a number whatever the store sent: callers do arithmetic on it
+    0) awk '/^$/ { exit } /^sequence: / { print ($2 ~ /^[0-9]+$/) ? $2 : 0; exit }' "${work}/vs.latest" ;;
     4) printf '0' ;;
     *) return 1 ;;
     esac
@@ -1610,6 +1611,13 @@ as_vs_headers() {
     elif [ "${as_mode}" = edit ] && ! as_is_given sequence && ! as_is_given revision; then
         _avh_seq="$(as_get sequence || printf 1)"
         _avh_rev="$(as_get revision || printf 0)"
+        # the draft's own text, used in arithmetic below: numbers only
+        case "${_avh_seq}" in
+        '' | *[!0-9]*) _avh_seq=1 ;;
+        esac
+        case "${_avh_rev}" in
+        '' | *[!0-9]*) _avh_rev=0 ;;
+        esac
         _avh_store="$(as_store_vs_revision "${_avh_acct}" "${_avh_name}" "${_avh_seq}")" || _avh_store=0
         [ "${_avh_store}" -le "${_avh_rev}" ] 2>/dev/null || _avh_rev="${_avh_store}"
         _avh_latest="$(as_latest_sequence "${_avh_acct}" "${_avh_name}")" || _avh_latest=0
@@ -1877,7 +1885,7 @@ as_source_file() {
         as_src_from=stdin
     else
         [ -f "${1}" ] || die "file not found: ${1}"
-        cp "${1}" "${work}/source" || die "can't read ${1}"
+        cp -- "${1}" "${work}/source" || die "can't read ${1}"
         as_src_from="${1}"
     fi
 }

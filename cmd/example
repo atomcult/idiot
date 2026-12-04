@@ -371,14 +371,16 @@ _clone_from_cache() {
 			ref=$(git -C "${cpath}" tag | sort -V |
 				pick tag --prompt="tag> ") || exit 0
 		fi
+		# the repository's own name for it: never an option to git
+		case "${ref}" in -*) die "invalid branch or tag '${ref}'" ;; esac
 	fi
 
 	# Interactive subdir picker (also offline)
 	subdirs=""
 	if [ "${pick_subdir}" -eq 1 ]; then
 		require nnn "install nnn for interactive directory selection"
-		_nnn_tmp=$(mktemp -d)
-		_nnn_sel=$(mktemp)
+		_nnn_tmp=$(mktemp -d) || die "can't create a temporary directory"
+		_nnn_sel=$(mktemp) || die "can't create a temporary file"
 		trap '[ -d "${_nnn_tmp}" ] && rm -rf "${_nnn_tmp}"; rm -f "${_nnn_sel}"' EXIT INT TERM
 		git -C "${cpath}" ls-tree -r -d --name-only "${ref:-HEAD}" |
 			while IFS= read -r dir; do mkdir -p "${_nnn_tmp}/${dir}"; done
@@ -466,6 +468,8 @@ _clone_direct() {
 				sed 's|.*refs/tags/||' | grep -v '\^{}' | sort -V |
 				pick tag --prompt="tag> ") || exit 0
 		fi
+		# the repository's own name for it: never an option to git
+		case "${ref}" in -*) die "invalid branch or tag '${ref}'" ;; esac
 	fi
 
 	_resolve_dest

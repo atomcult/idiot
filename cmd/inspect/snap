@@ -78,6 +78,9 @@ _packages() {
 	arch="$(_yaml_first architectures "${work}/manifest")"
 	[ -n "${arch}" ] || arch="$(_yaml_first architectures "${work}/snap.yaml")"
 	[ -n "${arch}" ] || arch="$(uname_to_snap_arch)"
+	# the snap's own word for it, and a directory name in the cache
+	is_store_arch "${arch}" ||
+		die "${snap_file} says it is for '${arch}', which isn't an architecture idiot knows (${STORE_ARCHES})"
 	case "${base}" in
 	core20) series=focal ;;
 	core22) series=jammy ;;
