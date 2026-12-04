@@ -2,8 +2,8 @@
 
 ## 1. help as the default goal
 
-- [ ] 1.1 Add `help` as the Makefile's first target. It prints each `name: … ## description` target, aligned, and the `## VAR:` variable lines (ARCH, BOOT, REMOTE, PREFIX). Give every existing target a `## ` description. Verify: plain `make` prints the list and doesn't touch `core.hooksPath`; `make hooks` still sets it.
-- [ ] 1.2 Add `tests/unit/make-targets.sh`. Every `.PHONY` target appears in `make help` with a description, and plain `make` runs `help` (the output starts with its heading). `make check` passes; commit `build(make): make help, the default goal`.
+- [x] 1.1 Add `help` as the Makefile's first target. It prints each `name: … ## description` target, aligned, and the `## VAR:` variable lines (ARCH, BOOT, REMOTE, PREFIX). Give every existing target a `## ` description. Verify: plain `make` prints the list and doesn't touch `core.hooksPath`; `make hooks` still sets it.
+- [x] 1.2 Add `tests/unit/make-targets.sh`. Every `.PHONY` target appears in `make help` with a description, and plain `make` runs `help` (the output starts with its heading). `make check` passes; commit `build(make): make help, the default goal`.
 
 ## 2. Snap targets
 
@@ -13,5 +13,5 @@
 
 ## 3. Docs
 
-- [ ] 3.1 CLAUDE.md Commands: `make help` first; `make snap [ARCH=]`, `snaps`, `snap-clean`, `bare-host [BOOT=1] [REMOTE=]` instead of the raw snapcraft, check-components and bare-host lines (keep `tests/bare-host`'s own options for running a single check by hand).
-- [ ] 3.2 README Development, bare-host and Releasing: the same targets, release steps with `build/amd64/` paths (`snapcraft upload build/amd64/idiot_*_amd64.snap --component core=build/amd64/idiot+core.comp …`), and plain `make` described as listing the targets. `make check`, `make test` and `openspec validate --all` pass; commit `docs: the make targets for packing and testing the snap`.
+- [x] 3.1 CLAUDE.md Commands: `make help` first; `make snap [ARCH=]`, `snaps`, `snap-clean`, `bare-host [BOOT=1] [REMOTE=]` instead of the raw snapcraft, check-components and bare-host lines (keep `tests/bare-host`'s own options for running a single check by hand).
+- [x] 3.2 README Development, bare-host and Releasing: the same targets, release steps with `build/amd64/` paths (`snapcraft upload build/amd64/idiot_*_amd64.snap --component core=build/amd64/idiot+core.comp …`), and plain `make` described as listing the targets. `make check`, `make test` and `openspec validate --all` pass; commit `docs: the make targets for packing and testing the snap`.
