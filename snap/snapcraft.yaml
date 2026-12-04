@@ -47,6 +47,18 @@ platforms:
   riscv64:
     build-on: [amd64, riscv64]
     build-for: [riscv64]
+# A build on amd64 for another architecture fetches every stage-package for
+# the target: each is qualified with ${CRAFT_ARCH_BUILD_FOR} (snapcraft
+# fetches unqualified ones for the build machine), and the ports archive,
+# where Ubuntu keeps those architectures, is added for them.
+package-repositories:
+  - type: apt
+    architectures: [arm64, armhf, riscv64]
+    formats: [deb]
+    components: [main, restricted, universe, multiverse]
+    suites: [resolute, resolute-updates, resolute-security]
+    key-id: F6ECB3762474EDA9D21B7022871920D1991BC93C
+    url: http://ports.ubuntu.com/ubuntu-ports
 # Strict with no plugs: confined, idiot only touches its own state and the
 # bundled fzf. Anything else (host tools, network, devices, user files) is
 # handed back to the user's shell and runs there from /snap/idiot/current
@@ -258,8 +270,8 @@ parts:
       EOF
       chmod 755 "${i}/host/bin/fzf"
     stage-packages:
-      - fzf
-      - ubuntu-keyring
+      - fzf:${CRAFT_ARCH_BUILD_FOR}
+      - ubuntu-keyring # Architecture: all: the same for every arch, unqualified
   # idiot pkg's index of resolute's release pocket for the build's arch,
   # stripped to what the resolver reads. snapshot.ubuntu.com serves every
   # arch under /ubuntu (ports too) at a fixed time, so a rebuild gets the
@@ -342,18 +354,18 @@ parts:
     organize:
       '*': (component/core)/
     stage-packages:
-      - e2fsprogs
-      - mtools
-      - util-linux
-      - fdisk
-      - dosfstools
-      - gdisk
-      - parted
-      - erofs-utils
-      - zstd
-      - lz4
-      - cpio
-      - android-sdk-libsparse-utils
+      - e2fsprogs:${CRAFT_ARCH_BUILD_FOR}
+      - mtools:${CRAFT_ARCH_BUILD_FOR}
+      - util-linux:${CRAFT_ARCH_BUILD_FOR}
+      - fdisk:${CRAFT_ARCH_BUILD_FOR}
+      - dosfstools:${CRAFT_ARCH_BUILD_FOR}
+      - gdisk:${CRAFT_ARCH_BUILD_FOR}
+      - parted:${CRAFT_ARCH_BUILD_FOR}
+      - erofs-utils:${CRAFT_ARCH_BUILD_FOR}
+      - zstd:${CRAFT_ARCH_BUILD_FOR}
+      - lz4:${CRAFT_ARCH_BUILD_FOR}
+      - cpio:${CRAFT_ARCH_BUILD_FOR}
+      - android-sdk-libsparse-utils:${CRAFT_ARCH_BUILD_FOR}
   vm-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -366,10 +378,10 @@ parts:
     organize:
       '*': (component/vm)/
     stage-packages:
-      - qemu-system-x86
-      - qemu-system-arm
-      - qemu-system-riscv
-      - qemu-utils
+      - qemu-system-x86:${CRAFT_ARCH_BUILD_FOR}
+      - qemu-system-arm:${CRAFT_ARCH_BUILD_FOR}
+      - qemu-system-riscv:${CRAFT_ARCH_BUILD_FOR}
+      - qemu-utils:${CRAFT_ARCH_BUILD_FOR}
       # ovmf is a meta-package on 26.04 (it adds the SEV and TDX builds)
       - ovmf-generic
       - qemu-efi-aarch64
@@ -409,12 +421,12 @@ parts:
     organize:
       '*': (component/tpm)/
     stage-packages:
-      - tpm2-tools
-      - libtss2-tcti-swtpm0t64
-      - libtss2-tcti-device0t64
-      - libtss2-tcti-mssim0t64
-      - swtpm
-      - swtpm-tools
+      - tpm2-tools:${CRAFT_ARCH_BUILD_FOR}
+      - libtss2-tcti-swtpm0t64:${CRAFT_ARCH_BUILD_FOR}
+      - libtss2-tcti-device0t64:${CRAFT_ARCH_BUILD_FOR}
+      - libtss2-tcti-mssim0t64:${CRAFT_ARCH_BUILD_FOR}
+      - swtpm:${CRAFT_ARCH_BUILD_FOR}
+      - swtpm-tools:${CRAFT_ARCH_BUILD_FOR}
   network-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -427,22 +439,22 @@ parts:
     organize:
       '*': (component/network)/
     stage-packages:
-      - tcpdump
-      - nmap
-      - iw
-      - bind9-dnsutils
-      - bind9-host
-      - traceroute
-      - mtr-tiny
-      - iperf3
-      - socat
-      - curl
-      - nftables
-      - conntrack
-      - arping
-      - iputils-tracepath
-      - whois
-      - ethtool # core24 shipped it, core26 doesn't
+      - tcpdump:${CRAFT_ARCH_BUILD_FOR}
+      - nmap:${CRAFT_ARCH_BUILD_FOR}
+      - iw:${CRAFT_ARCH_BUILD_FOR}
+      - bind9-dnsutils:${CRAFT_ARCH_BUILD_FOR}
+      - bind9-host:${CRAFT_ARCH_BUILD_FOR}
+      - traceroute:${CRAFT_ARCH_BUILD_FOR}
+      - mtr-tiny:${CRAFT_ARCH_BUILD_FOR}
+      - iperf3:${CRAFT_ARCH_BUILD_FOR}
+      - socat:${CRAFT_ARCH_BUILD_FOR}
+      - curl:${CRAFT_ARCH_BUILD_FOR}
+      - nftables:${CRAFT_ARCH_BUILD_FOR}
+      - conntrack:${CRAFT_ARCH_BUILD_FOR}
+      - arping:${CRAFT_ARCH_BUILD_FOR}
+      - iputils-tracepath:${CRAFT_ARCH_BUILD_FOR}
+      - whois:${CRAFT_ARCH_BUILD_FOR}
+      - ethtool:${CRAFT_ARCH_BUILD_FOR} # core24 shipped it, core26 doesn't
   hardware-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -450,18 +462,18 @@ parts:
     organize:
       '*': (component/hardware)/
     stage-packages:
-      - pciutils
-      - usbutils
-      - i2c-tools
-      - dmidecode
-      - lshw
-      - smartmontools
-      - nvme-cli
-      - gpiod
-      - can-utils
-      - picocom
-      - mmc-utils
-      - flashrom
+      - pciutils:${CRAFT_ARCH_BUILD_FOR}
+      - usbutils:${CRAFT_ARCH_BUILD_FOR}
+      - i2c-tools:${CRAFT_ARCH_BUILD_FOR}
+      - dmidecode:${CRAFT_ARCH_BUILD_FOR}
+      - lshw:${CRAFT_ARCH_BUILD_FOR}
+      - smartmontools:${CRAFT_ARCH_BUILD_FOR}
+      - nvme-cli:${CRAFT_ARCH_BUILD_FOR}
+      - gpiod:${CRAFT_ARCH_BUILD_FOR}
+      - can-utils:${CRAFT_ARCH_BUILD_FOR}
+      - picocom:${CRAFT_ARCH_BUILD_FOR}
+      - mmc-utils:${CRAFT_ARCH_BUILD_FOR}
+      - flashrom:${CRAFT_ARCH_BUILD_FOR}
   boot-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -469,14 +481,14 @@ parts:
     organize:
       '*': (component/boot)/
     stage-packages:
-      - efibootmgr
-      - mokutil
-      - efitools
-      - keyutils
-      - u-boot-tools
-      - libubootenv-tool
-      - device-tree-compiler
-      - sbsigntool
+      - efibootmgr:${CRAFT_ARCH_BUILD_FOR}
+      - mokutil:${CRAFT_ARCH_BUILD_FOR}
+      - efitools:${CRAFT_ARCH_BUILD_FOR}
+      - keyutils:${CRAFT_ARCH_BUILD_FOR}
+      - u-boot-tools:${CRAFT_ARCH_BUILD_FOR}
+      - libubootenv-tool:${CRAFT_ARCH_BUILD_FOR}
+      - device-tree-compiler:${CRAFT_ARCH_BUILD_FOR}
+      - sbsigntool:${CRAFT_ARCH_BUILD_FOR}
   debug-packages:
     plugin: nil
     build-packages: *component-build-packages
@@ -484,20 +496,20 @@ parts:
     organize:
       '*': (component/debug)/
     stage-packages:
-      - strace
-      - ltrace
-      - gdb
-      - lsof
-      - file
-      - libmagic-mgc # its database (libmagic1t64 comes in as file's dependency)
-      - binutils
-      - elfutils
-      - jq
-      - psmisc
-      - sysstat
-      - htop
-      - bsdextrautils
-      - patchelf
+      - strace:${CRAFT_ARCH_BUILD_FOR}
+      - ltrace:${CRAFT_ARCH_BUILD_FOR}
+      - gdb:${CRAFT_ARCH_BUILD_FOR}
+      - lsof:${CRAFT_ARCH_BUILD_FOR}
+      - file:${CRAFT_ARCH_BUILD_FOR}
+      - libmagic-mgc:${CRAFT_ARCH_BUILD_FOR} # its database (libmagic1t64 comes in as file's dependency)
+      - binutils:${CRAFT_ARCH_BUILD_FOR}
+      - elfutils:${CRAFT_ARCH_BUILD_FOR}
+      - jq:${CRAFT_ARCH_BUILD_FOR}
+      - psmisc:${CRAFT_ARCH_BUILD_FOR}
+      - sysstat:${CRAFT_ARCH_BUILD_FOR}
+      - htop:${CRAFT_ARCH_BUILD_FOR}
+      - bsdextrautils:${CRAFT_ARCH_BUILD_FOR}
+      - patchelf:${CRAFT_ARCH_BUILD_FOR}
   # idiot pkg's tools (core26 has neither): dpkg-deb unpacks a package
   # (no maintainer scripts), patchelf points it at core26. Only dpkg-deb
   # is kept of dpkg.
@@ -520,8 +532,8 @@ parts:
     organize:
       '*': (component/pkg)/
     stage-packages:
-      - dpkg
-      - patchelf
+      - dpkg:${CRAFT_ARCH_BUILD_FOR}
+      - patchelf:${CRAFT_ARCH_BUILD_FOR}
   # The components' tool indexes, in the main snap so idiot can name a
   # component that isn't installed. A part can't organise a file into
   # another partition, so this one reads each component's stage dir.
