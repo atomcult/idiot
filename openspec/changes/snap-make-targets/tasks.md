@@ -8,7 +8,7 @@
 ## 2. Snap targets
 
 - [ ] 2.1 `snap`: `ARCH ?=` from `dpkg --print-architecture`; refuse an ARCH outside amd64/arm64/armhf/riscv64, naming them; empty `build/$(ARCH)/` of `*.snap`/`*.comp`; `snapcraft pack --platform $(ARCH) -o build/$(ARCH)`; then `snap/local/check-components`. `snaps`: `snap` for each architecture in turn. Verify: `make snap ARCH=sparc` fails naming the four without running snapcraft; `make snap` (amd64) and `make snap ARCH=arm64` pack and pass check-components.
-- [ ] 2.2 `snap-clean`: `snapcraft clean $(SNAP_SCRIPT_PARTS) --platform $(ARCH)`. `make-targets.sh` checks that `SNAP_SCRIPT_PARTS` equals the parts in `snap/snapcraft.yaml` whose override-build, or the anchor it uses, calls a `snap/local/` script. Verify: the test passes, and fails when a name is dropped from the list; `make snap-clean ARCH=arm64` says `Cleaning parts:` with the ten parts.
+- [x] 2.2 `snap-clean`: `snapcraft clean $(SNAP_SCRIPT_PARTS) --platform $(ARCH)`. `make-targets.sh` checks that `SNAP_SCRIPT_PARTS` equals the parts in `snap/snapcraft.yaml` whose override-build, or the anchor it uses, calls a `snap/local/` script. Verify: the test passes, and fails when a name is dropped from the list; `make snap-clean ARCH=arm64` says `Cleaning parts:` with the ten parts.
 - [ ] 2.3 `bare-host`: `tests/bare-host` with `--boot download --kvm` when `BOOT` is set, `--remote $(REMOTE)` when `REMOTE` is set, and `build/$(ARCH)/`'s snap and every component. Refuse when there's no snap, naming `make snap ARCH=$(ARCH)`. Verify: with no snap built for riscv64, `make bare-host ARCH=riscv64` refuses; `make bare-host` on the amd64 pack passes. `make check` passes; commit `build(make): snap, snaps, snap-clean and bare-host targets`.
 
 ## 3. Docs
