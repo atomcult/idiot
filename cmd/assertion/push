@@ -166,17 +166,19 @@ main() {
 	esac
 	if [ "${kind}" = validation-set ]; then
 		latest="$(printf '%s\n' "${now}" | awk -F '\t' '$1 == "validation-set" { print "sequence " $4 ", revision " $5 }' | tail -n 1)"
-		what="sequence ${BOLD}${sequence}${RESET}, revision ${revision}"
+		what="sequence ${BOLD}$(show_controls "${sequence}")${RESET}, revision $(show_controls "${revision}")"
 	else
 		latest="$(printf '%s\n' "${now}" | awk -F '\t' '$1 == "confdb-schema" { print "revision " $4 }' | tail -n 1)"
-		what="revision ${BOLD}${revision}${RESET}"
+		what="revision ${BOLD}$(show_controls "${revision}")${RESET}"
 	fi
 	case "${now}" in
 	refused*) latest="(couldn't ask: $(printf '%s' "${now}" | cut -f3-))" ;;
 	esac
 	[ "${asked}" -eq 1 ] || latest="(couldn't ask the store)"
 	echo >&2
-	say "Publishing the ${kind} ${BOLD}${account}/${name}${RESET}: ${what}"
+	# the file's own words, shown: never sent to the terminal as they are
+	shown="$(show_controls "${account}/${name}")"
+	say "Publishing the ${kind} ${BOLD}${shown}${RESET}: ${what}"
 	say "The store has: ${latest:-none under that name}"
 	_confirm "Publish it?" || die "not published"
 
@@ -198,9 +200,9 @@ main() {
 	pseq="$(printf '%s' "${out}" | cut -f5)"
 	prev="$(printf '%s' "${out}" | cut -f6)"
 	if [ "${kind}" = validation-set ]; then
-		say "${GREEN}✓${RESET} published ${account}/${name} sequence ${pseq} revision ${prev}"
+		say "${GREEN}✓${RESET} published ${shown} sequence ${pseq} revision ${prev}"
 	else
-		say "${GREEN}✓${RESET} published ${account}/${name} revision ${prev}"
+		say "${GREEN}✓${RESET} published ${shown} revision ${prev}"
 	fi
 }
 main "$@"

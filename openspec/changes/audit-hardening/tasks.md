@@ -18,12 +18,12 @@
 
 ## 3. Control characters are shown, not sent
 
-- [ ] 3.1 Add the escaping function to `tools/idiot-ui` with unit tests (ESC, BEL, DEL, a C1 character, tab and newline left alone, plain UTF-8 unchanged); verify `cargo test -p idiot-ui`
-- [ ] 3.2 Use it in `idiot-store`'s `field()` (`cmd/query.rs`, `cmd/metrics.rs`); verify with Rust tests that a summary and a display name with ESC and BEL come out escaped and the field count is unchanged
-- [ ] 3.3 Use it in `idiot-helper`'s assertion summary and its `draft check` and `draft read` messages, not in any raw output; verify with Rust tests, and a `tests/unit/` check that `idiot assertion show` on a fixture with ESC in `display-name` prints no ESC byte and keeps its `signature:` line
-- [ ] 3.4 Check the sh lines that print header values without the helper (`cmd/assertion/push`, `share/assertion.sh` `as_source_say`) and route them through the helper's escaped output; verify the spec's "before publishing" scenario in the unit check
-- [ ] 3.5 Confirm the full-screen screens render a control character as a cell (a Rust test on the draft sheet's buffer)
-- [ ] 3.6 `make check` and `make test`, then commit: `fix(helpers): control characters in assertion and store text are shown escaped`
+- [x] 3.1 Add the escaping function to `tools/idiot-ui` with unit tests (ESC, BEL, DEL, a C1 character, tab and newline left alone, plain UTF-8 unchanged); verify `cargo test -p idiot-ui`
+- [x] 3.2 Use it in `idiot-store`'s `field()` (`cmd/query.rs`, `cmd/metrics.rs`); verify with Rust tests that a summary and a display name with ESC and BEL come out escaped and the field count is unchanged
+- [x] 3.3 Use it in `idiot-helper`'s assertion summary and its `draft check` and `draft read` messages, not in any raw output; verify with Rust tests, and a `tests/unit/` check that `idiot assertion show` on a fixture with ESC in `display-name` prints no ESC byte and keeps its `signature:` line
+- [x] 3.4 Check the sh lines that print header values without the helper (`cmd/assertion/push`, `share/assertion.sh` `as_source_say`) and route them through the helper's escaped output; verify the spec's "before publishing" scenario in the unit check
+- [x] 3.5 Confirm the full-screen screens draw a control character as nothing a terminal acts on (a Rust test in `tools/idiot-ui` drawing text with ESC, BEL and C1 into a test backend: no control character in the buffer)
+- [x] 3.6 `make check` and `make test`, then commit: `fix(helpers): control characters in assertion and store text are shown escaped`
 
 ## 4. assertion fetch -o refuses a directory
 

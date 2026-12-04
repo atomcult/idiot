@@ -1908,7 +1908,7 @@ as_source_read() {
 
 # Say on stderr which assertion the draft starts from.
 as_source_say() {
-    say "${DIM}Starting from ${as_src_type} ${as_src_keys} revision ${as_src_rev} (${as_src_kind}, from ${as_src_from})${RESET}"
+    say "${DIM}Starting from $(show_controls "${as_src_type} ${as_src_keys} revision ${as_src_rev}") (${as_src_kind}, from ${as_src_from})${RESET}"
 }
 
 # Forget what makes a template some other assertion (new --from): its

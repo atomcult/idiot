@@ -35,7 +35,7 @@ fn flag(private: bool) -> &'static str {
 
 pub fn run_permissions(args: CredArgs) -> Result<(), Failure> {
     for p in permissions(&required(&args)?)? {
-        println!("{p}");
+        outln!("{p}");
     }
     Ok(())
 }
@@ -44,10 +44,10 @@ pub fn run_account(args: CredArgs) -> Result<(), Failure> {
     let mut auth = Auth::new(&required(&args)?);
     let (stores, snaps) = query::account(&mut auth)?;
     for s in stores {
-        println!("store\t{}\t{}\t{}", s.id, s.name, s.roles.join(","));
+        outln!("store\t{}\t{}\t{}", s.id, s.name, s.roles.join(","));
     }
     for s in snaps {
-        println!(
+        outln!(
             "snap\t{}\t{}\t{}\t{}",
             s.name,
             s.store,
@@ -61,9 +61,9 @@ pub fn run_account(args: CredArgs) -> Result<(), Failure> {
 pub fn run_keys(args: CredArgs) -> Result<(), Failure> {
     let mut auth = Auth::new(&required(&args)?);
     let (id, keys) = query::account_keys(&mut auth)?;
-    println!("account\t{}", field(&id));
+    outln!("account\t{}", field(&id));
     for k in &keys {
-        println!(
+        outln!(
             "key\t{}\t{}\t{}",
             field(&k.sha3_384),
             dash(&k.name),
@@ -86,8 +86,8 @@ pub fn run_register_key(args: CredArgs) -> Result<(), Failure> {
     }
     let mut auth = Auth::new(&required(&args)?);
     match query::register_key(&mut auth, &request)? {
-        Ok(()) => println!("registered"),
-        Err(why) => println!("refused\t{why}"),
+        Ok(()) => outln!("registered"),
+        Err(why) => outln!("refused\t{why}"),
     }
     Ok(())
 }
@@ -97,10 +97,10 @@ pub fn run_store_snaps(args: StoreSnapsArgs) -> Result<(), Failure> {
     match query::store_snaps(&mut auth, &args.store)? {
         Ok(snaps) => {
             for s in &snaps {
-                println!("{}", store_snap_line(s));
+                outln!("{}", store_snap_line(s));
             }
         }
-        Err(r) => println!("{}", refusal_line(r)),
+        Err(r) => outln!("{}", refusal_line(r)),
     }
     Ok(())
 }
@@ -130,9 +130,10 @@ fn dash(s: &str) -> String {
     }
 }
 
-/// `s` with tabs and newlines as spaces, so it stays one field.
+/// `s` with tabs and newlines as spaces, so it stays one field, and any
+/// other control character as text (the store's words go to a terminal).
 fn field(s: &str) -> String {
-    s.replace(['\t', '\n', '\r'], " ")
+    idiot_ui::show_controls(&s.replace(['\t', '\n', '\r'], " "))
 }
 
 /// A `member` line: username, roles, display name, email (no account ID).
@@ -158,10 +159,10 @@ pub fn run_store_members(args: StoreSnapsArgs) -> Result<(), Failure> {
     match query::store_members(&mut auth, &args.store)? {
         Ok(members) => {
             for m in &members {
-                println!("{}", member_line(m));
+                outln!("{}", member_line(m));
             }
         }
-        Err(r) => println!("{}", refusal_line(r)),
+        Err(r) => outln!("{}", refusal_line(r)),
     }
     Ok(())
 }
@@ -357,17 +358,17 @@ pub fn run_channel_maps(args: ChannelMapsArgs) -> Result<(), Failure> {
     for (name, got) in args.snaps.iter().zip(maps) {
         match got {
             Some((meta, map)) => {
-                println!("{}", snap_line(name, &meta));
+                outln!("{}", snap_line(name, &meta));
                 for c in &map {
-                    println!("{}", map_line(name, c));
+                    outln!("{}", map_line(name, c));
                 }
                 for c in &map {
                     for k in &c.components {
-                        println!("{}", map_component_line(name, c, k));
+                        outln!("{}", map_component_line(name, c, k));
                     }
                 }
             }
-            None => println!("hidden\t{name}"),
+            None => outln!("hidden\t{name}"),
         }
     }
     Ok(())
@@ -382,26 +383,26 @@ pub fn run_releases(args: ReleasesArgs) -> Result<(), Failure> {
     match answer.history {
         Ok(h) => {
             for r in &h.revisions {
-                println!("{}", revision_line(r));
+                outln!("{}", revision_line(r));
             }
             for r in &h.releases {
-                println!("{}", release_line(r));
+                outln!("{}", release_line(r));
             }
             // the tracks, from the channel map the same credential may read
             if let Some(a) = auth.as_ref() {
                 if let Some(t) = explore::tracks_shared(&Endpoints::default(), a, &args.snap)? {
                     for l in track_lines(&t) {
-                        println!("{l}");
+                        outln!("{l}");
                     }
                     if let Some(d) = &t.default {
-                        println!("default-track\t{}", field(d));
+                        outln!("default-track\t{}", field(d));
                     }
                 }
             }
         }
-        Err(HistoryRefusal::Permission(p)) => println!("refused\tpermission\t{p}"),
-        Err(HistoryRefusal::NotCollaborator) => println!("refused\tnot-collaborator"),
-        Err(HistoryRefusal::NoCredential) => println!("refused\tno-credential"),
+        Err(HistoryRefusal::Permission(p)) => outln!("refused\tpermission\t{p}"),
+        Err(HistoryRefusal::NotCollaborator) => outln!("refused\tnot-collaborator"),
+        Err(HistoryRefusal::NoCredential) => outln!("refused\tno-credential"),
     }
     Ok(())
 }
@@ -439,7 +440,7 @@ pub fn run_find(args: FindArgs) -> Result<(), Failure> {
         private: args.private,
     };
     for f in find::find(auth.as_mut(), &q)? {
-        println!("{}", found_line(&f));
+        outln!("{}", found_line(&f));
     }
     Ok(())
 }
@@ -477,19 +478,19 @@ pub fn run_tracks(args: InfoArgs) -> Result<(), Failure> {
         return Err(Failure::not_found(&args.snap));
     };
     match source {
-        tracks::Source::Dashboard => println!("source\tdashboard"),
+        tracks::Source::Dashboard => outln!("source\tdashboard"),
         tracks::Source::Public(HistoryRefusal::NoCredential) => {
-            println!("source\tpublic\tno-credential")
+            outln!("source\tpublic\tno-credential")
         }
         tracks::Source::Public(HistoryRefusal::NotCollaborator) => {
-            println!("source\tpublic\tnot-collaborator")
+            outln!("source\tpublic\tnot-collaborator")
         }
         tracks::Source::Public(HistoryRefusal::Permission(p)) => {
-            println!("source\tpublic\tpermission\t{p}")
+            outln!("source\tpublic\tpermission\t{p}")
         }
     }
     for l in track_lines(&t) {
-        println!("{l}");
+        outln!("{l}");
     }
     Ok(())
 }
@@ -504,7 +505,7 @@ pub fn run_probe(args: ProbeArgs) -> Result<(), Failure> {
         &args.arch,
         args.component.as_deref(),
     )? {
-        println!("{line}");
+        outln!("{line}");
     }
     Ok(())
 }
@@ -528,6 +529,21 @@ mod tests {
     fn fixture(name: &str) -> String {
         let path = format!("{}/src/testdata/store/{name}", env!("CARGO_MANIFEST_DIR"));
         std::fs::read_to_string(path).unwrap()
+    }
+
+    #[test]
+    fn field_keeps_one_field_and_shows_control_characters() {
+        assert_eq!(field("a\tb\nc"), "a b c");
+        assert_eq!(field("ring\x07 \x1b[31mred"), "ring\\x07 \\x1b[31mred");
+        let m = StoreMember {
+            username: "u".into(),
+            roles: vec!["admin".into()],
+            displayname: "Eve\x1b]0;x\x07".into(),
+            email: "e@example.com".into(),
+        };
+        let line = member_line(&m);
+        assert!(!line.contains('\x1b') && !line.contains('\x07'));
+        assert_eq!(line.split('\t').count(), 5);
     }
 
     #[test]

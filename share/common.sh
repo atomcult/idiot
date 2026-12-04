@@ -171,6 +171,34 @@ require() {
     esac
 }
 
+# Print $1 as it may be shown to a person: each control character (C0
+# but tab and newline, DEL, and C1 as UTF-8) as text, \x1b for ESC. For a
+# file's or the store's own words in a message, which otherwise could move
+# the cursor, recolour or overwrite what idiot said (the helpers do the
+# same to what they print: idiot_ui::show_controls).
+show_controls() {
+    case "${1}" in
+    *[[:cntrl:]]* | *"$(printf '\302')"*) ;;
+    *)
+        printf '%s' "${1}"
+        return 0
+        ;;
+    esac
+    printf '%s' "${1}" | LC_ALL=C awk '
+        BEGIN { for (i = 1; i < 256; i++) ord[sprintf("%c", i)] = i }
+        NR > 1 { printf "\n" }
+        {
+            n = length($0)
+            for (i = 1; i <= n; i++) {
+                c = substr($0, i, 1); o = ord[c]
+                if (o == 194 && i < n && ord[substr($0, i + 1, 1)] >= 128 && ord[substr($0, i + 1, 1)] <= 159) {
+                    printf "\\x%02x", ord[substr($0, i + 1, 1)]; i++
+                } else if ((o < 32 && o != 9) || o == 127) printf "\\x%02x", o
+                else printf "%s", c
+            }
+        }'
+}
+
 # POSIX-safe single-quote escaping
 shell_quote() {
     printf "'"

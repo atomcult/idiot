@@ -16,7 +16,7 @@ pub fn run(args: ModelServiceArgs) -> Result<(), Failure> {
     match lookup(kind, &args.brand, token.trim()) {
         Ok(rows) => {
             for (a, b) in rows {
-                println!("{a}\t{b}");
+                outln!("{a}\t{b}");
             }
             Ok(())
         }

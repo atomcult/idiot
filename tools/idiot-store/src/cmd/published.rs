@@ -59,14 +59,14 @@ pub fn run_published(args: PublishedArgs) -> Result<(), Failure> {
             let headers: Vec<_> = list.into_iter().map(|p| p.headers).collect();
             let out = serde_json::to_string_pretty(&headers)
                 .map_err(|e| Failure::local(format!("cannot print the headers: {e}")))?;
-            println!("{out}");
+            outln!("{out}");
         }
         Ok(list) => {
             for p in &list {
-                println!("{}", p.line(kind));
+                outln!("{}", p.line(kind));
             }
         }
-        Err(r) => println!("{}", refusal_line(r)),
+        Err(r) => outln!("{}", refusal_line(r)),
     }
     Ok(())
 }
@@ -80,8 +80,8 @@ pub fn run_publish(args: PublishArgs) -> Result<(), Failure> {
     published::check_input(&text, kind).map_err(Failure::local)?;
     let mut auth = auth(&args.cred)?;
     match published::publish(&mut auth, kind, &text)? {
-        Ok(p) => println!("{}", p.published_line(kind)),
-        Err(r) => println!("{}", refusal_line(r)),
+        Ok(p) => outln!("{}", p.published_line(kind)),
+        Err(r) => outln!("{}", refusal_line(r)),
     }
     Ok(())
 }

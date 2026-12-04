@@ -24,14 +24,14 @@ pub fn run(args: MetricsArgs) -> Result<(), Failure> {
         Ok(m) if args.json => {
             let out = serde_json::to_string_pretty(&m.raw)
                 .map_err(|e| Failure::local(format!("cannot print the metric: {e}")))?;
-            println!("{out}");
+            outln!("{out}");
         }
         Ok(m) => {
             for l in lines(&m) {
-                println!("{l}");
+                outln!("{l}");
             }
         }
-        Err(r) => println!("{}", refusal_line(r, |p| has_permission(&cred, p))),
+        Err(r) => outln!("{}", refusal_line(r, |p| has_permission(&cred, p))),
     }
     Ok(())
 }
@@ -52,9 +52,10 @@ fn has_permission(cred: &str, perm: &str) -> bool {
     permissions(cred).is_ok_and(|ps| ps.iter().any(|p| p == perm))
 }
 
-/// `s` with tabs and newlines as spaces, so it stays one field.
+/// `s` with tabs and newlines as spaces, so it stays one field, and any
+/// other control character as text (the store's words go to a terminal).
 fn field(s: &str) -> String {
-    s.replace(['\t', '\n', '\r'], " ")
+    idiot_ui::show_controls(&s.replace(['\t', '\n', '\r'], " "))
 }
 
 /// The `status`, `date` and `series` lines of a metric.

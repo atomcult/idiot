@@ -78,7 +78,7 @@ pub fn run(args: &[String]) -> u8 {
             return match read_input(path) {
                 Ok(b) => check_cmd(&b),
                 Err((code, msg)) => {
-                    eprintln!("idiot-helper draft: {msg}");
+                    eprintln!("idiot-helper draft: {}", idiot_ui::show_controls(&msg));
                     code
                 }
             }
@@ -96,7 +96,7 @@ pub fn run(args: &[String]) -> u8 {
             0
         }
         Err((code, msg)) => {
-            eprintln!("idiot-helper draft: {msg}");
+            eprintln!("idiot-helper draft: {}", idiot_ui::show_controls(&msg));
             code
         }
     }
@@ -592,17 +592,24 @@ pub fn problems(bytes: &[u8]) -> Vec<Problem> {
     }
 }
 
-fn check_cmd(bytes: &[u8]) -> u8 {
-    let problems = problems(bytes);
+/// The lines `draft check` prints: level, where, message, tab-separated;
+/// a control character the draft put in either goes out as text.
+fn check_lines(problems: &[Problem]) -> String {
     let mut out = String::new();
-    for p in &problems {
+    for p in problems {
         out += &format!(
             "{}\t{}\t{}\n",
             if p.error { "error" } else { "warning" },
-            p.at,
-            p.msg.replace(['\t', '\n'], " ")
+            idiot_ui::show_controls(&p.at),
+            idiot_ui::show_controls(&p.msg.replace(['\t', '\n'], " "))
         );
     }
+    out
+}
+
+fn check_cmd(bytes: &[u8]) -> u8 {
+    let problems = problems(bytes);
+    let out = check_lines(&problems);
     let _ = std::io::stdout().lock().write_all(out.as_bytes());
     u8::from(problems.iter().any(|p| p.error))
 }
@@ -2598,6 +2605,19 @@ mod tests {
         assert!(!valid_snap_name("a"));
         assert!(valid_username("dev.ops_1"));
         assert!(!valid_username("-dev"));
+    }
+
+    #[test]
+    fn check_lines_show_control_characters() {
+        let p = [Problem {
+            error: true,
+            at: "mo\x1bdel".into(),
+            msg: "'pi\x07\t5' isn't a model name".into(),
+        }];
+        assert_eq!(
+            check_lines(&p),
+            "error\tmo\\x1bdel\t'pi\\x07 5' isn't a model name\n"
+        );
     }
 
     #[test]

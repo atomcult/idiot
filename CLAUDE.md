@@ -305,6 +305,9 @@ helper name                     # helper_path, or die saying: make install
 missing_tool cmd ["hint"]       # die naming the component that has cmd
 include module.sh               # source share/<module.sh> via IDIOT_ROOT
 shell_quote "${val}"            # POSIX single-quote escape (sh code: require, launchers)
+show_controls "${val}"          # a file's or the store's words for a message: control
+                                #   characters as text (\x1b), never sent to the terminal
+                                #   (the helpers do it to what they print)
 eval_quote "${val}"             # quoted for the eval file's shell (fish_quote under
                                 #   fish, else shell_quote): emit_export, emit_handoff
 init_id                         # this install's integration id (share/init-id from make

@@ -19,7 +19,7 @@ pub fn run(args: DownloadArgs) -> Result<(), Failure> {
         progress: args.progress,
     };
     match download::download(auth.as_mut(), &rq)? {
-        Outcome::Snap(f) => println!(
+        Outcome::Snap(f) => outln!(
             "snap\t{}\t{}\t{}\t{}\t{}",
             f.path.display(),
             f.name,
@@ -30,18 +30,18 @@ pub fn run(args: DownloadArgs) -> Result<(), Failure> {
                 How::Cached => "cached",
             }
         ),
-        Outcome::Unknown => println!("unknown"),
+        Outcome::Unknown => outln!("unknown"),
         Outcome::Unreleased {
             channel,
             arch,
             available,
         } => {
-            println!("unreleased\t{channel}\t{arch}");
+            outln!("unreleased\t{channel}\t{arch}");
             for (c, r) in available {
-                println!("available\t{c}\t{r}");
+                outln!("available\t{c}\t{r}");
             }
         }
-        Outcome::Refused(status) => println!("refused\t{status}"),
+        Outcome::Refused(status) => outln!("refused\t{status}"),
     }
     Ok(())
 }

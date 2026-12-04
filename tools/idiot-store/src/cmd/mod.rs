@@ -1,3 +1,13 @@
+/// `println!` for lines that carry the store's own words (names, summaries,
+/// versions): any control character in the line goes out as text
+/// (`idiot_ui::show_controls`), so it can't drive the terminal. Tabs, which
+/// separate the fields, stay.
+macro_rules! outln {
+    ($($arg:tt)*) => {
+        println!("{}", idiot_ui::show_controls(&format!($($arg)*)))
+    };
+}
+
 pub mod download;
 pub mod expiry;
 pub mod login;

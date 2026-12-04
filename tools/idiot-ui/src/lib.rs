@@ -34,6 +34,26 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
+/// `s` as it may be printed for a person to read: each control character
+/// (C0, DEL and C1) as visible text (`\x1b` for ESC), tab and newline as
+/// they are. Text from a file or the store goes through this before it
+/// reaches the terminal, so it can't move the cursor, recolour, retitle or
+/// overwrite what idiot printed. Never for byte-exact output.
+pub fn show_controls(s: &str) -> String {
+    if !s.chars().any(|c| c.is_control() && c != '\t' && c != '\n') {
+        return s.to_string();
+    }
+    let mut out = String::with_capacity(s.len() + 8);
+    for c in s.chars() {
+        if c.is_control() && c != '\t' && c != '\n' {
+            out.push_str(&format!("\\x{:02x}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 static PREFIX: std::sync::OnceLock<&'static str> = std::sync::OnceLock::new();
 
 /// What the layer's messages on stderr start with (`idiot-helper ui`,
@@ -386,6 +406,48 @@ pub fn dispatch<S: Screen>(screen: &mut S, k: KeyEvent) -> Flow {
         return Flow::Quit(130);
     }
     screen.key(k)
+}
+
+#[cfg(test)]
+mod show_controls_tests {
+    use super::show_controls;
+
+    #[test]
+    fn controls_become_text() {
+        assert_eq!(show_controls("a\x1b[2Jb"), "a\\x1b[2Jb");
+        assert_eq!(show_controls("t\x07\x7f"), "t\\x07\\x7f");
+        // C1 (CSI as one character)
+        assert_eq!(show_controls("x\u{9b}31m"), "x\\x9b31m");
+        assert_eq!(show_controls("\r"), "\\x0d");
+    }
+
+    #[test]
+    fn text_stays() {
+        assert_eq!(show_controls("tab\there\nline"), "tab\there\nline");
+        assert_eq!(show_controls("naïve — 日本語"), "naïve — 日本語");
+        assert_eq!(show_controls(""), "");
+    }
+
+    /// The full-screen screens draw cells, not a byte stream: a control
+    /// character in text they are given never becomes one on the terminal.
+    #[test]
+    fn a_screen_draws_no_control_character() {
+        use ratatui::backend::TestBackend;
+        use ratatui::widgets::Paragraph;
+        use ratatui::Terminal;
+        let mut t = Terminal::new(TestBackend::new(30, 2)).unwrap();
+        t.draw(|f| f.render_widget(Paragraph::new("a\x1b[2Jb\x07c\u{9b}d"), f.area()))
+            .unwrap();
+        let drawn: String = t
+            .backend()
+            .buffer()
+            .content()
+            .iter()
+            .map(|c| c.symbol())
+            .collect();
+        assert!(!drawn.chars().any(char::is_control), "{drawn:?}");
+        assert!(drawn.contains("[2Jb"));
+    }
 }
 
 #[cfg(any(test, feature = "test-util"))]

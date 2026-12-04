@@ -232,7 +232,27 @@ fn parse_headers(text: &str) -> Result<Map, ParseError> {
         }
         i = parse_entry(&lines, i, 0, &mut h)?;
     }
+    for (k, v) in &mut h {
+        *k = idiot_ui::show_controls(k);
+        show_controls_in(v);
+    }
     Ok(h)
+}
+
+/// Headers are read to be shown (summaries, problems, a draft's fields):
+/// a control character in a name or value becomes text (the signature is
+/// checked against the assertion's bytes, never these).
+fn show_controls_in(v: &mut V) {
+    match v {
+        V::S(s) => *s = idiot_ui::show_controls(s),
+        V::L(items) => items.iter_mut().for_each(show_controls_in),
+        V::M(entries) => {
+            for (k, v) in entries {
+                *k = idiot_ui::show_controls(k);
+                show_controls_in(v);
+            }
+        }
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -1080,6 +1100,8 @@ fn summary(a: &Assertion, c: &Colors) -> (Vec<(String, String)>, Vec<String>) {
 }
 
 fn die(msg: &str) -> u8 {
+    // a message may quote the file's own text
+    let msg = idiot_ui::show_controls(msg);
     eprintln!("idiot: error: {msg}");
     2
 }
@@ -1288,6 +1310,22 @@ pub fn run(argv: &[String]) -> u8 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_characters_in_headers_are_shown() {
+        let text = b"type: model\ndisplay-name: a\x1b[2Jb\nna\x07me:\n  - x\x9b\n\nAAAA\n";
+        // (0x9b alone isn't UTF-8: use the two-byte C1 form)
+        let text = String::from_utf8_lossy(text).replace('\u{fffd}', "\u{9b}");
+        let stream = decode_stream(text.as_bytes()).unwrap();
+        let a = &stream[0];
+        assert_eq!(get_text(&a.h, "display-name"), Some("a\\x1b[2Jb"));
+        assert_eq!(
+            get(&a.h, "na\\x07me"),
+            Some(&V::L(vec![V::S("x\\x9b".into())]))
+        );
+        // the bytes that are verified and written out are as they came
+        assert!(a.raw.contains(&0x1b) && a.content.contains(&0x1b));
+    }
 
     #[test]
     fn pick_finds_one_type() {
