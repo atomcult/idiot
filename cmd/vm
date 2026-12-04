@@ -394,6 +394,11 @@ _cleanup() {
 	if [ -n "${name:-}" ] && [ "$(cat "$(vm_dir "${name}")/boot.pid" 2>/dev/null)" = "$$" ]; then
 		rm -f "$(vm_dir "${name}")/boot.pid"
 	fi
+	# a --state-dir named in this run for a VM that never came to exist
+	if [ "${state_linked:-0}" -eq 1 ] && [ ! -f "$(vm_dir "${name}")/vm.conf" ]; then
+		rm -f "$(vm_dir "${name}")"
+		[ "${state_made:-0}" -eq 0 ] || rmdir "${state_dir}" 2>/dev/null || :
+	fi
 	[ "${detached:-0}" -eq 0 ] || return 0
 	[ -z "${tpm_pidfile:-}" ] || vm_swtpm_stop "${tpm_pidfile%/*}"
 }
@@ -412,19 +417,54 @@ _setup_workdir() {
 }
 
 # Makes the VM's name refer to --state-dir $state_dir: a symlink from its
-# place under IDIOT_VM_DIR. Dies when the name already refers elsewhere.
+# place under IDIOT_VM_DIR. Dies when the name already refers elsewhere,
+# when the directory is another VM's, or when it holds files that aren't a
+# VM's (delete and reset remove idiot's files from it). Sets state_linked
+# (and state_made, when it created the directory) for _cleanup.
 _link_state_dir() {
-	mkdir -p "${state_dir}" || die "cannot create state directory: ${state_dir}"
-	_lsd_abs="$(cd "${state_dir}" && pwd)"
 	_lsd_link="$(vm_dir "${name}")"
+	_lsd_real=''
+	[ ! -d "${state_dir}" ] || _lsd_real="$(cd "${state_dir}" && pwd -P)"
 	if [ -L "${_lsd_link}" ]; then
-		[ "$(readlink "${_lsd_link}")" = "${_lsd_abs}" ] ||
+		[ -n "${_lsd_real}" ] && [ "$(cd "${_lsd_link}" 2>/dev/null && pwd -P)" = "${_lsd_real}" ] ||
 			die "VM '${name}' keeps its state in $(readlink "${_lsd_link}") — use that --state-dir, or start over: idiot vm delete ${name}"
-	elif [ -e "${_lsd_link}" ]; then
+		return 0
+	fi
+	[ ! -e "${_lsd_link}" ] ||
 		die "VM '${name}' keeps its state in ${_lsd_link} — use another --name, or start over: idiot vm delete ${name}"
+	if [ -n "${_lsd_real}" ]; then
+		for _lsd_o in "${IDIOT_VM_DIR}"/*; do
+			[ -d "${_lsd_o}" ] || continue
+			[ "$(cd "${_lsd_o}" 2>/dev/null && pwd -P)" != "${_lsd_real}" ] ||
+				die "${state_dir} is VM '${_lsd_o##*/}'s state directory — give ${name} a directory of its own"
+		done
+		[ -f "${state_dir}/vm.conf" ] || [ -z "$(ls -A "${state_dir}" 2>/dev/null)" ] ||
+			die "${state_dir} holds files that aren't a VM's — give an empty or new directory (idiot vm delete and reset remove files from it)"
 	else
-		mkdir -p "${IDIOT_VM_DIR}"
-		ln -s "${_lsd_abs}" "${_lsd_link}"
+		[ ! -e "${state_dir}" ] || die "${state_dir} isn't a directory"
+		mkdir -p "${state_dir}" || die "cannot create state directory: ${state_dir}"
+		state_made=1
+	fi
+	mkdir -p "${IDIOT_VM_DIR}"
+	ln -s "$(cd "${state_dir}" && pwd)" "${_lsd_link}" || die "cannot name ${state_dir} as VM '${name}'"
+	state_linked=1
+}
+
+# Removes directory $1's snapshots (a VM's state directory, as vm_dir
+# gives it). In a --state-dir only the ones idiot made: directories with a
+# snapshot.conf and its own half-made ones, then snapshots/ if now empty.
+_drop_snapshots() {
+	if [ -L "${1}" ]; then
+		for _ds in "${1}"/snapshots/*/ "${1}"/snapshots/.new.*/; do
+			[ -d "${_ds}" ] || continue
+			case "${_ds}" in
+			*/.new.*/) rm -rf "${_ds:?}" ;;
+			*) [ ! -f "${_ds}snapshot.conf" ] || rm -rf "${_ds:?}" ;;
+			esac
+		done
+		[ ! -d "${1}/snapshots" ] || rmdir "${1}/snapshots" 2>/dev/null || :
+	else
+		rm -rf "${1:?}/snapshots"
 	fi
 }
 
@@ -556,6 +596,9 @@ _pick_forwards() {
 	_pf_out=''
 	_pf_seen=" ${ssh_port} "
 	for _pf in ${_pf_list}; do
+		# the recorded ones too: they become emulator options
+		vm_forward_ok "${_pf}" ||
+			die "VM '${name}' records the forwards '${_pf_list}', which aren't host:guest ports — give them again with --port, or start over: idiot vm delete ${name}"
 		_pf_h="${_pf%%:*}"
 		_pf_g="${_pf##*:}"
 		if [ -n "${_pf_given}" ]; then
@@ -672,7 +715,7 @@ do_run() {
 			help_option "--gfx / --no-gfx" "Enable/disable display window (default: no-gfx)"
 			help_option "--ssh-port <port>" "Host port for guest port 22 (default: 8022 or free)"
 			help_option "--port <host:guest>" "Additional port mapping (repeatable)"
-			help_option "--state-dir <dir>" "Keep the VM's state here"
+			help_option "--state-dir <dir>" "Keep the VM's state here (a new or empty directory, this VM's alone)"
 			help_option "--detach" "Run in the background (the console goes to its log)"
 			help_option "--memory <size>" "Guest memory: MB, or with M/G (default: 2G; remembered)"
 			help_option "--cpus <n>" "Guest CPUs (default: all the host's; remembered)"
@@ -738,11 +781,7 @@ do_run() {
 			;;
 		--port)
 			[ -n "${2:-}" ] || die "--port requires a host:guest mapping"
-			case "${2}" in
-			*[!0-9:]* | :* | *: | *:*:*) die "--port: expected host:guest, got '${2}'" ;;
-			*:*) ;;
-			*) die "--port: expected host:guest, got '${2}'" ;;
-			esac
+			vm_forward_ok "${2}" || die "--port: expected host:guest, got '${2}'"
 			ports="${ports:+${ports} }${2}"
 			shift
 			;;
@@ -811,6 +850,9 @@ do_run() {
 	! _booting="$(vm_booting "${name}")" ||
 		die "VM '${name}' is being booted by another idiot vm boot (pid ${_booting}) — wait for it, then: idiot vm ssh --name ${name}"
 	prev_port="$(vm_conf_get "${name}" ssh_port)"
+	case "${prev_port}" in
+	*[!0-9]*) die "VM '${name}' records the ssh port '${prev_port}', which isn't a port — give one with --ssh-port, or start over: idiot vm delete ${name}" ;;
+	esac
 	_given_hosts=''
 	for _p in ${ports}; do
 		_given_hosts="${_given_hosts} ${_p%%:*}"
@@ -1178,7 +1220,8 @@ do_reset() {
 		"${_d}/serial.log" "${_d}/serial.log.1" "${_d}/swtpm.pid" "${_d}/swtpm.sock" \
 		"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl" \
 		"${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock"
-	rm -rf "${_d:?}/snapshots" "${_d:?}/console.lock"
+	_drop_snapshots "${_d}"
+	rm -rf "${_d:?}/console.lock"
 	say "Reset VM ${BOLD}${name}${RESET}: it boots as a freshly flashed device"
 	[ "$(vm_conf_get "${name}" in_place)" -ne 1 ] ||
 		say "${YELLOW}warning:${RESET} VM '${name}' writes $(vm_conf_get "${name}" image) in place: the image itself can't be reset"
@@ -1225,7 +1268,8 @@ do_delete() {
 			"${_d}/qemu.pid" "${_d}/qmp.sock" "${_d}/inspect.sock" "${_d}/inspect.sock.ctrl" \
 			"${_d}"/*.restore "${_d}/console.sock" "${_d}/boot.pid" "${_d}/swtpm.err" "${_d}/.lock" \
 			"${_d}/user.assert" "${_d}/user-drive.img"
-		rm -rf "${_d:?}/snapshots" "${_d:?}/console.lock"
+		_drop_snapshots "${_d}"
+		rm -rf "${_d:?}/console.lock"
 		rmdir "${_real}" 2>/dev/null || say "${DIM}Kept ${_real}: it holds other files${RESET}"
 		rm -f "${_d}"
 	else

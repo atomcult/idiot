@@ -2,12 +2,12 @@
 
 ## 1. A state directory is one VM's
 
-- [ ] 1.1 In `cmd/vm`'s `_link_state_dir`, accept only a missing, empty or `vm.conf`-holding directory and refuse one whose `pwd -P` is another VM's, before `mkdir`/`ln`; verify with a new `tests/unit/vm-state-dir.sh` covering the spec's first four scenarios (no qemu needed: they fail or succeed before the emulator)
-- [ ] 1.2 Remove the name's link when the boot fails before `vm.conf` is written; verify the "failed first boot leaves no name" scenario in the same test
-- [ ] 1.3 Delete and reset on a linked directory remove only `snapshots/<n>/` with a `snapshot.conf`, then `rmdir snapshots`; verify the "user's own snapshots directory" scenario in the same test, and that `tests/bare-host.d/vm-snapshot` still passes its delete checks
-- [ ] 1.4 One validator for `--port`/`--ssh-port` values, used for the command line and for `ports`/`ssh_port` read from `vm.conf`; verify the "recorded ports" scenario in the unit test
-- [ ] 1.5 Update `idiot vm boot --help`, the README and `skills/using-idiot` where they describe `--state-dir`; verify `tests/unit/help.sh` passes
-- [ ] 1.6 `make check`, then commit: `fix(vm)!: a --state-dir is one VM's, and only idiot's files go`
+- [x] 1.1 In `cmd/vm`'s `_link_state_dir`, accept only a missing, empty or `vm.conf`-holding directory and refuse one whose `pwd -P` is another VM's, before `mkdir`/`ln`; verify with a new `tests/unit/vm-state-dir.sh` covering the spec's first four scenarios (no qemu needed: they fail or succeed before the emulator)
+- [x] 1.2 Remove the name's link when the boot fails before `vm.conf` is written; verify the "failed first boot leaves no name" scenario in the same test
+- [x] 1.3 Delete and reset on a linked directory remove only `snapshots/<n>/` with a `snapshot.conf`, then `rmdir snapshots`; verify the "user's own snapshots directory" scenario in the same test, and that `tests/bare-host.d/vm-snapshot` still passes its delete checks (run with 7.2)
+- [x] 1.4 One validator for `--port`/`--ssh-port` values, used for the command line and for `ports`/`ssh_port` read from `vm.conf`; verify the "recorded ports" scenario in the unit test
+- [x] 1.5 Update `idiot vm boot --help`, the README and `skills/using-idiot` where they describe `--state-dir`; verify `tests/unit/help.sh` passes
+- [x] 1.6 `make check`, then commit: `fix(vm)!: a --state-dir is one VM's, and only idiot's files go`
 
 ## 2. Paths QEMU's options can carry
 

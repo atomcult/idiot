@@ -126,7 +126,8 @@ boot (said at boot; `--no-sb` isn't needed).
 The host's swtpm (`/usr/bin/swtpm`, Classic) runs under an AppArmor profile
 that lets it create sockets only under `~` and `/tmp`. A VM whose state
 directory is elsewhere (for example under `/run/user`) fails with
-`--tpm`; idiot's error says so. Use a `--state-dir` under `~`.
+`--tpm`; idiot's error says so. Use a `--state-dir` under `~` (a new or empty
+directory: one VM each, and `vm delete` removes idiot's files from it).
 
 ## Confined and host commands
 

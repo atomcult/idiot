@@ -307,7 +307,7 @@ bzip2 file, naming the command.
 Every VM has a name (`--name`, else the image's file name) and keeps its
 disk, UEFI variables, TPM state and serial log between runs, in
 `~/.local/share/idiot/vm/<name>` (`~/snap/idiot/common/vm/<name>` under the
-snap) or a `--state-dir`. The image is never written: the guest writes a
+snap) or a `--state-dir` (a new or empty directory, that VM's alone). The image is never written: the guest writes a
 qcow2 overlay, so one image can back several VMs and stays pristine.
 `--in-place` writes the image itself instead, as idiot used to (for an
 image you'll inspect or flash afterwards). The image, `--arch`, `--sb` and

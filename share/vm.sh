@@ -223,6 +223,15 @@ vm_port_holder() {
     return 1
 }
 
+# Succeed if $1 is a forward as --port takes it: <host port>:<guest port>.
+vm_forward_ok() {
+    case "${1}" in
+    *[!0-9:]* | :* | *: | *:*:*) return 1 ;;
+    *:*) return 0 ;;
+    *) return 1 ;;
+    esac
+}
+
 # Print the ssh port VM $1 boots with: $2 when given (dying when it isn't
 # free), else its recorded port if free, else 8022, else the first free
 # port in 8023-8122; never one of the host ports in $3 (its own --port
