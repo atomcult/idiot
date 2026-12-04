@@ -20,13 +20,18 @@ root="${1:?${usage}}"
 debs="${2:?${usage}}"
 # the base the build runs on (check-components checks it is snap.yaml's)
 base=/snap/core26/current
+# the build machine's tools: during a part's build its own usr/bin comes
+# first on PATH, and the components stage zstd and dpkg-deb for the target
+zstd=/usr/bin/zstd
+dpkg_deb=/usr/bin/dpkg-deb
+tar=/usr/bin/tar
 
 manifest="${base}/var/lib/chisel/manifest.wall"
 [ -f "${manifest}" ] || {
 	echo "base-filter: no ${manifest}" >&2
 	exit 1
 }
-names="$(zstd -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)".*/\1/p')"
+names="$("${zstd}" -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)".*/\1/p')"
 [ -n "${names}" ] || {
 	echo "base-filter: no packages in ${manifest}" >&2
 	exit 1
@@ -34,10 +39,10 @@ names="$(zstd -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)
 
 for deb in "${debs}"/*.deb; do
 	[ -f "${deb}" ] || continue
-	pkg="$(dpkg-deb -f "${deb}" Package)"
+	pkg="$("${dpkg_deb}" -f "${deb}" Package)"
 	printf '%s\n' "${names}" | grep -qxF -- "${pkg}" || continue
 	# its files and links (directories stay: other packages share them)
-	dpkg-deb --fsys-tarfile "${deb}" | tar -t | while IFS= read -r f; do
+	"${dpkg_deb}" --fsys-tarfile "${deb}" | "${tar}" -t | while IFS= read -r f; do
 		f="${f#./}"
 		case "${f}" in
 		'' | */) continue ;;
