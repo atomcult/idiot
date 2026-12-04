@@ -110,7 +110,12 @@ while IFS="$(printf '\t')" read -r deb name _; do
 	"${dpkg_deb}" --fsys-tarfile "${deb}" | "${tar}" -t | while IFS= read -r f; do
 		f="${f#./}"
 		case "${f}" in
-		'' | */) continue ;;
+		'') continue ;;
+		*/)
+			# its own directories, tried once its files are gone
+			printf '%s\n' "${f%/}" >>"${work}/dirs"
+			continue
+			;;
 		esac
 		[ -d "${root}/${f}" ] && [ ! -L "${root}/${f}" ] && continue
 		rm -f "${root:?}/${f}"
@@ -121,3 +126,8 @@ while IFS="$(printf '\t')" read -r deb name _; do
 		done
 	done
 done <"${work}/staged"
+# the removed packages' own directories, deepest first, where now empty
+# (krb5's plugin directories, /etc/gss/mech.d: shipped empty)
+[ ! -f "${work}/dirs" ] || sort -ru "${work}/dirs" | while IFS= read -r d; do
+	rmdir "${root}/${d}" 2>/dev/null || :
+done
