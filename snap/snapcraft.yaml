@@ -257,7 +257,7 @@ parts:
       i="${CRAFT_PART_INSTALL}"
       # a cross build stages fzf's base libraries too (see base-filter)
       if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
-        "${CRAFT_PROJECT_DIR}/snap/local/base-filter" "${i}" "$(dirname "${CRAFT_PART_SRC}")/stage_packages"
+        "${CRAFT_PROJECT_DIR}/snap/local/base-filter" "${i}" "$(dirname "${CRAFT_PART_SRC}")/stage_packages" packages
       fi
       keep="${i}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
       find "${i}/usr/share/keyrings" -type f ! -path "${keep}" -delete

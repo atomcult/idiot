@@ -1,23 +1,29 @@
 #!/bin/sh
-# snap/local/base-filter - drop a cross build's staged copies of the base
-# Usage: base-filter <part install dir> <part stage_packages dir>
+# snap/local/base-filter - drop what a cross build stages beyond a native one
+# Usage: base-filter <part install dir> <part stage_packages dir> <part name>
 #
-# craft-parts leaves out the stage-packages the base (core26) already has,
-# but matches them by name: an architecture-qualified package, as a build
-# on amd64 for another architecture fetches them (libc6:arm64), never
-# matches, so glibc and the rest of the base come in with the tools. This
-# removes, from the part's install dir, the files of each staged package the
-# base's chisel manifest lists, as the native filter would have left them
-# out. A copy of glibc beside the tools would otherwise load ahead of
-# core26's (patchelf-host's RPATH looks in the part first), against core26's
-# loader. Run from a part's override-build after craftctl default, in cross
-# builds only (component-build, the packages part).
+# Natively, craft-parts leaves out the stage-packages the base (core26)
+# already has, and whatever only they needed: it unmarks them, by name,
+# before fetching. A build on amd64 for another architecture fetches
+# architecture-qualified packages (libc6:arm64), which never match, so
+# glibc, its gconv modules and the rest of the base come in with the tools,
+# and a copy of glibc beside them would load ahead of core26's (the RPATH
+# patchelf-host sets looks in the part first), against core26's loader.
+#
+# This keeps what a native build stages: the part's own stage-packages
+# (from snapcraft.yaml, kept even when the base has them, as natively),
+# and, following each kept package's Depends and Pre-Depends (through
+# Provides, the first alternative that was staged), every package the base
+# doesn't list. It removes the files of every other staged package from the
+# part's install dir. Run from a part's override-build after craftctl
+# default, in cross builds only (component-build, the packages part).
 
 set -eu
 
-usage="usage: base-filter <install dir> <stage_packages dir>"
+usage="usage: base-filter <install dir> <stage_packages dir> <part>"
 root="${1:?${usage}}"
 debs="${2:?${usage}}"
+part="${3:?${usage}}"
 # the base the build runs on (check-components checks it is snap.yaml's)
 base=/snap/core26/current
 # the build machine's tools: during a part's build its own usr/bin comes
@@ -25,23 +31,82 @@ base=/snap/core26/current
 zstd=/usr/bin/zstd
 dpkg_deb=/usr/bin/dpkg-deb
 tar=/usr/bin/tar
+yaml="${CRAFT_PROJECT_DIR:?}/snap/snapcraft.yaml"
+
+work="$(mktemp -d)"
+trap 'rm -rf "${work:?}"' EXIT
 
 manifest="${base}/var/lib/chisel/manifest.wall"
 [ -f "${manifest}" ] || {
 	echo "base-filter: no ${manifest}" >&2
 	exit 1
 }
-names="$("${zstd}" -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)".*/\1/p')"
-[ -n "${names}" ] || {
+"${zstd}" -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)".*/\1/p' | sort -u >"${work}/base"
+[ -s "${work}/base" ] || {
 	echo "base-filter: no packages in ${manifest}" >&2
 	exit 1
 }
 
+# the part's own stage-packages: "      - name[:arch]" lines under its
+# "    stage-packages:", up to the next key
+awk -v part="${part}" '
+	$0 == "  " part ":" { inpart = 1; next }
+	inpart && /^  [^ ]/ { inpart = 0 }
+	inpart && $0 == "    stage-packages:" { inlist = 1; next }
+	inlist && /^      - / { n = $2; sub(/:.*/, "", n); print n; next }
+	inlist && /^      #/ { next }
+	inlist { inlist = 0 }
+' "${yaml}" | sort -u >"${work}/explicit"
+[ -s "${work}/explicit" ] || {
+	echo "base-filter: no stage-packages for part ${part} in ${yaml}" >&2
+	exit 1
+}
+
+# each staged package: deb<TAB>name<TAB>depends<TAB>provides
 for deb in "${debs}"/*.deb; do
 	[ -f "${deb}" ] || continue
-	pkg="$("${dpkg_deb}" -f "${deb}" Package)"
-	printf '%s\n' "${names}" | grep -qxF -- "${pkg}" || continue
-	# its files and links (directories stay: other packages share them)
+	printf '%s\t%s\t%s, %s\t%s\n' "${deb}" \
+		"$("${dpkg_deb}" -f "${deb}" Package)" \
+		"$("${dpkg_deb}" -f "${deb}" Pre-Depends)" \
+		"$("${dpkg_deb}" -f "${deb}" Depends)" \
+		"$("${dpkg_deb}" -f "${deb}" Provides)"
+done >"${work}/staged"
+
+# what a native build keeps (one name per line)
+awk -F '\t' '
+	FILENAME == ARGV[1] { inbase[$0] = 1; next }
+	FILENAME == ARGV[2] { explicit[$0] = 1; next }
+	{
+		deps[$2] = $3; staged[$2] = 1
+		n = split($4, pr, ","); for (i = 1; i <= n; i++) {
+			p = pr[i]; gsub(/\(.*\)|:any| /, "", p); if (p != "") provider[p] = $2
+		}
+	}
+	function clean(d) { gsub(/\(.*\)|\[.*\]|<.*>|:any| /, "", d); return d }
+	END {
+		q = 0
+		for (p in explicit) if (p in staged) { keep[p] = 1; queue[++q] = p }
+		for (h = 1; h <= q; h++) {
+			n = split(deps[queue[h]], groups, ",")
+			for (i = 1; i <= n; i++) {
+				m = split(groups[i], alts, "|"); pick = ""
+				for (j = 1; j <= m && pick == ""; j++) {
+					a = clean(alts[j]); if (a == "") continue
+					if (a in staged) pick = a
+					else if (a in provider) pick = provider[a]
+				}
+				if (pick == "" || (pick in keep) || (pick in inbase)) continue
+				keep[pick] = 1; queue[++q] = pick
+			}
+		}
+		for (p in keep) print p
+	}
+' "${work}/base" "${work}/explicit" "${work}/staged" | sort -u >"${work}/keep"
+
+# remove every other staged package's files and links (directories stay:
+# packages share them)
+while IFS="$(printf '\t')" read -r deb name _; do
+	grep -qxF -- "${name}" "${work}/keep" && continue
 	"${dpkg_deb}" --fsys-tarfile "${deb}" | "${tar}" -t | while IFS= read -r f; do
 		f="${f#./}"
 		case "${f}" in
@@ -50,4 +115,4 @@ for deb in "${debs}"/*.deb; do
 		[ -d "${root}/${f}" ] && [ ! -L "${root}/${f}" ] && continue
 		rm -f "${root:?}/${f}"
 	done
-done
+done <"${work}/staged"

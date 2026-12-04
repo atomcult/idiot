@@ -54,7 +54,7 @@ done
 # the part's stage-packages, qualified with ${CRAFT_ARCH_BUILD_FOR}.
 if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
 	# the base's own packages first (craft-parts misses qualified names)
-	"${here}/base-filter" "${root}" "$(dirname "${CRAFT_PART_SRC}")/stage_packages"
+	"${here}/base-filter" "${root}" "$(dirname "${CRAFT_PART_SRC}")/stage_packages" "${CRAFT_PART_NAME}"
 	orphans="$(elf_dedupe "${root}" "${CRAFT_ARCH_BUILD_FOR}" \
 		"${CRAFT_ARCH_TRIPLET_BUILD_ON}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}")" || exit 1
 	if [ -n "${orphans}" ]; then
