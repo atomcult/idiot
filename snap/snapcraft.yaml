@@ -81,7 +81,8 @@ components:
     type: standard
     summary: Virtual machine tools
     description: |
-      qemu for amd64, arm64, armhf and riscv64 targets, qemu-img, and the
+      qemu for amd64, arm64, armhf and riscv64 targets (armhf ones only on
+      an armhf host: QEMU runs no 64-bit guests there), qemu-img, and the
       UEFI firmware `idiot vm` boots (OVMF, AAVMF, ARM and RISC-V EFI).
       Install with: snap install idiot+vm
   tpm:

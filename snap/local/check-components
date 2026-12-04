@@ -32,7 +32,14 @@ arch="$(unsquashfs -cat "${snap}" meta/snap.yaml 2>/dev/null |
 expect() {
 	case "${1}" in
 	core) echo debugfs mke2fs mcopy mdir sfdisk lsblk mkfs.vfat fsck.vfat sgdisk parted dump.erofs fsck.erofs zstd lz4 cpio simg2img ;;
-	vm) echo qemu-system-x86_64 qemu-system-aarch64 qemu-system-arm qemu-system-riscv64 qemu-img ;;
+	vm)
+		# Ubuntu's QEMU builds no 64-bit guests for a 32-bit host
+		if [ "${arch}" = armhf ]; then
+			echo qemu-system-arm qemu-img
+		else
+			echo qemu-system-x86_64 qemu-system-aarch64 qemu-system-arm qemu-system-riscv64 qemu-img
+		fi
+		;;
 	tpm) echo swtpm swtpm_setup swtpm_ioctl tpm2_pcrread tpm2_startup tpm2_getcap ;;
 	network) echo tcpdump nmap iw dig host nslookup traceroute mtr iperf3 socat curl nft conntrack arping tracepath whois ethtool ;;
 	hardware) echo lspci lsusb i2cdetect i2cget i2cset i2cdump dmidecode lshw smartctl nvme gpiodetect gpioinfo gpioget gpioset candump cansend picocom mmc flashrom ;;

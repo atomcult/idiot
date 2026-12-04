@@ -51,7 +51,7 @@ one.
 | Component | For | Tools (main ones) | Download |
 |---|---|---|---|
 | `core` | disk images | debugfs, mke2fs, mtools, sfdisk, sgdisk, parted, erofs, zstd, lz4, cpio, simg2img | 3 MB |
-| `vm` | `idiot vm` | qemu for amd64, arm64, armhf, riscv64; qemu-img; OVMF/AAVMF/RISC-V UEFI firmware | 37 MB |
+| `vm` | `idiot vm` | qemu for amd64, arm64, armhf, riscv64 (armhf only, on an armhf host); qemu-img; OVMF/AAVMF/RISC-V UEFI firmware | 37 MB |
 | `tpm` | TPMs | tpm2-tools, swtpm, swtpm_setup | 2.5 MB |
 | `network` | networks | tcpdump, nmap, iw, dig, traceroute, mtr, iperf3, socat, curl, nft, conntrack, arping, ethtool | 22 MB |
 | `hardware` | devices | lspci, lsusb, i2c-tools, dmidecode, lshw, smartctl, nvme, gpiod, can-utils, picocom, mmc, flashrom | 3.5 MB |

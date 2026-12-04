@@ -878,9 +878,14 @@ do_run() {
 	vm_boot_unlock
 	[ -f "${image}" ] || die "image not found: ${image} (VM '${name}' was created from it)"
 
-	vm_find_qemu "${arch}" ||
+	if ! vm_find_qemu "${arch}"; then
+		# Ubuntu's QEMU builds no 64-bit guests for a 32-bit host, so neither
+		# the vm component nor any package has one on armhf
+		[ "$(uname_to_snap_arch)" != armhf ] || [ "${arch}" = armhf ] ||
+			die "a ${arch} VM needs a 64-bit host: QEMU runs no 64-bit guests on armhf (only armhf ones)"
 		missing_tool "qemu-system-$(snap_arch_to_qemu "${arch}")" \
 			"install the $(vm_qemu_package "$(snap_arch_to_qemu "${arch}")") package"
+	fi
 	_build_machine_flags
 	_setup_workdir
 	_check_socket_paths
