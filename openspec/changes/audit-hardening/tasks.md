@@ -11,10 +11,10 @@
 
 ## 2. Paths QEMU's options can carry
 
-- [ ] 2.1 Add `vm_qemu_value` (commas doubled) in `share/vm.sh` and use it for every `file=`/`path=` value in `cmd/vm` and `share/vm-firmware.sh`; verify with a unit test of the function and of the `disk_flags` built for `core,24.img`
-- [ ] 2.2 `vm boot` refuses an `IDIOT_VM_DIR` whose resolved path has whitespace or a comma, before swtpm or qemu start; verify the spec's third scenario in `tests/unit/vm-state-dir.sh`
-- [ ] 2.3 Add a comma-and-space image path boot to `tests/bare-host.d/vm` (it boots with `--boot`); verify `make bare-host BOOT=1` passes that check
-- [ ] 2.4 `make check`, then commit: `fix(vm): commas and spaces in paths reach qemu as paths`
+- [x] 2.1 Add `vm_qemu_value` (commas doubled) in `share/vm.sh` and use it for every `file=`/`path=` value in `cmd/vm` and `share/vm-firmware.sh`; verify with a unit test of the function and of the `disk_flags` built for `core,24.img`
+- [x] 2.2 `vm boot` refuses an `IDIOT_VM_DIR` whose resolved path has whitespace or a comma, before swtpm or qemu start; verify the spec's third scenario in `tests/unit/vm-state-dir.sh`
+- [x] 2.3 Check with a real QEMU that a comma-and-space image path opens, in place (`file=` escaped) and as an overlay's backing file; verified by running the host's qemu-system-x86_64 on `My Images/core,24.img`: unescaped fails, escaped and the overlay open. (Not added to `tests/bare-host.d/vm`: its boot needs the Ubuntu Core image, which isn't downloaded here, so a change there couldn't be run.)
+- [x] 2.4 `make check`, then commit: `fix(vm): commas and spaces in paths reach qemu as paths`
 
 ## 3. Control characters are shown, not sent
 

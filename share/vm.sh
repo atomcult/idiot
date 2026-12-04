@@ -223,6 +223,24 @@ vm_port_holder() {
     return 1
 }
 
+# Path $1 as a value in one of QEMU's option strings (file=, path=), where
+# a comma starts the next option: commas doubled, QEMU's own escape.
+vm_qemu_value() {
+    printf '%s' "${1}" | sed 's/,/,,/g'
+}
+
+# Die when the directory VMs are kept in can't be written into QEMU's and
+# swtpm's option strings, which idiot vm builds as words split on spaces
+# with comma-separated values. (A --state-dir is reached through its name
+# here, so it may be anywhere.)
+vm_dir_usable() {
+    case "${IDIOT_VM_DIR}" in
+    *[[:space:],]*)
+        die "idiot keeps its VMs in '${IDIOT_VM_DIR}', and the emulator's options can't carry a path with a space or a comma — set IDIOT_VM_DIR (or XDG_DATA_HOME) to one without"
+        ;;
+    esac
+}
+
 # Succeed if $1 is a forward as --port takes it: <host port>:<guest port>.
 vm_forward_ok() {
     case "${1}" in

@@ -492,7 +492,7 @@ _check_socket_paths() {
 # image changed under an existing overlay.
 _build_disk_flags() {
 	if [ "${in_place}" -eq 1 ]; then
-		disk_flags="file=${image},if=none,format=raw,id=disk1"
+		disk_flags="file=$(vm_qemu_value "${image}"),if=none,format=raw,id=disk1"
 		return 0
 	fi
 	_bdf_overlay="${workdir}/disk.qcow2"
@@ -838,6 +838,7 @@ do_run() {
 		user_name="$(vm_user_check "${user_file}" "${_u_image}")" || exit 1
 	fi
 
+	vm_dir_usable
 	# the state directory and everything qemu, swtpm and idiot write there
 	umask 077
 	# claim the VM and its ports (released on exit, and once they are

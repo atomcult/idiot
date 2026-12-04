@@ -5,7 +5,8 @@
 # VM's and one another VM uses (through a link too), keeps no name for a
 # VM that never came to exist, and refuses recorded forwards that aren't
 # ports; idiot vm delete leaves a snapshots directory entry it didn't
-# make. Everything here fails or finishes before an emulator would start:
+# make. A comma in a path is escaped for qemu, and a VM directory its
+# options can't carry is refused. Everything here fails or finishes before an emulator would start:
 # no qemu, no KVM. VMs are made by hand (a vm.conf, and a link for a
 # --state-dir), as idiot vm boot leaves them.
 
@@ -72,5 +73,23 @@ out="$(IDIOT_SHELL=bash idiot vm delete --yes a 2>&1)" && rc=0 || rc=$?
     printf '%s' "${out}" | grep -q 'it holds other files' &&
     ok "vm delete: in a --state-dir, only idiot's snapshots go" ||
     fail "vm delete: state dir snapshots: rc=${rc} ${out} $(ls -A "${t}/vms/snapshots" 2>&1)"
+
+# paths in the emulator's options: a comma is escaped, and a VM directory
+# the options can't carry is refused before anything starts
+IDIOT_ROOT="${ROOT}"
+# shellcheck source=share/common.sh
+. "${ROOT}/share/common.sh"
+include vm.sh
+[ "$(vm_qemu_value '/a b/core,24,x.img')" = '/a b/core,,24,,x.img' ] && [ "$(vm_qemu_value /plain.img)" = /plain.img ] &&
+    ok "vm paths: a comma in a path is doubled for qemu" ||
+    fail "vm paths: vm_qemu_value gave $(vm_qemu_value '/a b/core,24,x.img')"
+for d in "${t}/My Data/vm" "${t}/a,b/vm"; do
+    out="$(IDIOT_VM_DIR="${d}" boot --name c "${t}/core.img")" && rc=0 || rc=$?
+    [ "${rc}" -ne 0 ] && printf '%s' "${out}" | grep -qF "'${d}'" && [ ! -e "${d}" ] ||
+        bad="${bad:-} '${d}'"
+done
+[ -z "${bad:-}" ] &&
+    ok "vm paths: a VM directory with a space or a comma is refused, nothing made" ||
+    fail "vm paths: not refused:${bad}"
 
 rm -rf "${t:?}"
