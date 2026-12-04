@@ -1,0 +1,47 @@
+# Tasks
+
+## 1. A state directory is one VM's
+
+- [ ] 1.1 In `cmd/vm`'s `_link_state_dir`, accept only a missing, empty or `vm.conf`-holding directory and refuse one whose `pwd -P` is another VM's, before `mkdir`/`ln`; verify with a new `tests/unit/vm-state-dir.sh` covering the spec's first four scenarios (no qemu needed: they fail or succeed before the emulator)
+- [ ] 1.2 Remove the name's link when the boot fails before `vm.conf` is written; verify the "failed first boot leaves no name" scenario in the same test
+- [ ] 1.3 Delete and reset on a linked directory remove only `snapshots/<n>/` with a `snapshot.conf`, then `rmdir snapshots`; verify the "user's own snapshots directory" scenario in the same test, and that `tests/bare-host.d/vm-snapshot` still passes its delete checks
+- [ ] 1.4 One validator for `--port`/`--ssh-port` values, used for the command line and for `ports`/`ssh_port` read from `vm.conf`; verify the "recorded ports" scenario in the unit test
+- [ ] 1.5 Update `idiot vm boot --help`, the README and `skills/using-idiot` where they describe `--state-dir`; verify `tests/unit/help.sh` passes
+- [ ] 1.6 `make check`, then commit: `fix(vm)!: a --state-dir is one VM's, and only idiot's files go`
+
+## 2. Paths QEMU's options can carry
+
+- [ ] 2.1 Add `vm_qemu_value` (commas doubled) in `share/vm.sh` and use it for every `file=`/`path=` value in `cmd/vm` and `share/vm-firmware.sh`; verify with a unit test of the function and of the `disk_flags` built for `core,24.img`
+- [ ] 2.2 `vm boot` refuses an `IDIOT_VM_DIR` whose resolved path has whitespace or a comma, before swtpm or qemu start; verify the spec's third scenario in `tests/unit/vm-state-dir.sh`
+- [ ] 2.3 Add a comma-and-space image path boot to `tests/bare-host.d/vm` (it boots with `--boot`); verify `make bare-host BOOT=1` passes that check
+- [ ] 2.4 `make check`, then commit: `fix(vm): commas and spaces in paths reach qemu as paths`
+
+## 3. Control characters are shown, not sent
+
+- [ ] 3.1 Add the escaping function to `tools/idiot-ui` with unit tests (ESC, BEL, DEL, a C1 character, tab and newline left alone, plain UTF-8 unchanged); verify `cargo test -p idiot-ui`
+- [ ] 3.2 Use it in `idiot-store`'s `field()` (`cmd/query.rs`, `cmd/metrics.rs`); verify with Rust tests that a summary and a display name with ESC and BEL come out escaped and the field count is unchanged
+- [ ] 3.3 Use it in `idiot-helper`'s assertion summary and its `draft check` and `draft read` messages, not in any raw output; verify with Rust tests, and a `tests/unit/` check that `idiot assertion show` on a fixture with ESC in `display-name` prints no ESC byte and keeps its `signature:` line
+- [ ] 3.4 Check the sh lines that print header values without the helper (`cmd/assertion/push`, `share/assertion.sh` `as_source_say`) and route them through the helper's escaped output; verify the spec's "before publishing" scenario in the unit check
+- [ ] 3.5 Confirm the full-screen screens render a control character as a cell (a Rust test on the draft sheet's buffer)
+- [ ] 3.6 `make check` and `make test`, then commit: `fix(helpers): control characters in assertion and store text are shown escaped`
+
+## 4. assertion fetch -o refuses a directory
+
+- [ ] 4.1 In `cmd/assertion/fetch`, fail before fetching when `-o` names a directory or its directory doesn't exist; verify with a `tests/unit/` check (no network: it fails first) and that `tests/bare-host.d/assertion-writer`'s fetch checks are unchanged
+- [ ] 4.2 `make check`, then commit: `fix(assertion): fetch -o refuses a directory`
+
+## 5. Confined only inside the idiot snap
+
+- [ ] 5.1 Add `in_idiot_snap` to `share/common.sh` and use it wherever `SNAP` being set means "confined" in `common.sh` and `cmd/init`; die on an empty `SNAP_USER_COMMON` inside the snap; verify with a new `tests/unit/foreign-snap.sh` covering the spec's four scenarios (the last with a fake `SNAP_NAME=idiot` environment)
+- [ ] 5.2 Check `cmd/doctor`, `share/clean.sh` and `share/pkg.sh` for their own `SNAP` tests and move them to the helper; verify `tests/unit/init-snap.sh`, `host-side.sh` and `doctor-tools.sh` still pass
+- [ ] 5.3 Update CLAUDE.md's "Confined and host commands" section; `make check`, then commit: `fix(snap): confined means the idiot snap, not any SNAP`
+
+## 6. Completion offers plain words
+
+- [ ] 6.1 `_cp_filter` keeps only plain-word lines; `assertcache_set` and `assertcache_add` record only such names; verify the spec's three scenarios in `tests/unit/complete.sh`, and that `tests/unit/complete-all.sh` passes
+- [ ] 6.2 `make check`, then commit: `fix(complete): candidates and cached names are plain words`
+
+## 7. Integration
+
+- [ ] 7.1 `make test` and `openspec validate --all` pass
+- [ ] 7.2 `make snap-clean`, `make snap`, `make bare-host` (amd64): all checks pass, including doctor's helper identity after the helpers' rebuild
