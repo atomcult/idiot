@@ -498,8 +498,9 @@ line as `snap known` prints them, so it can be piped to `snap ack /dev/stdin`
 or `idiot assertion show -`. With `-o <file>` it SHALL write that stream
 to the file, replacing it only once the whole stream has been fetched,
 print nothing on stdout, and say on stderr how many assertions it wrote
-and where. `--raw` and `-o` SHALL NOT both be given. Messages and progress
-SHALL go to stderr.
+and where. When `<file>` is a directory, or its directory doesn't exist,
+it SHALL fail before fetching, saying so, and write nothing. `--raw` and
+`-o` SHALL NOT both be given. Messages and progress SHALL go to stderr.
 
 #### Scenario: Human-readable
 - **WHEN** the user runs `idiot assertion fetch account canonical`
@@ -516,6 +517,10 @@ SHALL go to stderr.
 #### Scenario: Failed fetch leaves the file alone
 - **WHEN** `hello.assert` exists and `idiot assertion fetch -o hello.assert account no-such-account` fails
 - **THEN** `hello.assert` is unchanged
+
+#### Scenario: A directory given as the file
+- **WHEN** `out/` is a directory and the user runs `idiot assertion fetch -o out account canonical`
+- **THEN** the command fails saying `out` is a directory, before asking the store, and nothing is written into `out/`
 
 ### Requirement: Prerequisite chain
 With `--chain`, `idiot assertion fetch` SHALL fetch, besides the assertion
@@ -1050,3 +1055,19 @@ the store's or network's message, as `idiot store search` does.
 #### Scenario: Search failure in browse
 - **WHEN** the store answers a search with an error and the user runs `idiot store browse --search hello`
 - **THEN** the command fails with the store's message
+
+### Requirement: Control characters in store text
+Text the store gives idiot and idiot prints (a snap's name, summary,
+title and version, a publisher's or member's display name and username,
+a store's name, a channel), on the terminal and in every `--tsv` form,
+SHALL have each control character (C0, DEL and C1; tab and newline
+already become spaces so a value stays one field) printed in a visible
+escaped form (`\x1b` for ESC), never as itself.
+
+#### Scenario: A summary with an escape sequence
+- **WHEN** the store's answer to `idiot store search foo` has a summary holding ESC `[31m`
+- **THEN** the line printed for that snap shows `\x1b[31m` and holds no ESC byte
+
+#### Scenario: Machine-readable too
+- **WHEN** a member's display name holds a BEL character and the user runs `idiot store members --tsv`
+- **THEN** that field holds `\x07` and no BEL byte, and the line still has the same number of tab-separated fields
