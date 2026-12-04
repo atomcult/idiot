@@ -7,7 +7,8 @@
 
 ## 2. Cross-building the snap
 
-- [ ] 2.1 Rewrite `platforms` in long form: amd64 as before; arm64, armhf and riscv64 each `build-on: [amd64, <arch>]`, `build-for: [<arch>]`. Add the grammar build-packages (`on amd64 to arm64: [gcc-aarch64-linux-gnu]`, and the armhf and riscv64 ones) to `helpers`. Verify: `snapcraft pack --platform amd64` still builds, and check-components passes.
+- [x] 2.1 Rewrite `platforms` in long form: amd64 as before; arm64, armhf and riscv64 each `build-on: [amd64, <arch>]`, `build-for: [<arch>]`. Add the grammar build-packages (`on amd64 to arm64: [gcc-aarch64-linux-gnu]`, and the armhf and riscv64 ones) to `helpers`. Verify: `snapcraft pack --platform amd64` still builds, and check-components passes.
+  - amd64 native pack (e2794ea): check-components passes, binaries all amd64; bare-host 826 passed, 0 failed.
 - [x] 2.2 `helpers`, cross only (`CRAFT_ARCH_BUILD_ON` differs from `CRAFT_ARCH_BUILD_FOR`): `override-pull` installs the target, and `override-build` writes `build.target`, `target.<triple>.linker` and `CC_<triple>` into the `.cargo/config.toml` it already writes. Also build `idiot-helper` for the build machine into `native/idiot-helper`, with `prime: [-native]`. Verify: in an arm64 pack, the primed `lib/idiot/libexec/*` are aarch64 with core26's aarch64 loader (`patchelf --print-interpreter`), and nothing under `native/` is in the snap.
   - arm64 cross pack (7391fe5): idiot-store, idiot-helper and idiot-fetch are aarch64 with core26's aarch64 loader (after switching to patchelf-host: enable-patchelf gave them ld-linux-x86-64); no native/ in the snap.
 - [x] 2.3 `pkg-index` runs `${CRAFT_STAGE}/native/idiot-helper` when it exists, else the staged helper. Verify: an arm64 pack's pkg component has `release.idx.xz` and `commands.idx.xz` with more than 1000 lines each, and its `source` says `arch=arm64`.
@@ -22,4 +23,5 @@
 ## 3. Docs and finish
 
 - [x] 3.1 CLAUDE.md Commands: `snapcraft pack --platform <arch>` on amd64 for another architecture, then check-components. README's build section: the same in one line. Commit `docs: packing another architecture on amd64`.
-- [ ] 3.2 `make check`, `make test` and `openspec validate --all` pass; a bare-host run on the amd64 pack (unchanged build path) passes; commit the tasks as done.
+- [x] 3.2 `make check`, `make test` and `openspec validate --all` pass; a bare-host run on the amd64 pack (unchanged build path) passes; commit the tasks as done.
+  - make check, make test (cargo and 348 unit) and openspec validate --all pass; bare-host on the amd64 pack 826/0.
