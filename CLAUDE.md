@@ -49,6 +49,7 @@ idiot. Outside a snap every command runs directly.
 ## Commands
 
 ```sh
+make            # = make help: every target and variable, one line each
 make hooks      # configure git to use .githooks/ (run once after cloning)
 make check      # shfmt + shellcheck, cargo fmt --check + clippy (before every commit)
 make test       # cargo test --workspace + tests/unit/ (sh checks: no snap, LXD or network)
@@ -59,15 +60,17 @@ make install    # install to $PREFIX (default: ~/.local); builds idiot-store,
 make install-sh # the shell tree only (the snap builds the helpers in its own part)
 make uninstall
 make purge      # uninstall + delete user data dirs
-snap/local/check-components <snap>   # after snapcraft pack: promised tools in each index,
-                                     #   every binary for the snap's arch
-snapcraft pack --platform arm64 -o build/arm64   # another arch on amd64 (armhf, riscv64):
-                                     #   the helpers cross-compile; components share names,
-                                     #   so give each arch its own -o
-tests/bare-host [--boot download --kvm] <snap> [<comp>...]
+make snap [ARCH=arm64]   # pack into build/<arch>/ (default: this machine's arch;
+                #   another is cross-built on amd64), then snap/local/check-components:
+                #   promised tools in each index, every binary for the snap's arch
+make snaps      # make snap for amd64, arm64, armhf and riscv64 in turn
+make snap-clean [ARCH=]  # after editing a snap/local script a part calls (snapcraft
+                #   only rebuilds a part when its YAML changes)
+make bare-host [ARCH=] [BOOT=1] [REMOTE=r]   # tests/bare-host on build/<arch>/:
                 # the snap + components in a bare local: LXD container: every
                 # tool runs, data/helpers/wrappers work, idiot run, refresh,
-                # (--boot) Ubuntu Core boots from vm+tpm; checks in tests/bare-host.d/
+                # (BOOT=1) Ubuntu Core boots from vm+tpm; checks in tests/bare-host.d/
+tests/bare-host [--boot download --kvm] [--keep] <snap> [<comp>...]   # by hand
 ```
 
 Test containers go on `local:` (or `--remote`): the default LXD remote on

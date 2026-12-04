@@ -1019,6 +1019,7 @@ and carry on as usual; `idiot doctor` says so too.
 ## Development
 
 ```sh
+make          # lists every target and variable (make help)
 make check    # shfmt + shellcheck, cargo fmt --check + clippy
 make fmt      # auto-format shell and Rust files
 make test     # the Rust helpers' unit tests and tests/unit/ (offline, no snap)
@@ -1031,29 +1032,27 @@ request to `main` (`.github/workflows/check.yml`), with the snap's Rust
 channel and the same shellcheck. bare-host needs LXD and a built snap, so
 it stays a local check.
 
-After `snapcraft pack`, test the snap and its components on a bare host
-(a throwaway LXD container with none of their packages):
+Pack the snap and test it and its components on a bare host (a throwaway
+LXD container with none of their packages):
 
 ```sh
-snap/local/check-components idiot_*_amd64.snap   # every promised tool is in its component, every binary amd64
-tests/bare-host idiot_*_amd64.snap                # ...and runs (all components next to it)
-tests/bare-host idiot_*_amd64.snap idiot+vm.comp idiot+tpm.comp   # just these
-tests/bare-host --boot download --kvm idiot_*_amd64.snap   # also boot Ubuntu Core 26
-tests/bare-host --remote my-arm64-box idiot_*_arm64.snap   # another arch, on its own LXD
+make snap                 # pack into build/amd64/, then check: every promised tool is in its component, every binary amd64
+make bare-host            # ...and runs, with all its components
+make bare-host BOOT=1     # also boot Ubuntu Core 26
+make snap ARCH=arm64      # another architecture, cross-built on amd64 (or armhf, riscv64)
+make bare-host ARCH=arm64 REMOTE=my-arm64-box   # ...run on its own LXD
+make snaps                # all four, in turn
+make snap-clean ARCH=arm64   # after editing a snap/local script: snapcraft only rebuilds a part when its YAML changes
 ```
 
-Another architecture's snap packs on amd64 too, cross-compiling the
-helpers; give it its own output directory, since components have the same
-names for every architecture:
+Each architecture gets its own `build/<arch>/`, since the components have
+the same names for every architecture. To run only some components, call
+`tests/bare-host` yourself: `tests/bare-host build/amd64/idiot_*_amd64.snap
+build/amd64/idiot+vm.comp build/amd64/idiot+tpm.comp`.
 
-```sh
-snapcraft pack --platform arm64 -o build/arm64    # or armhf, riscv64
-snap/local/check-components build/arm64/idiot_*_arm64.snap   # ...and every binary is arm64
-```
-
-It never uses the default LXD remote (`--remote`, default `local`), mounts
-nothing from the host, and deletes the container afterwards (`--keep` to
-look around).
+bare-host never uses the default LXD remote (`--remote`, default `local`),
+mounts nothing from the host, and deletes the container afterwards
+(`--keep` to look around).
 
 ### Releasing
 
@@ -1064,16 +1063,15 @@ from a clean checkout of the tag (anything uncommitted makes it
 
 ```sh
 git tag v0.11.0 && git checkout v0.11.0
-snapcraft pack                                   # the snap and its components, per arch
-snap/local/check-components idiot_*_amd64.snap
-tests/bare-host idiot_*_amd64.snap               # in a local: container
-tests/bare-host --boot download --kvm idiot_*_amd64.snap
-snapcraft upload idiot_*_amd64.snap --release edge \
-    --component core=idiot+core.comp --component vm=idiot+vm.comp ...
+make snap                                        # build/amd64/: the snap and its components, checked
+make bare-host                                   # in a local: container
+make bare-host BOOT=1
+snapcraft upload build/amd64/idiot_*_amd64.snap --release edge \
+    --component core=build/amd64/idiot+core.comp --component vm=build/amd64/idiot+vm.comp ...
 ```
 
 Upload each component with its snap (`--component <name>=<file>`, all
-seven). The snap is `grade: devel`, so the store releases it only to
+eight). The snap is `grade: devel`, so the store releases it only to
 edge and beta; it needs `grade: stable` in `snap/snapcraft.yaml` before
 candidate or stable.
 
