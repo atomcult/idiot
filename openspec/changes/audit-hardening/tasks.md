@@ -45,3 +45,4 @@
 
 - [x] 7.1 `make test` and `openspec validate --all` pass
 - [ ] 7.2 `make snap-clean`, `make snap`, `make bare-host` (amd64): all checks pass, including doctor's helper identity after the helpers' rebuild
+  - 2026-12-04: at 05030b1 `make snap-clean`, `make snap` and `make bare-host` ran: check-components passed, bare-host 825 passed, 1 failed (`pkg: contain (c)`: the earlier newline refusal didn't name the path). Fixed in 9be2126 and the message checked by hand against the test's expected text. The rerun is still owed: `make snap` needs snapshot.ubuntu.com, which answered 502/503 for over 40 minutes, and the failed pack left `build/amd64/` empty.
