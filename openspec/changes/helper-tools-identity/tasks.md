@@ -19,3 +19,4 @@
 ## 4. Verify in the snap
 
 - [ ] 4.1 `make snap`, then commit a change outside `tools/` and `make snap` again without cleaning: the helpers part is reused, and `make bare-host` passes the version and doctor checks (the run that found this had four failures). `openspec validate --all` passes; commit the tasks as done.
+  - First pack at a7cdd0c: share/tools-id 88848879f3ae (= snap/local/tools-id), version v0.12.0-87-ga7cdd0c. This note is the commit outside tools/ before the second pack.
