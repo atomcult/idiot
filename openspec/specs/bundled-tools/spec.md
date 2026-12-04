@@ -18,7 +18,9 @@ listed:
   `fsck.erofs`, `zstd`, `lz4`, `cpio`, `simg2img`;
 - `vm` (virtual machines): `qemu-system-x86_64`, `qemu-system-aarch64`,
   `qemu-system-arm`, `qemu-system-riscv64`, `qemu-img`, and the UEFI
-  firmware `idiot vm` boots for each of those architectures;
+  firmware `idiot vm` boots for each of those architectures; on armhf,
+  `qemu-system-arm` and `qemu-img` only (Ubuntu's QEMU builds no 64-bit
+  guests for a 32-bit host), with the armhf firmware;
 - `tpm` (TPM): `swtpm`, `swtpm_setup`, `swtpm_ioctl`, and the `tpm2_*`
   commands from tpm2-tools;
 - `network`: `tcpdump`, `nmap`, `iw`, `dig`, `host`, `nslookup`,
@@ -37,7 +39,10 @@ listed:
 - `pkg` (idiot pkg): `dpkg-deb`, `patchelf`, and idiot pkg's indexes of
   the base's release pocket (see the pkg capability).
 Each component SHALL provide its listed tools on every architecture the
-snap is built for. Every bundled tool SHALL run on the host with no host packages
+snap is built for (for `vm` on armhf, the ones listed for armhf). On an
+armhf host without another qemu, `idiot vm boot` of an image for a 64-bit
+architecture SHALL fail before qemu starts, saying that QEMU runs no
+64-bit guests on armhf. Every bundled tool SHALL run on the host with no host packages
 installed, including on Ubuntu Core.
 
 #### Scenario: Component on a bare host
@@ -59,6 +64,10 @@ installed, including on Ubuntu Core.
 #### Scenario: idiot pkg's tools without the component
 - **WHEN** neither `idiot+pkg` nor `idiot+debug` is installed, the host has no patchelf, and the user runs `idiot run patchelf --version`
 - **THEN** the command fails naming the components that have it
+
+#### Scenario: No 64-bit guests on armhf
+- **WHEN** `idiot+vm` is installed on an armhf host without qemu and the user runs `idiot vm boot --arch amd64 image.img`
+- **THEN** it fails before qemu starts, saying a 64-bit host is needed because QEMU runs no 64-bit guests on armhf, and `snap/local/check-components` on an armhf snap doesn't expect `qemu-system-x86_64`, `qemu-system-aarch64` or `qemu-system-riscv64`
 
 ### Requirement: Finding a tool
 When a host command needs a tool, idiot SHALL use the host's copy if it is
