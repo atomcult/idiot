@@ -12,9 +12,9 @@
 
 ## 3. doctor and the snap
 
-- [ ] 3.1 `cmd/doctor` `_helper_version`: compare the helper's `tools` id with `share/tools-id`, skipping when either is empty or `unknown`. The `!` line names both ids. Update `tests/unit/helper-version.sh`: fakes print the new format; three `!` lines for another id, none for the same id, none for `unknown`, none for the old two-field format.
+- [x] 3.1 `cmd/doctor` `_helper_version`: compare the helper's `tools` id with `share/tools-id`, skipping when either is empty or `unknown`. The `!` line names both ids. Update `tests/unit/helper-version.sh`: fakes print the new format; three `!` lines for another id, none for the same id, none for `unknown`, none for the old two-field format.
 - [ ] 3.2 snapcraft.yaml: the helpers part writes `IDIOT_TOOLS_ID` from `snap/local/tools-id "${CRAFT_PROJECT_DIR}"` instead of `IDIOT_VERSION`; the idiot part passes `TOOLS_ID` to `make install-sh` the same way. `tests/bare-host.d/data`: each helper's `--version` has field 2 equal to `idiot version --short` and field 4 equal to the snap's `share/tools-id`.
-- [ ] 3.3 CLAUDE.md: `share/tools-id` beside `share/version` in the state paths and layout notes. `make check` and `make test` pass; commit `fix(doctor): compare the helpers' tools/ identity, not idiot's version`.
+- [x] 3.3 CLAUDE.md: `share/tools-id` beside `share/version` in the state paths and layout notes. `make check` and `make test` pass; commit `fix(doctor): compare the helpers' tools/ identity, not idiot's version`.
 
 ## 4. Verify in the snap
 

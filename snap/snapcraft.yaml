@@ -153,8 +153,10 @@ parts:
       # `idiot version` prints (the pulled copy has no .git)
       VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
-      # the store helper is built by its own part
-      make VERSION="$VERSION" PREFIX="${CRAFT_PART_INSTALL}" install-sh
+      # the helpers are built by their own part, from the tools/ sources
+      # this identity names (share/tools-id)
+      TOOLS_ID="$("${CRAFT_PROJECT_DIR}/snap/local/tools-id" "${CRAFT_PROJECT_DIR}")"
+      make VERSION="$VERSION" TOOLS_ID="$TOOLS_ID" PREFIX="${CRAFT_PART_INSTALL}" install-sh
   # idiot's Rust helpers, one Cargo workspace (tools/Cargo.toml, one
   # Cargo.lock): idiot-store (the store client), idiot-helper (parsing,
   # hashing, sockets and the terminal UI for host commands; no network, no
@@ -213,10 +215,11 @@ parts:
     # the target (snapcraft's enable-patchelf gives a cross build the
     # build machine's loader).
     override-build: |
-      IDIOT_VERSION=$(git -C "${CRAFT_PROJECT_DIR}" -c safe.directory='*' \
-          describe --tags --always --dirty 2>/dev/null || printf 'unknown')
+      # the identity of the tools/ sources (snap/local/tools-id), which the
+      # idiot part records as share/tools-id for idiot doctor to compare
+      IDIOT_TOOLS_ID="$("${CRAFT_PROJECT_DIR}/snap/local/tools-id" "${CRAFT_PROJECT_DIR}")"
       mkdir -p .cargo
-      printf '[env]\nIDIOT_VERSION = "%s"\n' "${IDIOT_VERSION}" >.cargo/config.toml
+      printf '[env]\nIDIOT_TOOLS_ID = "%s"\n' "${IDIOT_TOOLS_ID}" >.cargo/config.toml
       if [ "${CRAFT_ARCH_BUILD_FOR}" = riscv64 ]; then
         printf 'SODIUM_LIB_DIR = "/usr/lib/riscv64-linux-gnu"\n' >>.cargo/config.toml
       fi

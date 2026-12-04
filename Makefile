@@ -33,11 +33,11 @@ LOG := printf '  \033[1;36m%-12s\033[0m %s\n'
 ## REMOTE: the LXD remote bare-host runs on (default: local)
 ARCH   ?= $(shell dpkg --print-architecture 2>/dev/null)
 ARCHES  = amd64 arm64 armhf riscv64
-# the parts that call snap/local scripts (component-build, vm-build,
+# the parts that call snap/local scripts (component-build, vm-build, tools-id,
 # base-filter, rust-target, patchelf-host), whose changes snapcraft doesn't
 # notice: snap-clean cleans them (tests/unit/make-targets.sh checks the list
 # against snap/snapcraft.yaml)
-SNAP_SCRIPT_PARTS = helpers packages core-packages vm-packages tpm-packages \
+SNAP_SCRIPT_PARTS = idiot helpers packages core-packages vm-packages tpm-packages \
 	network-packages hardware-packages boot-packages debug-packages pkg-packages
 
 ERR := printf '  \033[1;31m%-12s\033[0m %s\n' "ERROR"

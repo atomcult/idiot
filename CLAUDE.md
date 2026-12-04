@@ -208,6 +208,10 @@ tools/idiot-fetch/ # Rust leaf: one URL to a file, SHA256-checked, for idiot
 tools/idiot-ui/   # shared terminal UI library (ratatui/crossterm) that
                  #   idiot-store and idiot-helper link; a workspace
                  #   member, not a binary: nothing is installed
+tools/version.rs  # the helpers' --version ("<name> <version> tools <id>"),
+                 #   included by each with #[path]: the version from the
+                 #   install's share/version, the id (tools/ sources) from
+                 #   the build (snap/local/tools-id)
 skills/using-idiot/ # agent skill for using idiot on Classic and Core
                  #   (keep it in step with command and behaviour changes)
 snap/local/      # build-time scripts for the snap: patchelf-host, relink
@@ -218,6 +222,9 @@ snap/local/      # build-time scripts for the snap: patchelf-host, relink
                  #   check-components <snap> (promised tools are in the indexes,
                  #   binaries are the snap's arch), rust-target <arch> (a cross
                  #   build's Rust triple and GCC)
+                 #   elf-lib (sourced: which ELF files are for which machine),
+                 #   base-filter (drops what a cross build stages beyond a native one),
+                 #   tools-id [<repo>] (the helpers' tools/ identity)
 ```
 
 ## Every cmd/ file follows this structure
@@ -343,7 +350,10 @@ IDIOT_CACHE_DIR          whoami cache, expiry-warned/<cred> stamps,
                          complete/brand/<id>/ (models, signing-keys) and
                          complete/account/<id>/validation-sets
                          source: ~/.cache/idiot        snap: ~/snap/idiot/common/cache
-~/.local/lib/idiot/      installed cmd/ and share/ (IDIOT_ROOT when installed)
+~/.local/lib/idiot/      installed cmd/ and share/ (IDIOT_ROOT when installed);
+                         share/version (idiot version) and share/tools-id
+                         (the helpers' tools/ sources, which doctor compares
+                         with each helper's --version)
 ```
 
 `share/common.sh` sets `IDIOT_DATA_HOME`/`IDIOT_CACHE_DIR`; the per-item
