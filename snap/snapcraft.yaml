@@ -195,6 +195,11 @@ parts:
       - on amd64 to riscv64:
           - gcc-riscv64-linux-gnu
           - libc6-dev-riscv64-cross
+      # riscv64: libsodium-sys can't build its bundled libsodium (it gives
+      # autoconf Rust's riscv64gc triple, which config.sub doesn't know),
+      # so idiot-store links Ubuntu's static one (SODIUM_LIB_DIR)
+      - to riscv64:
+          - libsodium-dev:riscv64
     # each helper's --version is idiot's, computed as the idiot part does.
     # craftctl default runs the plugin's build in another process, which
     # an export here never reaches: cargo reads it from .cargo/config.toml.
@@ -211,6 +216,9 @@ parts:
           describe --tags --always --dirty 2>/dev/null || printf 'unknown')
       mkdir -p .cargo
       printf '[env]\nIDIOT_VERSION = "%s"\n' "${IDIOT_VERSION}" >.cargo/config.toml
+      if [ "${CRAFT_ARCH_BUILD_FOR}" = riscv64 ]; then
+        printf 'SODIUM_LIB_DIR = "/usr/lib/riscv64-linux-gnu"\n' >>.cargo/config.toml
+      fi
       cross=''
       if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
         cross=1
