@@ -103,8 +103,8 @@ awk -F '\t' '
 	}
 ' "${work}/base" "${work}/explicit" "${work}/staged" | sort -u >"${work}/keep"
 
-# remove every other staged package's files and links (directories stay:
-# packages share them)
+# remove every other staged package's files and links, and directories
+# only once they're empty (packages share them)
 while IFS="$(printf '\t')" read -r deb name _; do
 	grep -qxF -- "${name}" "${work}/keep" && continue
 	"${dpkg_deb}" --fsys-tarfile "${deb}" | "${tar}" -t | while IFS= read -r f; do
@@ -114,5 +114,10 @@ while IFS="$(printf '\t')" read -r deb name _; do
 		esac
 		[ -d "${root}/${f}" ] && [ ! -L "${root}/${f}" ] && continue
 		rm -f "${root:?}/${f}"
+		# and the directories that leaves empty, as a native build has none
+		d="$(dirname "${f}")"
+		while [ "${d}" != . ] && rmdir "${root}/${d}" 2>/dev/null; do
+			d="$(dirname "${d}")"
+		done
 	done
 done <"${work}/staged"
