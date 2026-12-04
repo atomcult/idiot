@@ -68,3 +68,24 @@ rm -f "${t}/lib/idiot/libexec/idiot-helper" "${t}/usr/lib/riscv64-linux-gnu/libw
 out="$(sh "${cc}" --elf "${t}" riscv64)" &&
     ok "check-components --elf: passes once every binary is riscv64" ||
     fail "check-components --elf: still fails: ${out}"
+
+# a cross build's duplicates: the build machine's copy goes where the
+# target's is beside it; one without is reported and kept
+d="${TMPDIR}/dedupe"
+mkelf "${d}/usr/lib/x86_64-linux-gnu/libgdbm.so.6.0.0" 2 3 62 1
+mkelf "${d}/usr/lib/aarch64-linux-gnu/libgdbm.so.6.0.0" 2 3 183 1
+ln -s libgdbm.so.6.0.0 "${d}/usr/lib/x86_64-linux-gnu/libgdbm.so.6"
+mkelf "${d}/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so" 2 3 62 1
+mkelf "${d}/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-aarch64-linux-gnu.so" 2 3 183 1
+mkelf "${d}/usr/lib/x86_64-linux-gnu/liblonely.so.1" 2 3 62 1
+mkelf "${d}/usr/bin/tool" 2 3 183 3
+# shellcheck source=snap/local/elf-lib
+. "${ROOT}/snap/local/elf-lib"
+out="$(elf_dedupe "${d}" arm64 x86_64-linux-gnu aarch64-linux-gnu)"
+[ "${out}" = usr/lib/x86_64-linux-gnu/liblonely.so.1 ] &&
+    [ ! -e "${d}/usr/lib/x86_64-linux-gnu/libgdbm.so.6.0.0" ] && [ ! -L "${d}/usr/lib/x86_64-linux-gnu/libgdbm.so.6" ] &&
+    [ ! -e "${d}/usr/lib/python3.14/lib-dynload/_ssl.cpython-314-x86_64-linux-gnu.so" ] &&
+    [ -e "${d}/usr/lib/aarch64-linux-gnu/libgdbm.so.6.0.0" ] && [ -e "${d}/usr/lib/x86_64-linux-gnu/liblonely.so.1" ] &&
+    [ -e "${d}/usr/bin/tool" ] &&
+    ok "elf_dedupe: duplicates and their dangling links go, a lone build-machine binary is named" ||
+    fail "elf_dedupe: '${out}': $(find "${d}" | sort | tr '\n' ' ')"

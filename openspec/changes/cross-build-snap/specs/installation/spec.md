@@ -22,7 +22,7 @@ which architecture that is.
 
 #### Scenario: Native builds unchanged
 - **WHEN** the snap is built on an arm64 machine (or by Launchpad for arm64)
-- **THEN** it builds natively from the same `snapcraft.yaml`, with the same contents as before
+- **THEN** it builds natively from the same `snapcraft.yaml`, with the same tools as before
 
 #### Scenario: The helpers are for the target
 - **WHEN** an armhf snap built on amd64 is installed on an armhf device

@@ -138,6 +138,41 @@ Since the staged helpers are now patched, `pkg-index` always runs
 `native/idiot-helper`, which is unpatched. In a native build it's a copy
 of the helper just built.
 
+### Stage-packages for the target
+
+craft-parts in snapcraft 9.3 fetches every unqualified stage-package for
+the build machine (`part_handler.py`: `arch=step_info.host_arch`). The
+first arm64 pack came out with amd64 tools in all eight components.
+
+- **Qualify every stage-package** with `${CRAFT_ARCH_BUILD_FOR}`.
+  craft-application expands it for the build-for architecture before the
+  build, so natively it's the native architecture.
+- **Leave `ubuntu-keyring` unqualified.** It's `Architecture: all`, the
+  same for every architecture.
+- **Add the ports archive** as a `package-repositories` entry for arm64,
+  armhf and riscv64 (signed with Ubuntu's 2018 archive key, like resolute
+  itself), so an amd64 build machine can fetch those packages.
+
+Even then, apt settles some dependencies with the build machine's
+package: `Multi-Arch: same` libraries behind `foreign` or `:any`
+dependencies, and `foreign` tools such as xz-utils and uuid-runtime. Two
+measures handle that:
+
+- **List them explicitly**, qualified, in their part:
+  `libpython3.14-minimal` and `libpython3.14-stdlib` for vm (gdb links
+  libpython, and core ships python3), `xz-utils` for debug,
+  `uuid-runtime` for hardware.
+- **`component-build` removes the leftovers** in a cross build only,
+  through `elf_dedupe` in `snap/local/elf-lib`, shared with
+  check-components. A build machine's binary goes when the target's copy
+  is at the same path with the target's triplet, and so do the links that
+  pointed at it. One with no target copy fails the build, naming it, so a
+  missing dependency is caught there instead of shipping.
+
+perl's libraries (libperl, gdbm) are dropped along with perl, which
+component-build already removes. Nothing links them, so native components
+lose only those dead files.
+
 ### Architecture check in check-components
 
 `check-components` unpacks the snap, and each `idiot+*.comp` beside it,

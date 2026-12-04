@@ -1,0 +1,116 @@
+# shellcheck shell=sh
+# snap/local/elf-lib - which ELF files are for which machine
+# Sourced by check-components and component-build (not run).
+#
+# elf_wrong <dir> <arch> prints, one "<path><TAB><e_machine>" line each,
+# the programs and shared libraries under <dir> that aren't for snap
+# architecture <arch>, chosen as patchelf-host chooses what it patches.
+
+# machine_name <e_machine>: its name, as file(1) says it
+machine_name() {
+	case "${1}" in
+	62) echo x86-64 ;;
+	183) echo aarch64 ;;
+	40) echo arm ;;
+	243) echo riscv64 ;;
+	3) echo x86 ;;
+	8) echo mips ;;
+	15) echo parisc ;;
+	21) echo ppc64 ;;
+	22) echo s390 ;;
+	*) echo "machine ${1}" ;;
+	esac
+}
+
+# u <file> <offset> <bytes>: the little-endian unsigned number there
+u() {
+	od -An -tu"${3}" -j"${2}" -N"${3}" "${1}" 2>/dev/null | tr -d ' '
+}
+
+# has_interp <file> <class>: succeed if ELF file <file> (class 1: 32-bit,
+# 2: 64-bit) has a PT_INTERP program header: a program, with a loader
+has_interp() {
+	if [ "${2}" = 2 ]; then
+		_off="$(u "${1}" 32 8)" _ent="$(u "${1}" 54 2)" _n="$(u "${1}" 56 2)"
+	else
+		_off="$(u "${1}" 28 4)" _ent="$(u "${1}" 42 2)" _n="$(u "${1}" 44 2)"
+	fi
+	_i=0
+	while [ "${_i}" -lt "${_n:-0}" ]; do
+		[ "$(u "${1}" $((_off + _i * _ent)) 4)" != 3 ] || return 0
+		_i=$((_i + 1))
+	done
+	return 1
+}
+
+# elf_wrong <dir> <arch>: print each program or shared library in <dir>
+# that isn't for snap architecture <arch> ("<path><TAB><e_machine>",
+# <path> relative to <dir>); fail for an unknown <arch>. Checked, as patchelf-host patches them: ELF files under a
+# bin, sbin or libexec directory, shared objects (*.so, *.so.*) under a
+# lib directory, and anything else under lib that has a loader. Static
+# files that aren't shared objects are left out (OpenSBI's fw_dynamic.elf
+# under usr/lib, a guest's firmware), as is all of share/ and lib/firmware.
+elf_wrong() {
+	case "${2}" in
+	amd64) _want=62 ;;
+	arm64) _want=183 ;;
+	armhf) _want=40 ;;
+	riscv64) _want=243 ;;
+	*)
+		echo "unknown architecture: ${2}"
+		return 1
+		;;
+	esac
+	_dir="${1}"
+	find "${_dir}" -type f \( -path '*/bin/*' -o -path '*/sbin/*' -o -path '*/libexec/*' -o -path '*/lib/*' \) \
+		! -path '*/share/*' ! -path '*/lib/firmware/*' | while IFS= read -r _f; do
+		# the ELF header: magic and class, then (all four are little-endian)
+		# e_type at 16 and e_machine at 18, for 32- and 64-bit files alike
+		# shellcheck disable=SC2046 # twenty numbers, split on purpose
+		set -- $(od -An -tu1 -N20 "${_f}" 2>/dev/null)
+		[ "$#" -eq 20 ] && [ "${1}" = 127 ] && [ "${2}" = 69 ] && [ "${3}" = 76 ] && [ "${4}" = 70 ] || continue
+		_class="${5}"
+		_type=$((${17} + ${18} * 256))
+		[ "${_type}" -eq 2 ] || [ "${_type}" -eq 3 ] || continue
+		_m=$((${19} + ${20} * 256))
+		[ "${_m}" -ne "${_want}" ] || continue
+		case "${_f}" in
+		*/bin/* | */sbin/* | */libexec/* | *.so | *.so.*) ;;
+		*) has_interp "${_f}" "${_class}" || continue ;;
+		esac
+		printf '%s\t%s\n' "${_f#"${_dir}"/}" "${_m}"
+	done
+}
+
+# elf_scan <dir> <arch>: print elf_wrong's files as "<path>: <machine
+# name>"; fail if there is one
+elf_scan() {
+	_bad="$(elf_wrong "${1}" "${2}")" || {
+		printf '%s\n' "${_bad}"
+		return 1
+	}
+	[ -n "${_bad}" ] || return 0
+	printf '%s\n' "${_bad}" | while IFS="$(printf '\t')" read -r _p _m; do
+		printf '%s: %s\n' "${_p}" "$(machine_name "${_m}")"
+	done
+	return 1
+}
+
+# elf_dedupe <dir> <arch> <build machine's triplet> <target triplet>: in a
+# build for another architecture, remove each of elf_wrong's files whose
+# target copy is beside it (the same path, the target's triplet), and the
+# links left pointing at nothing; print the ones with no target copy, one
+# per line.
+elf_dedupe() {
+	_dd_wrong="$(elf_wrong "${1}" "${2}")" || return 1
+	[ -n "${_dd_wrong}" ] || return 0
+	printf '%s\n' "${_dd_wrong}" | while IFS="$(printf '\t')" read -r _dd_p _; do
+		_dd_twin="$(printf '%s' "${_dd_p}" | sed "s#${3}#${4}#g")"
+		if [ "${_dd_twin}" != "${_dd_p}" ] && [ -e "${1}/${_dd_twin}" ]; then
+			rm -f "${1:?}/${_dd_p}"
+		else
+			printf '%s\n' "${_dd_p}"
+		fi
+	done
+	find "${1}" -path "*${3}*" -type l ! -exec test -e {} \; -delete
+}

@@ -471,9 +471,6 @@ parts:
       # behind foreign or :any dependencies (and foreign tools), which apt
       # settles with the build machine's copy in a cross build
       - uuid-runtime:${CRAFT_ARCH_BUILD_FOR}
-      - libperl5.40:${CRAFT_ARCH_BUILD_FOR}
-      - libgdbm6t64:${CRAFT_ARCH_BUILD_FOR}
-      - libgdbm-compat4t64:${CRAFT_ARCH_BUILD_FOR}
       - pciutils:${CRAFT_ARCH_BUILD_FOR}
       - usbutils:${CRAFT_ARCH_BUILD_FOR}
       - i2c-tools:${CRAFT_ARCH_BUILD_FOR}

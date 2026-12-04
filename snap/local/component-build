@@ -18,16 +18,20 @@ set -eu
 name="${1:?usage: component-build <component>}"
 root="${CRAFT_PART_INSTALL}"
 here="$(dirname "$0")"
+# shellcheck source=snap/local/elf-lib
+. "${here}/elf-lib"
 
 for d in doc doc-base man info locale lintian bug bash-completion; do
 	rm -rf "${root:?}/usr/share/${d}"
 done
 
 # perl only comes in through maintainer-script dependencies (adduser,
-# uuid-runtime), ~50 MiB, and no bundled tool needs it: drop it and the
-# perl scripts that would be left without an interpreter
+# uuid-runtime), ~50 MiB, and no bundled tool needs it: drop it, its
+# libraries (libperl, and gdbm, which only perl uses) and the perl scripts
+# that would be left without an interpreter
 rm -rf "${root:?}"/usr/bin/perl* "${root:?}"/usr/share/perl* \
-	"${root:?}"/usr/lib/*/perl* "${root:?}"/usr/share/perl5
+	"${root:?}"/usr/lib/*/perl* "${root:?}"/usr/share/perl5 \
+	"${root:?}"/usr/lib/*/libperl.so* "${root:?}"/usr/lib/*/libgdbm*.so*
 for d in usr/bin bin usr/sbin sbin; do
 	[ -d "${root}/${d}" ] || continue
 	for f in "${root}/${d}"/*; do
@@ -41,6 +45,22 @@ done
 for f in adduser addgroup deluser delgroup; do
 	rm -f "${root}/usr/sbin/${f}"
 done
+
+# Built for another architecture, apt settles some dependencies (Multi-Arch:
+# same libraries behind foreign or :any ones) with the build machine's
+# package, so a library can come in for both. The build machine's copy goes
+# when the target's is beside it (the same path with the target's triplet);
+# one with no target copy fails the build, naming it: list its package in
+# the part's stage-packages, qualified with ${CRAFT_ARCH_BUILD_FOR}.
+if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
+	orphans="$(elf_dedupe "${root}" "${CRAFT_ARCH_BUILD_FOR}" \
+		"${CRAFT_ARCH_TRIPLET_BUILD_ON}" "${CRAFT_ARCH_TRIPLET_BUILD_FOR}")" || exit 1
+	if [ -n "${orphans}" ]; then
+		echo "component-build: ${name}: the build machine's binaries, with no ${CRAFT_ARCH_BUILD_FOR} copy:" >&2
+		printf '%s\n' "${orphans}" | sed 's/^/  /' >&2
+		exit 1
+	fi
+fi
 
 "${here}/relink" "${root}"
 
