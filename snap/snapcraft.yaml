@@ -378,6 +378,11 @@ parts:
     organize:
       '*': (component/vm)/
     stage-packages:
+      # dependencies the target needs explicitly: Multi-Arch: same libraries
+      # behind foreign or :any dependencies (and foreign tools), which apt
+      # settles with the build machine's copy in a cross build
+      - libpython3.14-minimal:${CRAFT_ARCH_BUILD_FOR}
+      - libpython3.14-stdlib:${CRAFT_ARCH_BUILD_FOR}
       - qemu-system-x86:${CRAFT_ARCH_BUILD_FOR}
       - qemu-system-arm:${CRAFT_ARCH_BUILD_FOR}
       - qemu-system-riscv:${CRAFT_ARCH_BUILD_FOR}
@@ -462,6 +467,13 @@ parts:
     organize:
       '*': (component/hardware)/
     stage-packages:
+      # dependencies the target needs explicitly: Multi-Arch: same libraries
+      # behind foreign or :any dependencies (and foreign tools), which apt
+      # settles with the build machine's copy in a cross build
+      - uuid-runtime:${CRAFT_ARCH_BUILD_FOR}
+      - libperl5.40:${CRAFT_ARCH_BUILD_FOR}
+      - libgdbm6t64:${CRAFT_ARCH_BUILD_FOR}
+      - libgdbm-compat4t64:${CRAFT_ARCH_BUILD_FOR}
       - pciutils:${CRAFT_ARCH_BUILD_FOR}
       - usbutils:${CRAFT_ARCH_BUILD_FOR}
       - i2c-tools:${CRAFT_ARCH_BUILD_FOR}
@@ -496,6 +508,10 @@ parts:
     organize:
       '*': (component/debug)/
     stage-packages:
+      # dependencies the target needs explicitly: Multi-Arch: same libraries
+      # behind foreign or :any dependencies (and foreign tools), which apt
+      # settles with the build machine's copy in a cross build
+      - xz-utils:${CRAFT_ARCH_BUILD_FOR}
       - strace:${CRAFT_ARCH_BUILD_FOR}
       - ltrace:${CRAFT_ARCH_BUILD_FOR}
       - gdb:${CRAFT_ARCH_BUILD_FOR}
