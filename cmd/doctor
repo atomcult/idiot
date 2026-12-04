@@ -134,7 +134,7 @@ _get_hint() {
 # here took a handoff, which needs a current wrapper.
 check_integration() {
 	_section 'Shell integration'
-	if [ -n "${SNAP:-}" ]; then
+	if [ -n "${IDIOT_CONFINED}" ]; then
 		if [ -z "${IDIOT_SHELL:-}" ]; then
 			_fail 'shell integration not loaded' "$(_init_hint)"
 		else
@@ -179,7 +179,7 @@ check_integration() {
 
 # True when this idiot runs from the snap (confined, or its host side).
 _snap_root() {
-	[ -n "${SNAP:-}" ] && return 0
+	[ -n "${IDIOT_CONFINED}" ] && return 0
 	case "${IDIOT_ROOT}" in
 	/snap/*) return 0 ;;
 	esac
@@ -211,7 +211,7 @@ check_install() {
 	# the identity of the tools/ sources the install's helpers should match
 	_ci_tools=''
 	[ ! -f "${IDIOT_ROOT}/share/tools-id" ] || _ci_tools="$(cat "${IDIOT_ROOT}/share/tools-id")"
-	if [ -n "${SNAP:-}" ]; then
+	if [ -n "${IDIOT_CONFINED}" ]; then
 		_ok 'snap' "$(snap_instance), revision ${SNAP_REVISION:-?}, ${_ci_version}"
 	elif [ -n "${IDIOT_SNAP:-}" ] && _snap_root; then
 		_ci_rev="$(readlink "${IDIOT_SNAP}" 2>/dev/null || :)"
@@ -688,7 +688,7 @@ main() {
 
 	check_integration
 	check_install
-	if [ -n "${SNAP:-}" ]; then
+	if [ -n "${IDIOT_CONFINED}" ]; then
 		_skipped 'Tools'
 		_skipped 'VMs'
 		check_credentials

@@ -6,16 +6,32 @@
 # abort the calling wrapper function before it cleans up its eval file.
 trap 'exit 130' INT
 
+# Confined in the idiot snap: IDIOT_CONFINED is its SNAP, else empty.
+# snapd gives every snap process SNAP and SNAP_NAME (idiot for a parallel
+# install too); a SNAP inherited from another snap's shell (a terminal a
+# classic snap started) isn't idiot's, and an idiot run there is the
+# source install or the snap's host side, as anywhere else. Every test for
+# "confined" reads this, never SNAP.
+IDIOT_CONFINED=''
+[ "${SNAP_NAME:-}" != idiot ] || IDIOT_CONFINED="${SNAP:-}"
+if [ -n "${IDIOT_CONFINED}" ] && [ -z "${SNAP_USER_COMMON:-}" ]; then
+    printf 'idiot: error: SNAP_USER_COMMON is not set: the idiot snap has nowhere to keep its state\n' >&2
+    exit 1
+fi
+
 # The snap's instance name (parallel installs: idiot_foo) and its
-# refresh-proof directory. Only meaningful inside the snap ($SNAP set).
+# refresh-proof directory. Only meaningful inside the snap, or on its
+# host side.
 snap_instance() {
-    if [ -z "${SNAP:-}" ] && [ -n "${IDIOT_SNAP:-}" ]; then
+    if [ -z "${IDIOT_CONFINED}" ] && [ -n "${IDIOT_SNAP:-}" ]; then
         # host-side: /snap/<instance>/current
         _si_inst="${IDIOT_SNAP#/snap/}"
         _si_inst="${_si_inst%%/*}"
         printf '%s' "${_si_inst:-idiot}"
     else
-        printf '%s' "${SNAP_INSTANCE_NAME:-${SNAP_NAME:-idiot}}"
+        _si_inst=idiot
+        [ -z "${IDIOT_CONFINED}" ] || _si_inst="${SNAP_INSTANCE_NAME:-idiot}"
+        printf '%s' "${_si_inst}"
     fi
 }
 snap_current() {
@@ -26,7 +42,7 @@ snap_current() {
 # directory (per-revision $SNAP_USER_DATA would multiply credentials across
 # refreshes). Host side of the snap: what `idiot init` exported. Source
 # install: XDG.
-if [ -n "${SNAP:-}" ]; then
+if [ -n "${IDIOT_CONFINED}" ]; then
     IDIOT_DATA_HOME="${IDIOT_DATA_HOME:-${SNAP_USER_COMMON}}"
     IDIOT_CACHE_DIR="${IDIOT_CACHE_DIR:-${SNAP_USER_COMMON}/cache}"
 else
@@ -37,7 +53,7 @@ fi
 # The snap's files run on the host only through a shell whose integration
 # came from the snap (it exports IDIOT_SNAP and the state directories).
 # Without it this copy would read the wrong state, so refuse.
-if [ -z "${SNAP:-}" ] && [ -z "${IDIOT_SNAP:-}" ]; then
+if [ -z "${IDIOT_CONFINED}" ] && [ -z "${IDIOT_SNAP:-}" ]; then
     case "${IDIOT_ROOT:-}" in
     /snap/*)
         # shellcheck disable=SC2016
@@ -354,7 +370,7 @@ is_host_cmd() {
 # the snap's files run outside confinement (IDIOT_SNAP, no SNAP), with an
 # eval file to write.
 snap_host_side() {
-    [ -z "${SNAP:-}" ] && [ -n "${IDIOT_SNAP:-}" ] && [ -n "${IDIOT_EVAL_FILE:-}" ] &&
+    [ -z "${IDIOT_CONFINED}" ] && [ -n "${IDIOT_SNAP:-}" ] && [ -n "${IDIOT_EVAL_FILE:-}" ] &&
         [ -f "${IDIOT_EVAL_FILE}" ] && [ -w "${IDIOT_EVAL_FILE}" ]
 }
 
@@ -368,7 +384,7 @@ run_cmd() {
     _rc_file="${1}"
     _rc_n="${2}"
     shift 2
-    if [ -n "${SNAP:-}" ] && is_host_cmd "${_rc_file}"; then
+    if [ -n "${IDIOT_CONFINED}" ] && is_host_cmd "${_rc_file}"; then
         if ! (
             _rc_cmd="${1}"
             shift "${_rc_n}"
@@ -469,9 +485,9 @@ IDIOT_COMPONENTS='core vm tpm network hardware boot debug pkg'
 # Host-side, the revision comes from `current`, read each time, so a refresh
 # needs nothing reloaded.
 snap_components_root() {
-    if [ -n "${SNAP_COMPONENTS:-}" ]; then
+    if [ -n "${IDIOT_CONFINED}" ] && [ -n "${SNAP_COMPONENTS:-}" ]; then
         printf '%s' "${SNAP_COMPONENTS}"
-    elif [ -n "${SNAP:-}" ]; then
+    elif [ -n "${IDIOT_CONFINED}" ]; then
         printf '/snap/%s/components/%s' "$(snap_instance)" "${SNAP_REVISION:-}"
     else
         _scr_rev="$(readlink "${IDIOT_SNAP}" 2>/dev/null || :)"
@@ -531,8 +547,8 @@ snap_component_table() {
 # `idiot pkg`, then each installed component's.
 # Prints nothing for a source install.
 snap_tool_dirs() {
-    if [ -n "${SNAP:-}" ]; then
-        printf '%s\n' "${SNAP}/usr/bin" "${SNAP}/bin"
+    if [ -n "${IDIOT_CONFINED}" ]; then
+        printf '%s\n' "${IDIOT_CONFINED}/usr/bin" "${IDIOT_CONFINED}/bin"
     elif [ -n "${IDIOT_SNAP:-}" ]; then
         # the snap's own, the user's own programs (never changed by idiot),
         # then idiot pkg's commands

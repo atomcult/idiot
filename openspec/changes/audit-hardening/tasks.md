@@ -32,9 +32,9 @@
 
 ## 5. Confined only inside the idiot snap
 
-- [ ] 5.1 Add `in_idiot_snap` to `share/common.sh` and use it wherever `SNAP` being set means "confined" in `common.sh` and `cmd/init`; die on an empty `SNAP_USER_COMMON` inside the snap; verify with a new `tests/unit/foreign-snap.sh` covering the spec's four scenarios (the last with a fake `SNAP_NAME=idiot` environment)
-- [ ] 5.2 Check `cmd/doctor`, `share/clean.sh` and `share/pkg.sh` for their own `SNAP` tests and move them to the helper; verify `tests/unit/init-snap.sh`, `host-side.sh` and `doctor-tools.sh` still pass
-- [ ] 5.3 Update CLAUDE.md's "Confined and host commands" section; `make check`, then commit: `fix(snap): confined means the idiot snap, not any SNAP`
+- [x] 5.1 Set `IDIOT_CONFINED` in `share/common.sh` (the idiot snap's `SNAP` when `SNAP_NAME` is `idiot`) and read it wherever `SNAP` being set meant "confined" (`idiot`, `common.sh`, `cmd/init`, `cmd/doctor`; `SNAP_COMPONENTS` and `SNAP_INSTANCE_NAME` only when confined); die on an empty `SNAP_USER_COMMON` inside the snap; verify with a new `tests/unit/foreign-snap.sh` covering the spec's four scenarios
+- [x] 5.2 Check `cmd/doctor`, `share/clean.sh` and `share/pkg.sh` for their own `SNAP` tests and move them to the helper; verify `tests/unit/init-snap.sh`, `host-side.sh` and `doctor-tools.sh` still pass
+- [x] 5.3 Update CLAUDE.md's "Confined and host commands" section; `make check`, then commit: `fix(snap): confined means the idiot snap, not any SNAP`
 
 ## 6. Completion offers plain words
 

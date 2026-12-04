@@ -15,7 +15,7 @@ mkdir -p "${t}/snap" "${t}/comps"
 
 # with_pkg <sh code>: run it with pkg.sh loaded as the confined snap would
 with_pkg() {
-    env SNAP="${t}/snap" SNAP_COMPONENTS="${t}/comps" SNAP_INSTANCE_NAME=idiot \
+    env SNAP="${t}/snap" SNAP_COMPONENTS="${t}/comps" SNAP_INSTANCE_NAME=idiot SNAP_NAME=idiot \
         SNAP_USER_COMMON="${HOME}/snap/idiot/common" IDIOT_ROOT="${ROOT}" \
         sh -c '. "${IDIOT_ROOT}/share/common.sh"; include pkg.sh; '"${1}" 2>&1
 }

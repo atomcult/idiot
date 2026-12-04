@@ -27,6 +27,9 @@ idiot. Outside a snap every command runs directly.
 
 - `idiot init` (from the snap) exports `IDIOT_SNAP`, `IDIOT_DATA_HOME` and
   `IDIOT_CACHE_DIR`: that is the host side's environment. Never `SNAP`.
+- "Confined" is `IDIOT_CONFINED` (set in `share/common.sh`: the idiot
+  snap's `SNAP` when `SNAP_NAME` is `idiot`, else empty). Never test
+  `SNAP` itself: a shell started by another snap has one too.
 - **Never** export PATH or LD_LIBRARY_PATH into the user's shell. A bundled
   tool gets whatever it needs only in its own process (`tool`,
   `snap_app`, `require`'s fallback); host tools run with the user's

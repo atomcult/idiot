@@ -93,7 +93,7 @@ _increment_count() {
 # active, so other shells pay nothing. `auth use` gives its own notice.
 _counted() {
 	# a confined run the host side started has been counted there
-	[ -z "${SNAP:-}" ] || [ "${IDIOT_COUNTED:-}" != 1 ] || return 0
+	[ -z "${IDIOT_CONFINED}" ] || [ "${IDIOT_COUNTED:-}" != 1 ] || return 0
 	[ -n "${IDIOT_EVAL_FILE:-}" ] && [ -f "${IDIOT_EVAL_FILE}" ] &&
 		[ -w "${IDIOT_EVAL_FILE}" ] || return 0
 	# the shell's functions from another cmd/init (a checkout has no id)
@@ -108,7 +108,7 @@ _counted() {
 
 main() {
 	# only a run started by run_confined (inside the snap) was counted
-	[ -n "${SNAP:-}" ] || unset IDIOT_COUNTED
+	[ -n "${IDIOT_CONFINED}" ] || unset IDIOT_COUNTED
 	# Tab completion (idiot init's functions): before counting,
 	# the expiry warning or any wrapper check; never fails, never talks
 	if [ "${1:-}" = __complete ]; then

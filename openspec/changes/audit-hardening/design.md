@@ -113,13 +113,17 @@ the parsing, so they own the escaping; sh stays the UX.
 The full-screen screens (ratatui) already render control characters as
 cells, not escape sequences, so they are unaffected; a task checks that.
 
-### One `in_idiot_snap` test
+### One `IDIOT_CONFINED` value
 
-`share/common.sh` gets `in_idiot_snap`: `SNAP` non-empty and `SNAP_NAME`
-equal to `idiot`. Every `[ -n "${SNAP:-}" ]` that means "confined" in
-`common.sh` and `cmd/init` uses it; `snap_root` and friends follow. Inside
-it, an empty `SNAP_USER_COMMON` dies in `common.sh` before the state
-directories are computed.
+`share/common.sh` sets `IDIOT_CONFINED` to `SNAP` when `SNAP_NAME` is
+`idiot`, else to nothing, each time it is sourced (never inherited).
+Every place that tested `SNAP` for "confined" (`idiot`, `common.sh`,
+`cmd/init`, `cmd/doctor`) reads it instead, and the other snap variables
+(`SNAP_COMPONENTS`, `SNAP_INSTANCE_NAME`) count only when it is set.
+Inside the snap, an empty `SNAP_USER_COMMON` dies in `common.sh` before
+the state directories are computed. (A variable rather than the function
+first planned: there were some twenty tests, several inside strings
+`cmd/init` builds.)
 
 *Alternative: test that `IDIOT_ROOT` is under `$SNAP`.* Equivalent for
 the snap, but a source checkout under `/snap/...` is not impossible and

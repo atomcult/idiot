@@ -63,7 +63,7 @@ done
 # the user started (no IDIOT_COUNTED) is
 confined() {
     : >"${ef}"
-    env SNAP=/snap/idiot/x1 IDIOT_EVAL_FILE="${ef}" IDIOT_SHELL=bash "$@" \
+    env SNAP=/snap/idiot/x1 SNAP_NAME=idiot SNAP_USER_COMMON="${HOME}/snap/idiot/common" IDIOT_EVAL_FILE="${ef}" IDIOT_SHELL=bash "$@" \
         "${ROOT}/idiot" arch status >/dev/null 2>&1
 }
 c0="$(count)"
