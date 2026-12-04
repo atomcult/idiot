@@ -47,6 +47,7 @@ ln -s ../../host/share "${t}/link-share/usr/share"
 host/x"
 bad=''
 [ -z "$(pkg_unpacked_why "${t}/fine")" ] || bad="${bad} fine"
+[ "$(pkg_unpacked_why "${t}/nl")" = 'a\nhost: a newline in a file name' ] || bad="${bad} nl-message"
 for d in link-usr link-share nl; do
     [ -n "$(pkg_unpacked_why "${t}/${d}")" ] || bad="${bad} ${d}"
 done

@@ -739,8 +739,8 @@ pkg_deb_name_ok() {
     esac
 }
 
-# Why the tree a package was unpacked into ($1) can't be worked on, or
-# nothing when it can. Before anything is done to it, since what follows
+# Why the tree a package was unpacked into ($1) can't be worked on (the
+# path, then why, as pkg-contain says it), or nothing when it can. Before anything is done to it, since what follows
 # reads its paths line by line and removes directories under usr/share: a
 # name with a newline in it would be read as two paths, the second anywhere
 # on this machine, and usr or usr/share as a link would send the removal
@@ -748,12 +748,15 @@ pkg_deb_name_ok() {
 pkg_unpacked_why() {
     _puw_nl="$(printf '\nx')"
     _puw_nl="${_puw_nl%x}"
-    if [ -n "$(find "${1}" -name "*${_puw_nl}*" 2>/dev/null | head -c 1)" ]; then
-        printf 'a file name in it has a newline'
+    # the first such name, as pkg-contain writes one: its newline as \n
+    _puw_f="$(find "${1}" -name "*${_puw_nl}*" -print -quit 2>/dev/null)"
+    if [ -n "${_puw_f}" ]; then
+        printf '%s: a newline in a file name' \
+            "$(printf '%s' "${_puw_f#"${1}"/}" | awk 'NR > 1 { printf "\\n" } { printf "%s", $0 }')"
     elif [ -L "${1}/usr" ]; then
-        printf 'its usr is a link'
+        printf 'usr: a link, not a directory'
     elif [ -L "${1}/usr/share" ]; then
-        printf 'its usr/share is a link'
+        printf 'usr/share: a link, not a directory'
     fi
 }
 

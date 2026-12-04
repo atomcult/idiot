@@ -43,5 +43,5 @@
 
 ## 7. Integration
 
-- [ ] 7.1 `make test` and `openspec validate --all` pass
+- [x] 7.1 `make test` and `openspec validate --all` pass
 - [ ] 7.2 `make snap-clean`, `make snap`, `make bare-host` (amd64): all checks pass, including doctor's helper identity after the helpers' rebuild
