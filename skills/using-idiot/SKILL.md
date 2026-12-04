@@ -13,7 +13,7 @@ description: >
   Core device, idiot snap components, idiot init, idiot auth, idiot store use,
   idiot vm, boot a Core image in a VM, idiot inspect image, assertion show,
   idiot run, idiot doctor, idiot profile, switch snap store credentials.
-license: MIT
+license: GPL-3.0-or-later
 metadata:
   author: Lauren Brock
   version: "1.0.0"

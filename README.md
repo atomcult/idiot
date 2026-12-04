@@ -1090,4 +1090,12 @@ The `pre-commit` hook runs `make check`; `commit-msg` enforces the format.
 
 ## License
 
-MIT © Lauren Brock
+Copyright © 2026 Lauren Brock
+
+idiot is free software: you can redistribute it and/or modify it under
+the terms of the GNU General Public License as published by the Free
+Software Foundation, either version 3 of the License, or (at your option)
+any later version. See [LICENSE](LICENSE).
+
+Releases up to and including v0.12.0 were published under the MIT
+license; the GPL applies from the commit that changed it onward.

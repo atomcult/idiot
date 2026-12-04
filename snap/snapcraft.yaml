@@ -1,6 +1,7 @@
 name: idiot
 base: core26
 version: git
+license: GPL-3.0-or-later
 summary: Shell environment manager for Ubuntu Core and snap development
 description: |
   idiot (Interactive Devtools for IoT) switches the things snap and Ubuntu
