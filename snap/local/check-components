@@ -65,12 +65,13 @@ done
 here="$(dirname "$0")"
 base="$(unsquashfs -cat "${snap}" meta/snap.yaml 2>/dev/null | sed -n 's/^base: *//p')"
 pe_base="$(sed -n 's#^base=/snap/\([^/]*\)/current$#\1#p' "${here}/patchelf-host")"
+bf_base="$(sed -n 's#^base=/snap/\([^/]*\)/current$#\1#p' "${here}/base-filter")"
 sh_base="$(unsquashfs -cat "${snap}" lib/idiot/share/common.sh 2>/dev/null |
 	sed -n 's/^IDIOT_BASE=\(.*\)$/\1/p')"
-if [ -n "${base}" ] && [ "${base}" = "${pe_base}" ] && [ "${base}" = "${sh_base}" ]; then
-	echo "base: ${base} (snap.yaml, patchelf-host, common.sh)"
+if [ -n "${base}" ] && [ "${base}" = "${pe_base}" ] && [ "${base}" = "${sh_base}" ] && [ "${base}" = "${bf_base}" ]; then
+	echo "base: ${base} (snap.yaml, patchelf-host, base-filter, common.sh)"
 else
-	echo "base: snap.yaml '${base}', patchelf-host '${pe_base}', common.sh '${sh_base}' disagree"
+	echo "base: snap.yaml '${base}', patchelf-host '${pe_base}', base-filter '${bf_base}', common.sh '${sh_base}' disagree"
 	rc=1
 fi
 

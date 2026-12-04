@@ -1,0 +1,48 @@
+#!/bin/sh
+# snap/local/base-filter - drop a cross build's staged copies of the base
+# Usage: base-filter <part install dir> <part stage_packages dir>
+#
+# craft-parts leaves out the stage-packages the base (core26) already has,
+# but matches them by name: an architecture-qualified package, as a build
+# on amd64 for another architecture fetches them (libc6:arm64), never
+# matches, so glibc and the rest of the base come in with the tools. This
+# removes, from the part's install dir, the files of each staged package the
+# base's chisel manifest lists, as the native filter would have left them
+# out. A copy of glibc beside the tools would otherwise load ahead of
+# core26's (patchelf-host's RPATH looks in the part first), against core26's
+# loader. Run from a part's override-build after craftctl default, in cross
+# builds only (component-build, the packages part).
+
+set -eu
+
+usage="usage: base-filter <install dir> <stage_packages dir>"
+root="${1:?${usage}}"
+debs="${2:?${usage}}"
+# the base the build runs on (check-components checks it is snap.yaml's)
+base=/snap/core26/current
+
+manifest="${base}/var/lib/chisel/manifest.wall"
+[ -f "${manifest}" ] || {
+	echo "base-filter: no ${manifest}" >&2
+	exit 1
+}
+names="$(zstd -dc "${manifest}" | sed -n 's/^{"kind":"package","name":"\([^"]*\)".*/\1/p')"
+[ -n "${names}" ] || {
+	echo "base-filter: no packages in ${manifest}" >&2
+	exit 1
+}
+
+for deb in "${debs}"/*.deb; do
+	[ -f "${deb}" ] || continue
+	pkg="$(dpkg-deb -f "${deb}" Package)"
+	printf '%s\n' "${names}" | grep -qxF -- "${pkg}" || continue
+	# its files and links (directories stay: other packages share them)
+	dpkg-deb --fsys-tarfile "${deb}" | tar -t | while IFS= read -r f; do
+		f="${f#./}"
+		case "${f}" in
+		'' | */) continue ;;
+		esac
+		[ -d "${root}/${f}" ] && [ ! -L "${root}/${f}" ] && continue
+		rm -f "${root:?}/${f}"
+	done
+done

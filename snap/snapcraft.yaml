@@ -243,6 +243,7 @@ parts:
     plugin: nil
     build-packages:
       - patchelf
+      - zstd # base-filter, cross builds
     # fzf runs confined as packaged (core26 is / there). Host commands run
     # the same binary through core26's loader, with core26's libraries on
     # --library-path, from a wrapper in host/bin: a patched copy would look
@@ -254,6 +255,10 @@ parts:
     override-build: |
       craftctl default
       i="${CRAFT_PART_INSTALL}"
+      # a cross build stages fzf's base libraries too (see base-filter)
+      if [ "${CRAFT_ARCH_BUILD_ON}" != "${CRAFT_ARCH_BUILD_FOR}" ]; then
+        "${CRAFT_PROJECT_DIR}/snap/local/base-filter" "${i}" "$(dirname "${CRAFT_PART_SRC}")/stage_packages"
+      fi
       keep="${i}/usr/share/keyrings/ubuntu-archive-keyring.gpg"
       find "${i}/usr/share/keyrings" -type f ! -path "${keep}" -delete
       rm -rf "${i}/usr/share/doc" "${i}/usr/share/man" "${i}/usr/share/locale" \
@@ -348,6 +353,7 @@ parts:
     build-packages: &component-build-packages
       - patchelf
       - binutils # readelf, for patchelf-host's check
+      - zstd # base-filter reads the base's chisel manifest (cross builds)
     override-build: &component-build |
       craftctl default
       "${CRAFT_PROJECT_DIR}/snap/local/component-build" "${CRAFT_PART_NAME%-packages}"
