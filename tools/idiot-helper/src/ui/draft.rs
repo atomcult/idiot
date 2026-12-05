@@ -315,6 +315,45 @@ fn template(ty: &str) -> &'static [&'static str] {
     }
 }
 
+/// What a header is for, in a line or two: the pane beside the rows says
+/// it. Empty for one the sheet has nothing to add to.
+fn describe(ty: &str, h: &str) -> &'static str {
+    match (ty, h) {
+        ("model", "model") => "The model's name: with the brand, it says which kind of device this is.",
+        ("model", "display-name") => "The model's name for people.",
+        ("model", "brand-id") => "The account ID of the brand the model belongs to.",
+        ("system-user", "brand-id") => "The account ID of the brand whose devices take this user.",
+        (_, "authority-id") => "The account that signs the assertion.",
+        ("model", "architecture") => "The architecture of the model's devices.",
+        ("model", "@kind") => "Ubuntu Core, or classic Ubuntu with a model.",
+        ("model", "distribution") => "The classic model's distribution, such as ubuntu.",
+        ("model", "base") => "The base snap the system runs on. From core20 on, a model lists its snaps.",
+        ("model", "gadget") => "The gadget snap (a model before core20 names it here).",
+        ("model", "kernel") => "The kernel snap (a model before core20 names it here).",
+        ("model", "required-snaps") => "Snaps the device must have (a model before core20 lists them here).",
+        ("model", "grade") => "dangerous allows unsigned snaps; signed needs every snap signed; secured also needs secure boot and an encrypted disk.",
+        ("model", "store") => "The ID of the brand store the devices use: the global store when left out.",
+        (_, "revision") => "The assertion's revision: a higher one replaces what was signed before.",
+        (_, "series") => "The assertion's series: always 16.",
+        (_, "timestamp") => "When the assertion is made: the key that signs it must be valid then.",
+        ("system-user", "email") => "The user's email address: snap create-user --known finds the assertion by it.",
+        ("system-user", "username") => "The login name of the account made on the device.",
+        ("system-user", "name") => "The user's full name.",
+        ("system-user", "models") => "The brand's models whose devices take this user.",
+        ("system-user", "ssh-keys") => "Public SSH keys the user may log in with.",
+        ("system-user", "@password") => "A password for the user: only its hash is written.",
+        ("system-user", "since") => "A device makes the user from this time on.",
+        ("system-user", "until") => "A device makes the user up to this time, and not after.",
+        ("validation-set", "account-id") => "The account the validation set belongs to.",
+        ("validation-set", "name") => "The set's name: with the account, how it is referred to.",
+        ("validation-set", "sequence") => "The set's sequence: a device may be pinned at one, and a higher one follows it.",
+        ("confdb-schema", "account-id") => "The account the schema belongs to.",
+        ("confdb-schema", "name") => "The schema's name: with the account, how it is referred to.",
+        ("confdb-schema", "summary") => "A line saying what the schema is for.",
+        _ => "",
+    }
+}
+
 fn required(ty: &str, h: &str) -> bool {
     match ty {
         "model" => matches!(
@@ -1690,6 +1729,13 @@ impl Sheet {
                 } else {
                     None
                 };
+                let about = describe(self.ty(), h);
+                if !about.is_empty() {
+                    if !lines.is_empty() {
+                        lines.push(Line::raw(""));
+                    }
+                    lines.push(Line::raw(about));
+                }
                 if let Some(hint) = hint {
                     lines.push(Line::styled(hint, t.dim()));
                 }

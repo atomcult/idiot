@@ -147,6 +147,36 @@ fn key_info(path: &str) -> (&'static str, Kind) {
     }
 }
 
+/// What a key is for, in a line or two: the pane beside the rows says it.
+fn describe(path: &str) -> &'static str {
+    match path {
+        "name" => "The image's name: in identifiers and, unless set, its artifacts' file names.",
+        "display-name" => "The image's name for people.",
+        "revision" => "A number for this version of the definition.",
+        "architecture" => "The architecture the image is built for.",
+        "series" => "The Ubuntu series the image is built from.",
+        "class" => "The kind of image. preinstalled is written to the device's disk and booted as it is.",
+        "kernel" => "The kernel package installed in the image.",
+        "gadget.type" => "How the gadget is had: git (cloned and built), directory (built from a local tree) or prebuilt (used as it is).",
+        "gadget.url" => "Where the gadget is: a git repository, or a file:// path.",
+        "gadget.branch" => "The git branch to build: main when left out.",
+        "gadget.ref" => "A git reference to build the gadget from.",
+        "gadget.target" => "The make target that builds the gadget.",
+        "model-assertion" => "A signed classic model, as a file:// path: the image is seeded with its snaps.",
+        "rootfs.seed.urls" => "The git repositories that hold the seeds.",
+        "rootfs.seed.names" => "The seeds whose packages make the root filesystem.",
+        "rootfs.seed.branch" => "The seeds' branch: normally the series.",
+        "rootfs.tarball.url" => "A root filesystem tarball to start from.",
+        "rootfs.tarball.sha256sum" => "The tarball's SHA256, checked before it is used.",
+        "rootfs.tarball.gpg" => "Where the tarball's GPG signature is, checked before it is used.",
+        "rootfs.archive-tasks" => "The archive's tasks to install, such as minimal or server.",
+        "rootfs.mirror" => "The archive packages come from: Ubuntu's own when left out.",
+        "rootfs.pocket" => "The newest pocket of the archive to use: release, security, updates or proposed.",
+        "rootfs.components" => "The archive's components to use: main, restricted, universe, multiverse.",
+        _ => "",
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 enum Purpose {
     /// One of a key's fixed values (the key's path).
@@ -1060,6 +1090,14 @@ impl Sheet {
                 (*path).to_string()
             }
         };
+        let about = match row {
+            Row::Key(path) => describe(path),
+            Row::Snap(_) => "A snap installed in the image, from the channel shown.",
+            Row::Package(_) => "A package installed on top of the root filesystem's own.",
+            Row::Ppa(_) => "A PPA the image's packages may come from.",
+            Row::Artifact(_) => "A file the build writes, and its name.",
+            _ => "",
+        };
         let mut ps = self.row_problems(i);
         ps.sort_by_key(|p| !p.error);
         lines.extend(ps.into_iter().map(|p| {
@@ -1074,6 +1112,12 @@ impl Sheet {
                 Span::raw(p.msg.clone()),
             ])
         }));
+        if !about.is_empty() {
+            if !lines.is_empty() {
+                lines.push(Line::raw(""));
+            }
+            lines.push(Line::raw(about));
+        }
         lines.extend(hints);
         (title, Text::from(lines))
     }
@@ -2811,5 +2855,18 @@ artifacts:
             .message
             .as_ref()
             .is_some_and(|(m, _)| m.contains("a adds to a list")));
+    }
+
+    #[test]
+    fn every_key_is_described() {
+        let mut s = sheet(NEW);
+        for i in 0..s.rows.len() {
+            if let Row::Key(path) = s.rows[i].clone() {
+                assert!(!describe(path).is_empty(), "{path}");
+            }
+        }
+        on(&mut s, Row::Key("gadget.ref"));
+        let out = screen(&mut s, 110, 44);
+        assert!(out.contains("A git reference to build the gadget"), "{out}");
     }
 }
