@@ -288,6 +288,7 @@ image build|ubuntu-image|ubuntu-image (snap install ubuntu-image --classic)
 image build --user|sfdisk|fdisk
 image build --user|mcopy|mtools
 image build --user|mdir|mtools
+image build <file.yaml>|sudo|sudo
 assertion sign|snap|snapd
 auth keys|snap|snapd
 model update|git|git

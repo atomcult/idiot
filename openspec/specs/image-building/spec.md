@@ -1,9 +1,10 @@
 # image-building Specification
 
 ## Purpose
-Building a bootable Ubuntu Core disk image from a signed model with
-`idiot image build`, so that a model idiot wrote and signed can be booted
-with `idiot vm boot` without leaving idiot.
+Building a bootable disk image with `idiot image build` without leaving
+idiot: an Ubuntu Core image from a signed model, as the user, or a
+classic Ubuntu image from an image definition, as root through sudo.
+`idiot image check` checks a definition without building it.
 
 ## Requirements
 

@@ -1,37 +1,49 @@
 #!/usr/bin/env sh
-# cmd/image/build - build an Ubuntu Core disk image from a signed model
+# cmd/image/build - build a disk image from a signed model or a classic definition
 # idiot: host
-# Runs the host's ubuntu-image snap, as the user, with the shell's store
-# (UBUNTU_STORE_ID, UBUNTU_STORE_AUTH) or a saved credential (--cred) in
-# its environment only.
+# A model: runs the host's ubuntu-image snap, as the user. A classic image
+# definition: runs ubuntu-image classic as root, through sudo, after
+# showing what the definition runs as root; hands the artifacts back and
+# removes root's work directory. Either way the shell's store
+# (UBUNTU_STORE_ID, UBUNTU_STORE_AUTH) or a saved credential (--cred)
+# reaches ubuntu-image in its environment only.
 
 . "$(dirname "${0}")/../../share/common.sh"
 include creds.sh
 include stores.sh
 include image.sh
 include sysuser.sh
+include imagedef.sh
 
-USAGE="usage: idiot image build [options] <file.model>"
+USAGE="usage: idiot image build [options] <file.model|file.yaml>"
 
 usage() {
 	help_heading "Usage:" "idiot image build [options] <file.model>"
+	help_heading "      " "idiot image build [--cred <name>] [--yes] <file.yaml>"
 	echo >&2
 	say "Builds an Ubuntu Core disk image from a signed model with ${BOLD}ubuntu-image${RESET}"
 	say "${BOLD}snap${RESET} (${CYAN}snap install ubuntu-image --classic${RESET}), as you, from the active"
 	say "store with the active credential. A gadget with several volumes gives"
-	say "${BOLD}<model>-<volume>.img${RESET} each. Classic models aren't built here. Boot the"
-	say "image with ${CYAN}idiot vm boot <file>${RESET}."
+	say "${BOLD}<model>-<volume>.img${RESET} each. Boot the image with ${CYAN}idiot vm boot <file>${RESET}."
+	echo >&2
+	say "Builds a classic Ubuntu image from an image definition (YAML) with"
+	say "${BOLD}ubuntu-image classic${RESET}, which needs root: idiot shows what the definition"
+	say "runs or fetches as root, asks, then runs it through ${BOLD}sudo${RESET}. The artifacts"
+	say "the definition names are written here, as yours. Check a definition"
+	say "first with ${CYAN}idiot image check <file.yaml>${RESET}. A classic model alone isn't"
+	say "built: name it in a definition's ${BOLD}model-assertion${RESET}."
 	echo >&2
 	help_heading "Options:"
-	help_option "--snap <name>[=<channel>]" "Add a store snap (repeatable)"
-	help_option "--snap <file>.snap" "Add a local snap (repeatable)"
-	help_option "--channel <channel>" "Default channel for the model's snaps"
-	help_option "--validation <mode>" "The model's validation sets: enforce or ignore"
+	help_option "--snap <name>[=<channel>]" "Model: add a store snap (repeatable)"
+	help_option "--snap <file>.snap" "Model: add a local snap (repeatable)"
+	help_option "--channel <channel>" "Model: default channel for the model's snaps"
+	help_option "--validation <mode>" "Model: its validation sets: enforce or ignore"
 	help_option "--cred <name>" "Download with this saved credential instead of"
 	help_option "" "the active one"
 	help_option "--user <file>" "Dangerous models: seed this signed system-user"
 	help_option "" "(auto-import)"
-	help_option "-o <file>" "Write the image here (default: <model>.img)"
+	help_option "-o <file>" "Model: write the image here (default: <model>.img)"
+	help_option "--yes" "Definition: don't ask before running as root"
 	echo >&2
 	say "--user writes a system-user into the seed as"
 	say "systems/<label>/auto-import.assert, which snapd imports at first boot"
@@ -57,12 +69,146 @@ _seed_user() {
 }
 
 _cleanup() {
-	[ -z "${tmp:-}" ] || rm -rf "${tmp:?}"
+	[ -z "${def_work:-}" ] || rm -rf "${def_work:?}"
+	[ -n "${tmp:-}" ] || return 0
+	if [ "${classic:-0}" -eq 1 ]; then
+		# root wrote in it: removed through sudo, and never over a mount
+		_c_tmp="${tmp}"
+		tmp=''
+		imagedef_remove_work "${_c_tmp}" "${as_root:-0}"
+		return
+	fi
+	rm -rf "${tmp:?}"
+}
+
+# sudo for a classic build: keeps the store variables that are set, by
+# name only (their values are never in an argument), with --cred's
+# credential in sudo's environment alone. Without a terminal it never
+# asks (-n).
+_sudo_build() {
+	(
+		if [ -n "${cred}" ]; then
+			# shellcheck disable=SC2154 # query_file from query_cred (creds.sh)
+			# shellcheck disable=SC2030 # for sudo alone: that is the point
+			UBUNTU_STORE_AUTH="$(cat "${query_file}")"
+			export UBUNTU_STORE_AUTH
+		fi
+		# shellcheck disable=SC2086 # sudo_n is -n or nothing
+		exec sudo ${sudo_n} ${keep:+--preserve-env="${keep}"} -- "$@"
+	)
+}
+
+# Asks on the terminal whether to build as root; --yes doesn't ask.
+_confirm_root() {
+	[ "${yes}" -eq 0 ] || return 0
+	[ -t 0 ] || die "a classic build runs as root and needs confirmation — run it on a terminal, or pass --yes"
+	printf '%s' "Build ${def_file} as root? [y/N] " >&2
+	read -r _cr_answer || _cr_answer=''
+	case "${_cr_answer}" in
+	y | Y | yes) return 0 ;;
+	esac
+	return 1
+}
+
+# Build the classic image definition ${def_file} (loaded in ${def_work}).
+_build_classic() {
+	classic=1 as_root=0
+	[ -z "${set_snaps}" ] ||
+		die "--snap is for a model — a definition lists its snaps in customization.extra-snaps"
+	[ -z "${channel}" ] ||
+		die "--channel is for a model — a definition gives each of customization.extra-snaps its channel"
+	[ -z "${validation}" ] ||
+		die "--validation is for a model — a definition's model-assertion carries its validation sets"
+	[ -z "${user_file}" ] ||
+		die "--user is for a dangerous Ubuntu Core model — a definition adds users in customization.manual.add-user or cloud-init"
+	[ -z "${out}" ] ||
+		die "-o is for a model — a definition names its files in artifacts, and they are written here"
+
+	imagedef_check "${def_file}" "${def_work}"
+	# shellcheck disable=SC2154 # imagedef_errors from imagedef_check
+	[ "${imagedef_errors}" -eq 0 ] ||
+		die "${def_file} has ${imagedef_errors} error(s) (above) — nothing built"
+	imagedef_artifacts >"${def_work}/artifacts"
+	[ -s "${def_work}/artifacts" ] ||
+		die "${def_file} names no artifacts, so nothing would be kept — add an artifacts section (img, qcow2, manifest, rootfs-tarball)"
+	tab="$(printf '\t')"
+	while IFS="${tab}" read -r _a_kind _a_name; do
+		[ ! -e "${_a_name}" ] && [ ! -L "${_a_name}" ] ||
+			die "${_a_name} already exists — move it away, or build in another directory"
+	done <"${def_work}/artifacts"
+	here="$(pwd -P)" || die "can't read the current directory"
+	# ubuntu-image's own limit on its work directory's path
+	_w="${here}/.idiot-image.XXXXXX/work"
+	[ "${#_w}" -le 80 ] ||
+		die "this directory's path is too long: ubuntu-image allows its work directory 80 characters, and ${_w} is ${#_w} — build in a directory with a shorter path"
+
+	[ -z "${cred}" ] || query_cred "${cred}"
+	ui="$(path_program ubuntu-image)" ||
+		die "ubuntu-image not found — snap install ubuntu-image --classic"
+	require sudo
+
+	echo >&2
+	imagedef_root_list "ubuntu-image classic runs as root (sudo). From ${def_file} it will run or fetch:"
+	echo >&2
+	_confirm_root || die "not confirmed — nothing built"
+
+	keep=''
+	# shellcheck disable=SC2031 # the shell's own, not --cred's
+	[ -z "${UBUNTU_STORE_AUTH:-}" ] && [ -z "${cred}" ] || keep=UBUNTU_STORE_AUTH
+	[ -z "${UBUNTU_STORE_ID:-}" ] || keep="${keep:+${keep},}UBUNTU_STORE_ID"
+	sudo_n=''
+	[ -t 0 ] || sudo_n=-n
+	# the password is asked here, and a policy that won't keep the
+	# variables is told apart from a failed build
+	if ! _sudo_build true; then
+		if [ -n "${keep}" ] && sudo -n -- true 2>/dev/null; then
+			die "sudo won't keep ${keep} for ubuntu-image (this machine's sudo policy forbids it: it needs SETENV) — nothing built"
+		fi
+		[ -n "${sudo_n}" ] ||
+			die "sudo refused — nothing built"
+		die "a classic build needs a terminal for sudo (or sudo without a password) — nothing built"
+	fi
+
+	tmp="$(mktemp -d "${here}/.idiot-image.XXXXXX")" || die "can't write in ${here}"
+	mkdir "${tmp}/out" || die "can't write in ${tmp}"
+	say "Building ${BOLD}${def_file}${RESET} with ubuntu-image classic, as root ${DIM}(from $(store_label "${UBUNTU_STORE_ID:-}")${query_cred:+, as ${query_cred}})${RESET}"
+	as_root=1
+	rc=0
+	_sudo_build "${ui}" classic -O "${tmp}/out" -w "${tmp}/work" "${def_file}" >&2 || rc=$?
+	[ "${rc}" -eq 0 ] || die "ubuntu-image failed (above) — no artifact written"
+
+	# hand each named artifact back, then move it into place
+	set --
+	while IFS="${tab}" read -r _a_kind _a_name; do
+		[ -f "${tmp}/out/${_a_name}" ] && [ ! -L "${tmp}/out/${_a_name}" ] ||
+			die "ubuntu-image didn't write ${_a_name} — no artifact written"
+		[ ! -e "${_a_name}" ] && [ ! -L "${_a_name}" ] ||
+			die "${_a_name} already exists — no artifact written"
+	done <"${def_work}/artifacts"
+	while IFS="${tab}" read -r _a_kind _a_name; do
+		set -- "$@" "${tmp}/out/${_a_name}"
+	done <"${def_work}/artifacts"
+	# shellcheck disable=SC2086 # sudo_n is -n or nothing
+	sudo -n -- chown -h "$(id -u):$(id -g)" -- "$@" 2>/dev/null ||
+		sudo ${sudo_n} -- chown -h "$(id -u):$(id -g)" -- "$@" ||
+		die "couldn't make the artifacts yours — they are root's, in ${tmp}/out"
+	imgs=0 img=''
+	while IFS="${tab}" read -r _a_kind _a_name; do
+		mv "${tmp}/out/${_a_name}" "${_a_name}" || die "couldn't write ${_a_name}"
+		say "Wrote ${BOLD}${_a_name}${RESET}"
+		if [ "${_a_kind}" = img ]; then
+			imgs=$((imgs + 1))
+			img="${_a_name}"
+		fi
+	done <"${def_work}/artifacts"
+	[ "${imgs}" -ne 1 ] || say "Boot it with: idiot vm boot ${img}"
+	# here, not in the EXIT trap: a work directory left behind fails the command
+	_cleanup || exit 1
 }
 
 main() {
 	model_file='' out='' channel='' validation='' cred='' user_file=''
-	set_snaps=''
+	set_snaps='' yes=0
 	while [ $# -gt 0 ]; do
 		case "${1}" in
 		-h | --help | help)
@@ -87,6 +233,7 @@ main() {
 			esac
 			shift
 			;;
+		--yes | -y) yes=1 ;;
 		-*) die "unknown option: ${1}" ;;
 		*)
 			[ -z "${model_file}" ] || die "${USAGE}"
@@ -101,14 +248,26 @@ main() {
 		die "${model_file} is an unsigned draft — sign it first: idiot assertion sign ${model_file}"
 	fi
 	h="$(helper idiot-helper)" || exit 1
-	read_out="$("${h}" draft read "${model_file}" 2>&1)" ||
-		die "${model_file} holds no model: $(printf '%s' "${read_out}" | sed 's/^idiot-helper draft: //')"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	trap 'exit 141' PIPE
+	if ! read_out="$("${h}" draft read "${model_file}" 2>&1)"; then
+		# not an assertion: a classic image definition is the other kind
+		def_work="$(mktemp -d)" || die "can't create a temporary directory"
+		def_file="${model_file}"
+		imagedef_load "${def_file}" "${def_work}" ||
+			die "${model_file} is neither a signed model nor an image definition"
+		_build_classic
+		return 0
+	fi
 	[ "$(printf '%s\n' "${read_out}" | sed -n '1s/^t\t//p')" = model ] ||
 		die "${model_file} holds no model (it holds a $(printf '%s\n' "${read_out}" | sed -n '1s/^t\t//p'))"
 	header() { printf '%s\n' "${read_out}" | awk -F '\t' -v k="${1}" '$1 == "h" && $2 == k { print $3; exit }'; }
 	model="$(header model)"
 	[ "$(header classic)" != true ] ||
-		die "${model_file} is a classic model — idiot image build makes Ubuntu Core images (ubuntu-image classic needs an image definition and root)"
+		die "${model_file} is a classic model — a classic image is built from an image definition that names the model in model-assertion: idiot image build <file.yaml>"
 	[ -n "${model}" ] || die "${model_file}'s model has no model name"
 	# a single volume's file, refused before anything runs
 	[ -n "${out}" ] || out="${model}.img"
@@ -132,11 +291,6 @@ main() {
 	# built beside the output, so the image is moved, not copied
 	out_dir="$(dirname "${out}")"
 	tmp="$(mktemp -d "${out_dir}/.idiot-image.XXXXXX")" || die "can't write in ${out_dir}"
-	trap _cleanup EXIT
-	trap 'exit 130' INT
-	trap 'exit 143' TERM
-	trap 'exit 129' HUP
-	trap 'exit 141' PIPE
 	set -- snap -O "${tmp}/out" -w "${tmp}/work"
 	_oifs="${IFS}"
 	IFS='

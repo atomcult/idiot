@@ -238,3 +238,72 @@ imagedef_artifacts() {
             print kind "\t" $3
         }' "${imagedef_work}/records"
 }
+
+# The mount points at or below directory $1 (an absolute, resolved path),
+# one per line, read from mountinfo file $2 (default: this process's).
+# mountinfo writes a space, tab, newline or backslash in a path as \NNN.
+imagedef_mounts_under() {
+    IMAGEDEF_DIR="${1}" awk '
+        function decode(s,    out, i, o) {
+            out = ""
+            while ((i = index(s, "\\")) > 0) {
+                out = out substr(s, 1, i - 1)
+                o = substr(s, i + 1, 3)
+                if (o ~ /^[0-7][0-7][0-7]$/) {
+                    out = out sprintf("%c", substr(o, 1, 1) * 64 + substr(o, 2, 1) * 8 + substr(o, 3, 1))
+                    s = substr(s, i + 4)
+                } else {
+                    out = out "\\"
+                    s = substr(s, i + 1)
+                }
+            }
+            return out s
+        }
+        {
+            dir = ENVIRON["IMAGEDEF_DIR"]
+            mp = decode($5)
+            if (mp == dir || substr(mp, 1, length(dir) + 1) == dir "/") print mp
+        }' "${2:-/proc/self/mountinfo}"
+}
+
+# Remove a classic build's work directory $1, which root wrote in ($2 = 1:
+# through sudo; 0: nothing ran as root, so as the user). Refuses anything
+# that isn't a directory idiot made (absolute, .idiot-image.*, the
+# user's, not a link), and removes nothing while something is mounted
+# beneath it: ubuntu-image binds /dev, /proc and /sys into its chroot, and
+# a root rm -rf over a live /dev would delete the host's device nodes.
+# idiot never unmounts. Returns 1 when the directory is left, naming it.
+# $3: a mountinfo file (tests).
+imagedef_remove_work() {
+    case "${1}" in
+    /*/.idiot-image.*) ;;
+    *)
+        say "${RED}not removing${RESET} $(show_controls "${1}"): not a directory idiot image build made"
+        return 1
+        ;;
+    esac
+    [ -d "${1}" ] || return 0
+    # shellcheck disable=SC2012 # the owner's uid, from one directory's own line
+    if [ -L "${1}" ] || [ "$(ls -ldn "${1}" | awk '{ print $3 }')" != "$(id -u)" ]; then
+        say "${RED}not removing${RESET} $(show_controls "${1}"): not a directory idiot image build made"
+        return 1
+    fi
+    _irw_mounts="$(imagedef_mounts_under "${1}" "${3:-/proc/self/mountinfo}")" || _irw_mounts="${1}"
+    if [ -n "${_irw_mounts}" ]; then
+        say "${RED}Left ${1}${RESET}: something is still mounted in it, so nothing was removed:"
+        printf '%s\n' "${_irw_mounts}" | while IFS= read -r _irw_m; do
+            say "  $(show_controls "${_irw_m}")"
+        done
+        say "Unmount each (deepest first) with ${CYAN}sudo umount <path>${RESET}, then remove the directory."
+        return 1
+    fi
+    if [ "${2:-0}" -eq 0 ]; then
+        rm -rf --one-file-system -- "${1:?}" && return 0
+    elif sudo -n -- rm -rf --one-file-system -- "${1:?}" 2>/dev/null; then
+        return 0
+    elif [ -t 0 ] && sudo -- rm -rf --one-file-system -- "${1:?}"; then
+        return 0
+    fi
+    say "${RED}Left ${1}${RESET} (root's files, and sudo would ask again) — remove it with: sudo rm -rf --one-file-system '${1}'"
+    return 1
+}

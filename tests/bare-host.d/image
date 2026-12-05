@@ -9,7 +9,8 @@
 # before it runs; --snap, --channel and --validation reach it as given;
 # --cred reaches only its environment; two volumes give
 # <model>-<volume>.img each and refuse -o; a failure leaves no image or
-# temporary directory. Then, when ubuntu-image installs, builds
+# temporary directory. A classic image definition is checked, and built
+# through a stub sudo. Then, when ubuntu-image installs, builds
 # Canonical's ubuntu-core-24-amd64 and reads it with inspect image.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -21,10 +22,12 @@ mkdir stub
 cat >stub/ubuntu-image <<STUB
 #!/bin/sh
 printf '%s\n' "\$*" >"${work}/argv"
+mode="\$1"
 printf '%s\n' "\${#UBUNTU_STORE_AUTH}" >"${work}/authlen"
 [ "\${STUB_FAIL:-0}" = 1 ] && { echo "stub: failing" >&2; exit 3; }
 while [ \$# -gt 0 ]; do case "\$1" in -O) o="\$2"; shift ;; esac; shift; done
 mkdir -p "\$o"
+[ "\$mode" = classic ] && { echo desk >"\$o/desk.img"; echo extra >"\$o/extra.bin"; exit 0; }
 if [ -n "\${STUB_IMAGE:-}" ]; then cp "\${STUB_IMAGE}" "\$o/pc.img"; else echo pc >"\$o/pc.img"; fi
 [ "\${STUB_TWO:-0}" = 1 ] && echo boot >"\$o/boot.img"
 exit 0
@@ -107,6 +110,71 @@ if installed core; then
 else
 	ok "image: --user checks skipped (needs idiot+core)"
 fi
+
+# a classic image definition: checked without root, built through sudo (a
+# stub that records what it was asked to keep and runs the rest), the
+# named artifact written and the work directory removed
+cat >stub/sudo <<STUB
+#!/bin/sh
+while [ \$# -gt 0 ]; do
+	case "\$1" in
+	--preserve-env=*) printf '%s\n' "\${1#--preserve-env=}" >"${work}/kept" ;;
+	--) shift; break ;;
+	-*) ;;
+	*) break ;;
+	esac
+	shift
+done
+printf '%s\n' "\$*" >>"${work}/sudo.log"
+exec "\$@"
+STUB
+chmod +x stub/sudo
+mkdir -p gadget
+cat >desk.yaml <<'DEF'
+name: desk
+display-name: Desk
+architecture: amd64
+series: noble
+class: preinstalled
+gadget:
+  url: file://gadget
+  type: prebuilt
+model-assertion: file://desk.model
+rootfs:
+  seed:
+    urls: ["git://git.launchpad.net/~ubuntu-core-dev/ubuntu-seeds/+git/"]
+    names: [server]
+artifacts:
+  img:
+    - name: desk.img
+DEF
+o="$(idiot image check desk.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q 'no errors' && printf '%s' "${o}" | grep -q 'as root' &&
+	ok "image: check passes a classic definition and lists what runs as root" ||
+	fail "image: check: rc ${rc}, ${o}"
+sed 's/^architecture: amd64/architecture: arm64/' desk.yaml >arm.yaml
+o="$(idiot image check arm.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 1 ] && printf '%s' "${o}" | grep -q 'is for amd64' &&
+	ok "image: check refuses a model for another architecture" || fail "image: check arch: rc ${rc}, ${o}"
+rm -f argv sudo.log
+o="$(idiot image build desk.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q -e '--yes' && [ ! -e argv ] && [ ! -e sudo.log ] &&
+	ok "image: a classic build without a terminal needs --yes, before sudo" ||
+	fail "image: classic without --yes: rc ${rc}, ${o}"
+o="$(UBUNTU_STORE_AUTH=bare-classic-cred-value idiot image build --yes desk.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && [ "$(cat desk.img)" = desk ] && [ ! -e extra.bin ] &&
+	grep -q '^classic -O .*/out -w .*/work desk.yaml$' argv &&
+	! compgen -G '.idiot-image.*' >/dev/null &&
+	ok "image: a classic build runs ubuntu-image classic through sudo and writes the named artifact" ||
+	fail "image: classic build: rc ${rc}, $(cat argv 2>&1), ${o}"
+[ "$(cat kept)" = UBUNTU_STORE_AUTH ] && [ "$(cat authlen)" -eq 23 ] &&
+	! grep -q 'bare-classic-cred-value' argv sudo.log &&
+	ok "image: sudo keeps the credential by name; it is in no argument" ||
+	fail "image: classic credential: kept $(cat kept 2>&1), length $(cat authlen)"
+grep -q '^chown -h ' sudo.log && grep -q '^rm -rf --one-file-system -- ' sudo.log &&
+	ok "image: the artifact is handed back and the work directory removed through sudo" ||
+	fail "image: classic clean-up: $(cat sudo.log)"
+rm -f desk.img
 
 # a real build, when ubuntu-image can be installed here
 PATH="${real_path}"

@@ -279,8 +279,8 @@ ubuntu-image --classic`: a classic snap, which idiot can't bundle) as you,
 no root needed, with `UBUNTU_STORE_ID` and `UBUNTU_STORE_AUTH` as they are
 (`--cred <name>` gives it a saved credential, in its environment only).
 A gadget with several volumes gives `<model>-<volume>.img` each. It
-refuses unsigned drafts, classic models and an existing output, and warns
-when the model's store isn't the active one.
+refuses unsigned drafts, classic models (see below) and an existing
+output, and warns when the model's store isn't the active one.
 
 `--user <file>` seeds a signed system-user into a dangerous model's image
 (`systems/<label>/auto-import.assert`), checked against the model first,
@@ -303,6 +303,27 @@ there (a relative path is relative to the definition), and a
 another architecture. It then lists what a build would run or fetch as
 root: scripts, a git gadget, PPAs, a root filesystem tarball, seeds and
 any mirror that isn't Ubuntu's.
+
+```
+$ idiot image build desk.yaml                  # the artifacts the definition names (--cred, --yes)
+```
+
+`ubuntu-image classic` installs packages into a root filesystem, so it
+needs root. `image build` shows the same list, asks, and then runs it
+through `sudo` itself (your password is asked on the terminal; `--yes`
+skips idiot's question, not the list). sudo is asked to keep
+`UBUNTU_STORE_AUTH` and `UBUNTU_STORE_ID` by name, so a credential is
+never on a command line; a sudo policy that won't keep them stops the
+build. The artifacts are written to the current directory as yours, and
+root's work directory is removed. If a stopped build left something
+mounted in it, idiot removes nothing and names the mounts. A definition
+is as trusted as a script you run with sudo: read the list. A git gadget's
+build runs as root and sees the store credential.
+
+A model's options (`--snap`, `--channel`, `--validation`, `--user`, `-o`)
+are refused with a definition, which carries those itself. A classic
+model on its own isn't built: name it in the definition's
+`model-assertion`.
 
 ## VMs
 

@@ -102,6 +102,7 @@ command reference.
 | Switch credential / store / arch | `idiot auth use <name>`, `idiot store use <name>`, `idiot arch set <arch>` |
 | Whole setup at once | `idiot profile save <name>`, `idiot profile use <name>` |
 | A model to a running device | `idiot assertion new model` → `idiot assertion sign kiosk.json` → `idiot image build kiosk.model` (the host's `ubuntu-image`: `snap install ubuntu-image --classic`) → `idiot vm boot --detach kiosk.img` |
+| A classic Ubuntu image | `idiot image check desk.yaml` → `idiot image build desk.yaml` (runs `ubuntu-image classic` through sudo after showing what the definition runs as root; needs a terminal, or `--yes` and passwordless sudo) |
 | Boot a Core image | `idiot vm boot [--name <n>] [--tpm] <image>` (serial console on the terminal) |
 | Try a built snap in a VM | `idiot vm install ./app.snap` (or a store snap: `idiot vm install hello-world=edge`), then `idiot vm logs -f app` |
 | Save and roll back a VM | `idiot vm snapshot create --name a seeded`, `idiot vm snapshot restore --name a seeded` (VM stopped) |
