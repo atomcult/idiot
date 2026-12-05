@@ -16,9 +16,9 @@
 
 ## 3. Format and checks
 
-- [ ] 3.1 Derive a system-user's `format` in the last step before writing or signing, after the sheet and the editor; the live check no longer reports what that settles; refuse a format above snapd's highest. Verify with unit cases: `serials` added in the sheet, in the editor, and `format: "9"`
-- [ ] 3.2 Change the checks listed in "Checks that agree with snapd", each with a comment citing the snapd line; resolve `--set since=`/`until=` forms as the sheet does. Verify with one unit test per rule
-- [ ] 3.3 Run `make check` and `make test`; commit: `fix(assertion): check as snapd checks`
+- [x] 3.1 Derive a system-user's `format` in the last step before writing or signing, after the sheet and the editor; the live check no longer reports what that settles; refuse a format above snapd's highest. Verify with unit cases: `serials` added in the sheet, in the editor, and `format: "9"`
+- [x] 3.2 Change the checks listed in "Checks that agree with snapd", each with a comment citing the snapd line; resolve `--set since=`/`until=` forms as the sheet does. Verify with one unit test per rule
+- [x] 3.3 Run `make check` and `make test`; commit: `fix(assertion): check as snapd checks`
 
 ## 4. Every header in the sheet
 

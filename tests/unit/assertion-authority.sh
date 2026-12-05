@@ -3,8 +3,8 @@
 #
 # With no credential: authority-id is the brand given with --set, or the
 # brand typed at the prompt, and is never written empty. An authority-id
-# that isn't the brand is a warning from `assertion check`, not an
-# error; an empty one is an error. series is 16 in a new assertion, and
+# that isn't the account is a warning from `assertion check`, not an
+# error (and nothing at all for a system-user); an empty one is an error. series is 16 in a new assertion, and
 # another is an error from the check. Needs an idiot-helper whose check
 # warns (make install, or cargo build --release in tools/); skipped
 # without one.
@@ -25,8 +25,14 @@ unset UBUNTU_STORE_AUTH IDIOT_ACTIVE_CRED UBUNTU_STORE_ID
 other='{"type": "system-user", "authority-id": "canonical", "brand-id": "acme",
  "email": "a@example.com", "series": ["16"], "username": "alice",
  "since": "2026-12-05T00:00:00Z", "until": "2026-12-06T00:00:00Z"}'
+# a validation set signed by another account: the warning (a system-user
+# may be: its model's system-user-authority says who signs)
+vset='{"type": "validation-set", "authority-id": "canonical", "account-id": "acme",
+ "series": "16", "name": "base-set", "sequence": "1",
+ "timestamp": "2026-12-05T00:00:00Z",
+ "snaps": [{"name": "hello", "id": "mVyGrEwiqSi5PugCwyH7WgpoQLemtTd6"}]}'
 h="$(helper_path idiot-helper)" &&
-    printf '%s\n' "${other}" | "${h}" draft check - 2>/dev/null | grep -q '^warning	authority-id	' || {
+    printf '%s\n' "${vset}" | "${h}" draft check - 2>/dev/null | grep -q '^warning	authority-id	' || {
     skip "assertion authority: no idiot-helper whose check warns about another authority"
     exit 0
 }
@@ -68,7 +74,13 @@ fi
 printf '%s\n' "${other}" >"${t}/other.json"
 run assertion check "${t}/other.json" >/dev/null
 rc=$?
-[ "${rc}" -eq 0 ] && grep -q "authority-id.*isn't the brand ('canonical' isn't 'acme')" "${err}" &&
+[ "${rc}" -eq 0 ] && ! grep -q 'authority-id' "${err}" &&
+    ok "assertion check: a system-user signed by another account isn't remarked on" ||
+    fail "assertion check: a system-user's authority: rc ${rc}: $(cat "${err}")"
+printf '%s\n' "${vset}" >"${t}/vset.json"
+run assertion check "${t}/vset.json" >/dev/null
+rc=$?
+[ "${rc}" -eq 0 ] && grep -q "authority-id.*isn't the account ('canonical' isn't 'acme')" "${err}" &&
     grep -q 'snapd refuses to sign one today' "${err}" &&
     ok "assertion check: another authority is a warning, exit 0" ||
     fail "assertion check: another authority: rc ${rc}: $(cat "${err}")"

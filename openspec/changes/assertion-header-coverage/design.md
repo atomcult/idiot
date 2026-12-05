@@ -145,3 +145,18 @@ edit adds no `base` and no `distribution` either (a classic model that
 lists no snaps has neither, and snapd refuses a `distribution` there).
 Another base given on the edit is the one exception: its snaps and a
 grade are proposed as for a new model.
+
+**Format.** The sheet settles the format itself on every refresh, with
+the same rule as sh's `as_su_format`, so its live check has nothing to
+report and the row reads `1  for serials`. After the plain editor, sh
+reads the draft back, settles and rewrites it only when the format
+changed. A new draft's format is lowered again when the header that
+needed it goes; an edit keeps a higher format the assertion had (valid
+in snapd, and not idiot's to change).
+
+**Given times.** `--set since=`/`until=` are resolved only when they
+aren't an RFC 3339 time already, so a given time is written byte for
+byte.
+
+**Checks.** Beyond the listed rules, a classic snap must be in run mode
+alone (asserts/model.go:302-305), found beside the `classic` rule.

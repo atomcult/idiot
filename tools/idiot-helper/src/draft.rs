@@ -1385,7 +1385,26 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
     }
     only_series(o, &mut r);
     if o.contains_key("format") {
-        int_header(o, "format", &mut r);
+        // snap sign refuses a format above the highest it knows for the
+        // type (asserts/asserts.go:289, 1282-1284)
+        let max = max_format(ty);
+        if int_header(o, "format", &mut r).is_some_and(|f| f > max) {
+            r.error(
+                "format",
+                format!("can be at most {max} for a {ty}: the highest snapd knows"),
+            );
+        }
+    }
+    // a header snapd reads as a string can't be a list or a map
+    // (asserts/headers.go checkNotEmptyString and friends)
+    for h in headers(ty) {
+        let scalar = matches!(
+            h.kind,
+            HKind::Str | HKind::Int | HKind::Bool | HKind::Choice(_) | HKind::Account | HKind::Time
+        );
+        if scalar && matches!(o.get(h.name), Some(Value::Array(_) | Value::Object(_))) {
+            r.error(h.name, "must be a string, not a list or a map");
+        }
     }
     if o.contains_key("revision") {
         int_header(o, "revision", &mut r);
@@ -1398,6 +1417,149 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
         _ => check_validation_set(o, &mut r),
     }
     Ok(r.0)
+}
+
+/// The highest format snapd knows for a type (asserts/asserts.go:285-292):
+/// 2 for a system-user, 0 for the others idiot writes.
+pub fn max_format(ty: &str) -> i64 {
+    match ty {
+        "system-user" => 2,
+        _ => 0,
+    }
+}
+
+/// A mode's name, as snapd's validSnapMode has it (asserts/model.go:185).
+fn valid_mode(m: &str) -> bool {
+    m.len() >= 2
+        && m.as_bytes()[0].is_ascii_lowercase()
+        && m.bytes().all(|b| b.is_ascii_lowercase() || b == b'-')
+}
+
+/// An old-format model's gadget or kernel: a snap name, or name=track
+/// (asserts/model.go:413-447).
+fn check_snap_with_track(o: &Map<String, Value>, h: &str, r: &mut Report) {
+    let Some(v) = s(o, h) else { return };
+    let (name, track) = match v.split_once('=') {
+        Some((n, t)) => (n, Some(t)),
+        None => (v, None),
+    };
+    if !valid_snap_name(name) {
+        r.error(h, format!("'{name}' isn't a snap name"));
+    }
+    match track {
+        Some(t) if t.contains('/') => r.error(
+            h,
+            format!("takes a track alone after '=' (e.g. {name}=18), not '{t}'"),
+        ),
+        Some(t) if ["stable", "candidate", "beta", "edge", ""].contains(&t) => r.error(
+            h,
+            format!("takes a track after '=' (e.g. {name}=18), not '{t}'"),
+        ),
+        _ => {}
+    }
+}
+
+/// An old-format model's required-snaps: snap names
+/// (asserts/model.go:1172-1182).
+fn check_required_snaps(o: &Map<String, Value>, r: &mut Report) {
+    if !o.contains_key("required-snaps") {
+        return;
+    }
+    for n in str_list(o, "required-snaps", r) {
+        if !valid_snap_name(&n) {
+            r.error("required-snaps", format!("'{n}' isn't a snap name"));
+        }
+    }
+}
+
+/// A model snap's modes: a list of mode names (asserts/model.go:200-218).
+/// Those the snap is in, for its components: run alone when none are given.
+fn snap_modes(e: &Map<String, Value>, at: &str, r: &mut Report) -> Vec<String> {
+    let modes = match e.get("modes") {
+        None => Vec::new(),
+        Some(Value::Array(a)) => a
+            .iter()
+            .filter_map(|v| v.as_str().map(String::from))
+            .collect(),
+        Some(_) => {
+            r.error(at, "must be a list of modes");
+            Vec::new()
+        }
+    };
+    for m in &modes {
+        if !valid_mode(m) {
+            r.error(
+                at,
+                format!("'{m}' isn't a mode: lowercase letters and '-' (e.g. run, ephemeral)"),
+            );
+        }
+    }
+    if modes.is_empty() {
+        vec!["run".into()]
+    } else {
+        modes
+    }
+}
+
+/// A model snap's components (asserts/model.go:341-409): each a presence,
+/// or a map of presence and modes within the snap's own modes.
+fn check_model_components(snap: &str, c: &Value, modes: &[String], r: &mut Report) {
+    let Some(map) = c.as_object() else {
+        r.error(
+            &format!("snaps[{snap}].components"),
+            "must be a map of components",
+        );
+        return;
+    };
+    for (name, comp) in map {
+        let at = format!("snaps[{snap}].components.{name}");
+        if !valid_snap_name(name) {
+            r.error(&at, format!("'{name}' isn't a component name"));
+        }
+        let presence = match comp {
+            Value::String(p) => Some(p.as_str()),
+            Value::Object(f) => {
+                for k in f.keys() {
+                    if k != "presence" && k != "modes" {
+                        r.error(
+                            &format!("{at}.{k}"),
+                            "isn't a key of a component: presence and modes are",
+                        );
+                    }
+                }
+                if f.contains_key("modes") {
+                    let mat = format!("{at}.modes");
+                    for m in snap_modes(f, &mat, r) {
+                        if !modes.contains(&m) {
+                            r.error(
+                                &mat,
+                                format!("'{m}' isn't one of {snap}'s modes ({})", modes.join(", ")),
+                            );
+                        }
+                    }
+                }
+                if !f.contains_key("presence") {
+                    r.error(
+                        &format!("{at}.presence"),
+                        "is required (required or optional)",
+                    );
+                }
+                s(f, "presence")
+            }
+            _ => {
+                r.error(&at, "must be a presence or a map of presence and modes");
+                continue;
+            }
+        };
+        if let Some(p) = presence {
+            if p != "required" && p != "optional" {
+                r.error(
+                    &format!("{at}.presence"),
+                    format!("must be required or optional, not '{p}'"),
+                );
+            }
+        }
+    }
 }
 
 /// `series` is 16 in every assertion that has one (a system-user's is the
@@ -1496,6 +1658,10 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
                 need(o, h, r);
             }
         }
+        for h in ["gadget", "kernel"] {
+            check_snap_with_track(o, h, r);
+        }
+        check_required_snaps(o, r);
         return;
     };
     for h in ["gadget", "kernel", "required-snaps"] {
@@ -1622,6 +1788,7 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
             ),
             _ => {}
         }
+        let modes = snap_modes(e, &at("modes"), r);
         if e.contains_key("modes") && essential {
             r.error(
                 &at("modes"),
@@ -1638,15 +1805,33 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
                 Err(m) => r.error(&at("default-channel"), m),
             }
         }
-        if s(e, "classic") == Some("true") {
-            if !classic {
-                r.error(
-                    &at("classic"),
-                    "only a classic model can have classic snaps",
-                );
-            } else if ty != "app" {
-                r.error(&at("classic"), "only an app snap can be classic");
+        // asserts/model.go:293-306
+        match s(e, "classic") {
+            Some("true") => {
+                if !classic {
+                    r.error(
+                        &at("classic"),
+                        "only a classic model can have classic snaps",
+                    );
+                } else if ty != "app" {
+                    r.error(&at("classic"), "only an app snap can be classic");
+                } else if modes != ["run"] {
+                    r.error(&at("classic"), "a classic snap is in run mode alone");
+                }
             }
+            Some("false") | None => {}
+            Some(c) => r.error(
+                &at("classic"),
+                format!("must be 'true' or 'false', not '{c}'"),
+            ),
+        }
+        if let Some(c) = e.get("components") {
+            let modes = if essential {
+                vec!["run".to_string(), "ephemeral".to_string()]
+            } else {
+                modes
+            };
+            check_model_components(name, c, &modes, r);
         }
     }
     if classic && !kernels.is_empty() && gadgets.is_empty() {
@@ -1682,7 +1867,7 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
         }
     }
     if let Some(vs) = o.get("validation-sets") {
-        check_model_validation_sets(vs, r);
+        check_model_validation_sets(vs, brand.as_deref().unwrap_or_default(), r);
     }
     for h in ["serial-authority", "system-user-authority"] {
         match o.get(h) {
@@ -1693,7 +1878,7 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
     }
 }
 
-fn check_model_validation_sets(vs: &Value, r: &mut Report) {
+fn check_model_validation_sets(vs: &Value, brand: &str, r: &mut Report) {
     let Some(list) = vs.as_array() else {
         r.error("validation-sets", "must be a list of validation sets");
         return;
@@ -1720,10 +1905,18 @@ fn check_model_validation_sets(vs: &Value, r: &mut Report) {
         } else if !dashed_name(name, false) {
             r.error(&at("name"), format!("'{name}' isn't a validation set name"));
         }
-        let acct = s(e, "account-id").unwrap_or_default();
-        if acct.is_empty() {
-            r.error(&at("account-id"), "is required");
-        }
+        // left out, it is the brand's (asserts/model.go:874-885)
+        let acct = match s(e, "account-id") {
+            Some("") => {
+                r.error(
+                    &at("account-id"),
+                    "is empty: leave it out for the brand's own",
+                );
+                brand
+            }
+            Some(a) => a,
+            None => brand,
+        };
         let key = format!("{acct}/{name}");
         if seen.contains(&key) {
             r.error(&at("name"), format!("{key} is listed twice"));
@@ -1751,8 +1944,9 @@ fn check_model_validation_sets(vs: &Value, r: &mut Report) {
 }
 
 fn check_system_user(o: &Map<String, Value>, r: &mut Report) {
-    let brand = need(o, "brand-id", r);
-    other_authority(o, "brand", brand.as_deref(), r);
+    // another account may sign a brand's system-user: the model's
+    // system-user-authority says which (asserts/system_user.go:250-252)
+    need(o, "brand-id", r);
     if let Some(e) = need(o, "email", r) {
         if !valid_email(&e) {
             r.error("email", format!("'{e}' isn't an RFC 5322 email address"));
@@ -1911,7 +2105,15 @@ fn check_confdb_control(o: &Map<String, Value>, r: &mut Report) {
             r.error("brand-id", format!("'{b}' isn't an account ID"));
         }
     }
-    need(o, "model", r);
+    // asserts/confdb.go:186
+    if let Some(m) = need(o, "model", r) {
+        if !dashed_name(&m, true) {
+            r.error(
+                "model",
+                format!("'{m}' isn't a model name: letters and digits, single '-' between them"),
+            );
+        }
+    }
     if let Some(sn) = need(o, "serial", r) {
         let ok = sn.as_bytes().first().is_some_and(u8::is_ascii_alphanumeric)
             && sn.as_bytes().last().is_some_and(u8::is_ascii_alphanumeric)
@@ -2142,7 +2344,17 @@ fn check_vs_components(snap: &str, c: &Value, snap_rev: bool, r: &mut Report) {
         let at = format!("snaps[{snap}].components.{name}");
         let (presence, rev) = match comp {
             Value::String(p) => (p.as_str(), None),
-            Value::Object(o) => (s(o, "presence").unwrap_or("required"), s(o, "revision")),
+            // a map names its presence (asserts/validation_set.go:63-72, 186)
+            Value::Object(o) => {
+                if !o.contains_key("presence") {
+                    r.error(
+                        &format!("{at}.presence"),
+                        "is required (required, optional or invalid)",
+                    );
+                    continue;
+                }
+                (s(o, "presence").unwrap_or_default(), s(o, "revision"))
+            }
             _ => {
                 r.error(&at, "must be a presence or an object");
                 continue;
@@ -2726,13 +2938,18 @@ mod tests {
     #[test]
     fn another_authority_is_a_warning() {
         let su = json!({"type": "system-user", "authority-id": "abc", "brand-id": "abc"});
+        let mut empty = su.clone();
+        empty["authority-id"] = json!("");
+        assert!(has(&errors(empty), "authority-id", "is empty"));
         let schema = json!({"type": "confdb-schema", "authority-id": "abc", "account-id": "abc"});
-        for (mut d, what) in [
-            (model(), "brand"),
-            (su, "brand"),
-            (vset(), "account"),
-            (schema, "account"),
-        ] {
+        // a system-user may be signed by another account: no warning
+        let mut other = su.clone();
+        other["authority-id"] = json!("someone-else");
+        assert!(!check(&obj(other))
+            .unwrap()
+            .iter()
+            .any(|p| p.at == "authority-id"));
+        for (mut d, what) in [(model(), "brand"), (vset(), "account"), (schema, "account")] {
             d["authority-id"] = json!("someone-else");
             let all = check(&obj(d.clone())).unwrap();
             let at: Vec<&Problem> = all.iter().filter(|p| p.at == "authority-id").collect();
@@ -3044,6 +3261,131 @@ mod tests {
     }
 
     #[test]
+    fn a_validation_set_without_an_account() {
+        let mut m = model();
+        m["validation-sets"] = json!([{"name": "base-set", "mode": "enforce"}]);
+        assert!(errors(m.clone()).is_empty(), "{:?}", errors(m));
+        // twice the brand's, once named and once not
+        let brand = m["brand-id"].clone();
+        m["validation-sets"] = json!([
+            {"name": "base-set", "mode": "enforce"},
+            {"account-id": brand, "name": "base-set", "mode": "enforce"}
+        ]);
+        assert!(has(&errors(m), "validation-sets[base-set].name", "twice"));
+    }
+
+    #[test]
+    fn model_snap_modes_classic_and_components() {
+        let with = |f: &str, v: Value| {
+            let mut m = model();
+            let mut e =
+                json!({"name": "hello", "id": "mVyGrEwiqSi5PugCwyH7WgpoQLemtTd6", "type": "app"});
+            e[f] = v;
+            m["snaps"].as_array_mut().unwrap().push(e);
+            errors(m)
+        };
+        assert!(with("modes", json!(["run", "ephemeral"])).is_empty());
+        assert!(has(
+            &with("modes", json!(["Run"])),
+            "snaps[hello].modes",
+            "isn't a mode"
+        ));
+        assert!(has(
+            &with("modes", json!("run")),
+            "snaps[hello].modes",
+            "list of modes"
+        ));
+        assert!(has(
+            &with("classic", json!("yes")),
+            "snaps[hello].classic",
+            "'true' or 'false'"
+        ));
+        assert!(with("components", json!({"extra": "optional"})).is_empty());
+        assert!(with(
+            "components",
+            json!({"extra": {"presence": "required", "modes": ["run"]}})
+        )
+        .is_empty());
+        assert!(has(
+            &with(
+                "components",
+                json!({"extra": {"presence": "optional", "colour": "red"}})
+            ),
+            "snaps[hello].components.extra.colour",
+            "isn't a key of a component"
+        ));
+        assert!(has(
+            &with("components", json!({"extra": {"modes": ["run"]}})),
+            "snaps[hello].components.extra.presence",
+            "is required"
+        ));
+        assert!(has(
+            &with(
+                "components",
+                json!({"extra": {"presence": "optional", "modes": ["recover"]}})
+            ),
+            "snaps[hello].components.extra.modes",
+            "isn't one of hello's modes"
+        ));
+        assert!(has(
+            &with("components", json!({"extra": "invalid"})),
+            "snaps[hello].components.extra.presence",
+            "required or optional"
+        ));
+    }
+
+    #[test]
+    fn old_format_snaps() {
+        let old = |h: &str, v: Value| {
+            let mut m = json!({"type": "model", "authority-id": "abc", "brand-id": "abc", "series": "16",
+                "model": "old", "architecture": "amd64", "gadget": "pc=18", "kernel": "pc-kernel",
+                "timestamp": "2024-01-01T00:00:00+00:00"});
+            m[h] = v;
+            errors(m)
+        };
+        assert!(old("required-snaps", json!(["hello"])).is_empty());
+        assert!(has(
+            &old("gadget", json!("pc=18/stable")),
+            "gadget",
+            "a track alone"
+        ));
+        assert!(has(
+            &old("kernel", json!("pc-kernel=edge")),
+            "kernel",
+            "takes a track"
+        ));
+        assert!(has(
+            &old("gadget", json!("PC")),
+            "gadget",
+            "isn't a snap name"
+        ));
+        assert!(has(
+            &old("required-snaps", json!(["Hello"])),
+            "required-snaps",
+            "isn't a snap name"
+        ));
+    }
+
+    #[test]
+    fn formats_and_string_headers() {
+        let mut u = user();
+        u["format"] = json!("9");
+        assert!(has(&errors(u), "format", "at most 2"));
+        let mut m = model();
+        m["format"] = json!("1");
+        assert!(has(&errors(m), "format", "at most 0"));
+        let mut m = model();
+        m["store"] = json!(["a-store"]);
+        assert!(has(&errors(m), "store", "must be a string"));
+        let mut m = model();
+        m["display-name"] = json!(["Kiosk"]);
+        assert!(has(&errors(m), "display-name", "must be a string"));
+        let mut c = control();
+        c["model"] = json!("not a model");
+        assert!(has(&errors(c), "model", "isn't a model name"));
+    }
+
+    #[test]
     fn validation_set_components() {
         let with = |comps: Value, rev: bool| {
             let mut v = vset();
@@ -3074,9 +3416,18 @@ mod tests {
             "presence is invalid"
         ));
         assert!(has(
-            &with(json!({"extra": {"revision": "3"}}), false),
+            &with(
+                json!({"extra": {"presence": "required", "revision": "3"}}),
+                false
+            ),
             "snaps[core24].components.extra.revision",
             "core24 has no revision"
+        ));
+        // a map names its presence
+        assert!(has(
+            &with(json!({"extra": {"revision": "3"}}), true),
+            "snaps[core24].components.extra.presence",
+            "is required"
         ));
         assert!(has(
             &with(json!({"extra": "sometimes"}), false),

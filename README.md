@@ -695,7 +695,13 @@ offers the same, in fzf). `authority-id` is never asked for: it follows
 the brand (or account), shown as `same as brand-id`. To give another,
 pass `--set authority-id=<id>` or set it in the editor (`e`); `d` on its
 row makes it follow again. `assertion check` only warns about one that
-isn't the brand: snapd refuses to sign one today. The sheet
+isn't the brand: snapd refuses to sign one today (a system-user is the
+exception: its model's `system-user-authority` says which accounts may
+sign one, so nothing is said). A system-user's `format` is never yours to
+work out: it is the lowest its headers need (1 with `serials`, 2 with
+`user-presence`), settled after the sheet and after the editor, unless
+you `--set format=`. `--set since=` takes a date and `--set until=` a
+date or a length (`30d`), as the sheet's rows do. The sheet
 opens straight away, without waiting for the store: the snaps it
 proposes are looked up in the background, one after another on one
 connection, while you edit, and filled in when you write (the sheet opens

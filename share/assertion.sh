@@ -961,6 +961,7 @@ as_build() {
         # shellcheck disable=SC2016 # $1 is the editor's shell's
         sh -c "${_ab_ed}"' "$1"' sh "${work}/draft.json" </dev/tty >/dev/tty ||
             say "${YELLOW}!${RESET} the editor exited with an error"
+        as_su_reformat
         as_check "${work}/draft.json" && return 0
         as_ask "The draft has errors (above). Edit again? [Y/n]" ''
         case "${answer}" in
@@ -1557,8 +1558,10 @@ as_system_user_headers() {
 as_su_times() {
     as_until_for=''
     _ast_ago="$("$(helper idiot-helper)" draft time now -1h)" || exit 1
+    as_given_when since now
     as_header since "Valid from" "${_ast_ago}" 1 now
     _ast_s="$(as_get since)"
+    as_given_when until "${_ast_s}"
     if [ -n "${as_for:-}" ]; then
         _ast_u="$(as_when "${_ast_s}" "${as_for}")" || exit 1
         as_unset until
@@ -1574,17 +1577,57 @@ as_su_times() {
     as_until_set="$(as_get until || :)"
 }
 
-# A system-user's format: raised to what its headers need, unless given.
+# --set since=/until= take what the sheet takes: a given header $1 that
+# isn't an RFC 3339 time already (a date, or a length counted from $2:
+# now, or since) becomes one. Dies saying what it takes.
+as_given_when() {
+    as_is_given "${1}" || return 0
+    _agw_v="$(as_get "${1}" || :)"
+    case "${_agw_v}" in
+    '' | *T*:*) return 0 ;;
+    esac
+    _agw_t="$(as_when "${2}" "${_agw_v}" 2>"${work}/when.err")" ||
+        die "--set ${1}=${_agw_v}: $(sed 's/^idiot-helper draft: //' "${work}/when.err")"
+    as_unset "${1}"
+    as_set "${1}" "${_agw_t}"
+}
+
+# A system-user's format follows its headers, unless given: raised to
+# what they need (2 for user-presence, 1 for serials), and for a new
+# draft lowered again when they go (an edit keeps a higher one the
+# assertion had). Run after the prompts, after the sheet and after the
+# editor, so the check never reports what this settles.
 as_su_format() {
     as_is_given format && return 0
     _ash_f="$(as_get format || printf 0)"
-    if as_has user-presence && [ "${_ash_f}" -lt 2 ] 2>/dev/null; then
-        as_unset format
-        as_set format 2
-    elif as_has serials && [ "${_ash_f}" -lt 1 ] 2>/dev/null; then
-        as_unset format
-        as_set format 1
+    case "${_ash_f}" in
+    '' | *[!0-9]*) return 0 ;;
+    esac
+    _ash_need=0
+    if as_has user-presence; then
+        _ash_need=2
+    elif as_has serials; then
+        _ash_need=1
     fi
+    if [ "${_ash_f}" -lt "${_ash_need}" ] ||
+        { [ "${as_mode:-new}" != edit ] && [ "${_ash_f}" -gt "${_ash_need}" ]; }; then
+        as_unset format
+        [ "${_ash_need}" -eq 0 ] || as_set format "${_ash_need}"
+    fi
+}
+
+# After the editor: a system-user draft that still reads gets its format
+# settled (as_su_format) and is written again when that changed it. One
+# that doesn't read is left for the check to describe.
+as_su_reformat() {
+    [ "${as_type:-}" = system-user ] || return 0
+    as_is_given format && return 0
+    _asr_h="$(helper idiot-helper)" || exit 1
+    "${_asr_h}" draft read "${work}/draft.json" >"${work}/edited.read" 2>/dev/null || return 0
+    sed '/^[to]\t/d' "${work}/edited.read" >"${as_rec}"
+    _asr_was="$(as_get format || :)"
+    as_su_format
+    [ "$(as_get format || :)" = "${_asr_was}" ] || as_draft_write system-user check
 }
 
 # A new validation set is a new sequence or a new revision of the

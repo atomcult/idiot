@@ -74,3 +74,48 @@ rc=$?
 [ "${rc}" -ne 0 ] && grep -q 'is for a system-user' "${err}" &&
     ok "assertion times: --for on a model fails" ||
     fail "assertion times: --for on a model: rc ${rc}, $(head -n 1 "${err}")"
+
+# --set since=/until= take a date or (until) a length, as the sheet does
+d="$(new system-user --set since=2026-12-01 --set until=30d)"
+s="$(printf '%s\n' "${d}" | field since)"
+u="$(printf '%s\n' "${d}" | field until)"
+[ -n "${s}" ] && [ -n "${u}" ] && [ $(($(secs "${u}") - $(secs "${s}"))) -eq 2592000 ] &&
+    ok "assertion times: --set since=<date> and until=<length> become times" ||
+    fail "assertion times: --set since=2026-12-01 until=30d: '${s}' '${u}' $(head -n 1 "${err}")"
+d="$(new system-user --set since=2026-12-01T10:00:00Z --set until=2026-12-02T10:00:00+00:00)"
+[ "$(printf '%s\n' "${d}" | field since)" = 2026-12-01T10:00:00Z ] &&
+    [ "$(printf '%s\n' "${d}" | field until)" = 2026-12-02T10:00:00+00:00 ] &&
+    ok "assertion times: a given RFC 3339 time is written as given" ||
+    fail "assertion times: given times rewritten: $(printf '%s\n' "${d}" | field until)"
+out="$(new system-user --set until=someday)"
+rc=$?
+[ "${rc}" -ne 0 ] && [ -z "${out}" ] && grep -q -- "--set until=someday" "${err}" &&
+    ok "assertion times: --set until=<neither> fails naming it" ||
+    fail "assertion times: until=someday: rc ${rc}, $(head -n 1 "${err}")"
+
+# format: the lowest its headers need, also after the editor
+d="$(new system-user --add models=kiosk --add serials=0001)"
+[ "$(printf '%s\n' "${d}" | field format)" = 1 ] &&
+    ok "assertion format: serials give format 1" ||
+    fail "assertion format: serials: $(printf '%s\n' "${d}" | field format) $(head -n 1 "${err}")"
+d="$(new system-user --set user-presence=until-expiration)"
+[ "$(printf '%s\n' "${d}" | field format)" = 2 ] &&
+    ok "assertion format: user-presence gives format 2" ||
+    fail "assertion format: user-presence: $(printf '%s\n' "${d}" | field format) $(head -n 1 "${err}")"
+if command -v script >/dev/null 2>&1; then
+    # an editor that adds user-presence; the prompts are all answered by Enter
+    cat >"${TMPDIR}/ed" <<'ED'
+#!/bin/sh
+sed -i 's/^  "username": /  "user-presence": "until-expiration",\n  "username": /' "$1"
+ED
+    chmod +x "${TMPDIR}/ed"
+    : >"${ef}"
+    rm -f "${TMPDIR}/ed.json"
+    cmd="EDITOR='${TMPDIR}/ed' IDIOT_UI=plain IDIOT_EVAL_FILE='${ef}' IDIOT_SHELL=bash '${ROOT}/idiot' assertion new system-user -o '${TMPDIR}/ed.json' --set email=a@example.com --set username=alice --set brand-id=acme --set password= --add models=kiosk"
+    printf '\n\n\n\n\n\n\n\n' | script -qfec "${cmd}" /dev/null >"${TMPDIR}/ed.tty" 2>&1
+    [ "$(field format <"${TMPDIR}/ed.json" 2>/dev/null)" = 2 ] &&
+        ok "assertion format: user-presence added in the editor gives format 2" ||
+        fail "assertion format: after the editor: $(tail -n 4 "${TMPDIR}/ed.tty" | tr '\r\n' '  ')"
+else
+    skip "assertion format: after the editor (no script)"
+fi

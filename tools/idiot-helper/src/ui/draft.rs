@@ -697,7 +697,48 @@ impl Sheet {
     }
 
     /// The rows, and the problems, after a change.
+    /// The format a system-user's headers need, and the header that needs
+    /// it (the table's: 1 for serials, 2 for user-presence).
+    fn format_need(&self) -> (u8, &'static str) {
+        let of = |h: &str| d::header("system-user", h).map_or(0, |h| h.format);
+        if self.draft.get("user-presence").is_some() {
+            (of("user-presence"), "user-presence")
+        } else if matches!(self.draft.get("serials"), Some(HVal::L(l)) if !l.is_empty()) {
+            (of("serials"), "serials")
+        } else {
+            (0, "")
+        }
+    }
+
+    /// A system-user's format follows its headers, unless it was given:
+    /// raised to what they need, and for a new draft lowered again when
+    /// they go (an edit keeps a higher one the assertion had). The same
+    /// rule as sh's as_su_format, so the live check has nothing to say
+    /// that writing would settle.
+    fn settle_format(&mut self) {
+        if self.draft.ty != "system-user" || self.given.contains("format") {
+            return;
+        }
+        let have = match self.draft.get("format") {
+            None => 0,
+            Some(HVal::S(f)) => match f.parse::<u8>() {
+                Ok(n) => n,
+                Err(_) => return,
+            },
+            Some(_) => return,
+        };
+        let need = self.format_need().0;
+        if have < need || (!self.edit && have > need) {
+            if need == 0 {
+                self.draft.headers.retain(|(k, _)| k != "format");
+            } else {
+                self.draft.set_str("format", &need.to_string());
+            }
+        }
+    }
+
     fn refresh(&mut self) {
+        self.settle_format();
         let ty = self.draft.ty.clone();
         let mut rows: Vec<Row> = Vec::new();
         let classic = self.draft.scalar("classic") == Some("true");
@@ -1165,6 +1206,12 @@ impl Sheet {
         }
         if h == "series" && self.read_only(h) {
             return Some("the only series".into());
+        }
+        if h == "format" && self.ty() == "system-user" && !self.given.contains(h) {
+            let (need, why) = self.format_need();
+            if need > 0 && self.draft.scalar(h) == Some(need.to_string().as_str()) {
+                return Some(format!("for {why}"));
+            }
         }
         if self.read_only(h) {
             return Some("set when writing".into());
@@ -3512,6 +3559,44 @@ mod tests {
         s.until_len = Some(86400);
         s.refresh();
         s
+    }
+
+    #[test]
+    fn the_format_follows_the_headers() {
+        let mut s = user_sheet();
+        assert!(s.draft.get("format").is_none());
+        s.draft.set("serials", Some(HVal::L(vec!["0001".into()])));
+        s.refresh();
+        assert_eq!(s.draft.scalar("format"), Some("1"));
+        assert!(
+            !s.problems.iter().any(|p| p.at == "format"),
+            "{:?}",
+            s.problems.iter().map(|p| &p.msg).collect::<Vec<_>>()
+        );
+        let out = screen(&mut s, 100, 40);
+        let row = out.lines().find(|l| l.contains("format ")).unwrap_or("");
+        assert!(row.contains('1') && row.contains("for serials"), "{out}");
+        s.draft.set_str("user-presence", "until-expiration");
+        s.refresh();
+        assert_eq!(s.draft.scalar("format"), Some("2"));
+        // a new draft's format goes when what needed it goes
+        s.draft
+            .headers
+            .retain(|(k, _)| k != "user-presence" && k != "serials");
+        s.refresh();
+        assert!(s.draft.get("format").is_none());
+        // an edit keeps the format the assertion had
+        s.edit = true;
+        s.draft.set_str("format", "2");
+        s.refresh();
+        assert_eq!(s.draft.scalar("format"), Some("2"));
+        // a given one is the user's
+        let mut g = user_sheet();
+        g.given.insert("format".into());
+        g.draft.set("serials", Some(HVal::L(vec!["0001".into()])));
+        g.refresh();
+        assert!(g.draft.get("format").is_none());
+        assert!(g.problems.iter().any(|p| p.at == "format"));
     }
 
     #[test]
