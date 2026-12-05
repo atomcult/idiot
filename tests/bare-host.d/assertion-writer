@@ -133,6 +133,21 @@ grep -q '"sequence": "1"' bare-host-set-1.json &&
 	grep -qE '"revision": "[0-9]+"' bare-host-set-1.json &&
 	ok "assertion new validation-set: sequence 1, a revision from the channel" ||
 	fail "assertion new validation-set: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+grep -q 'bare-host-set: sequence 1 (the store has no abcDEF123/bare-host-set)' "${work}/err" &&
+	! grep -q '"revision": "[0-9]*",*$' <(sed '/"snaps"/,$d' bare-host-set-1.json) &&
+	ok "assertion new validation-set: says it wrote sequence 1 for a name the store hasn't got, no revision header" ||
+	fail "assertion new validation-set: what was written: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+
+# authority-id follows the account with no credential, and another one is
+# only warned about
+grep -q '"authority-id": "abcDEF123"' kiosk.json && grep -q '"authority-id": "abcDEF123"' bare-host-set-1.json &&
+	ok "assertion new: with no credential, authority-id is the brand or account given" ||
+	fail "assertion new: authority-id: $(grep authority-id kiosk.json bare-host-set-1.json | tr '\n' ' ')"
+sed 's|"authority-id": "abcDEF123"|"authority-id": "canonical"|' kiosk.json >other-authority.json
+idiot assertion check other-authority.json 2>"${work}/err" && _rc=0 || _rc=$?
+[ "${_rc}" -eq 0 ] && grep -q "isn't the brand ('canonical' isn't 'abcDEF123')" "${work}/err" &&
+	ok "assertion check: another authority-id is a warning, exit 0" ||
+	fail "assertion check: another authority: rc ${_rc}, $(cat "${work}/err")"
 
 # snapf <draft> <snap> <field>: that snap entry's field (empty when absent)
 snapf() {
