@@ -134,6 +134,28 @@ pub fn text_pane(title: Line<'static>, t: Theme) -> Block<'static> {
     pane(title, t, false).padding(Padding::horizontal(1))
 }
 
+/// What a sheet shows for an optional value that isn't set.
+pub const UNSET: &str = "–";
+
+/// A section's row in a sheet: its title, then a rule to `width` that
+/// carries `note` (the columns of the rows below), so sections read apart
+/// without blank rows.
+pub fn section(title: &str, note: &str, width: usize, t: Theme) -> Vec<Span<'static>> {
+    let mut spans = vec![Span::styled(title.to_string(), t.heading())];
+    let mut used = title.chars().count() + 1;
+    spans.push(Span::raw(" "));
+    if !note.is_empty() {
+        spans.push(Span::styled("── ", t.dim()));
+        spans.push(Span::styled(format!("{note} "), t.dim()));
+        used += note.chars().count() + 4;
+    }
+    spans.push(Span::styled(
+        "─".repeat(width.saturating_sub(used)),
+        t.dim(),
+    ));
+    spans
+}
+
 /// One row of a list: its key (what Enter opens), how it is shown, and its
 /// text for filtering.
 #[derive(Clone, Debug)]

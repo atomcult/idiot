@@ -1556,7 +1556,7 @@ impl Sheet {
                         } else if self.required_here(h) {
                             "(required)"
                         } else {
-                            "(empty)"
+                            widgets::UNSET
                         };
                         spans.push(Span::styled(what, t.dim()));
                     }
@@ -1587,16 +1587,17 @@ impl Sheet {
                 }
             }
             Row::SnapsHead => {
-                spans.push(Span::styled(
-                    format!("Snaps ({})", self.draft.snaps.len()),
-                    t.bold(),
-                ));
                 let cols = if self.ty() == "model" {
-                    "   name / channel / type"
+                    "name / channel / type"
                 } else {
-                    "   name / presence / revision"
+                    "name / presence / revision"
                 };
-                spans.push(Span::styled(cols, t.dim()));
+                spans.extend(widgets::section(
+                    &format!("Snaps ({})", self.draft.snaps.len()),
+                    cols,
+                    width.saturating_sub(3),
+                    t,
+                ));
             }
             Row::Snap(name) => {
                 let Some(s) = self.draft.snap(name) else {
@@ -1612,11 +1613,11 @@ impl Sheet {
                         spans.push(Span::styled(" *", t.dim()));
                         used += 2;
                     }
-                    spans.push(Span::raw(" ".repeat(22usize.saturating_sub(used) + 1)));
+                    spans.push(Span::raw(" ".repeat(20usize.saturating_sub(used) + 1)));
                     let ch = s.get("default-channel").unwrap_or("-");
-                    spans.push(Span::raw(format!("{ch:<16} ")));
+                    spans.push(Span::raw(format!("{ch:<14} ")));
                     match (pending, s.get("type")) {
-                        (true, _) => spans.push(Span::styled("filled in when writing", t.dim())),
+                        (true, _) => spans.push(Span::styled("filled on write", t.dim())),
                         // snapd's type is its name: nothing to add
                         (false, Some(ty)) if ty != name => {
                             spans.push(Span::styled(ty.to_string(), t.dim()))
@@ -1624,7 +1625,7 @@ impl Sheet {
                         _ => {}
                     }
                 } else {
-                    spans.push(Span::styled(format!("  {name:<22} "), t.accent()));
+                    spans.push(Span::styled(format!("  {name:<20} "), t.accent()));
                     let presence = s.get("presence").unwrap_or("required");
                     spans.push(Span::raw(format!("{presence:<10} ")));
                     match self.pending.get(name) {
@@ -1635,9 +1636,7 @@ impl Sheet {
                             ),
                             t.dim(),
                         )),
-                        None if pending => {
-                            spans.push(Span::styled("filled in when writing", t.dim()))
-                        }
+                        None if pending => spans.push(Span::styled("filled on write", t.dim())),
                         None => spans.push(Span::styled(
                             s.get("revision").unwrap_or("any revision").to_string(),
                             t.dim(),
@@ -4034,7 +4033,7 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
         s.refresh();
         assert_eq!(s.blocking(), 0, "the lookups may settle: {:?}", s.problems);
         let out = screen(&mut s, 100, 30);
-        assert!(out.contains("filled in wh"), "{out}");
+        assert!(out.contains("filled on write"), "{out}");
         let r = s.result();
         assert!(r.contains("snap\tpc\t26/stable\tnew\n"), "{r}");
         assert!(r.contains("snap\tconsole-conf\t26/stable\tnew\n"), "{r}");

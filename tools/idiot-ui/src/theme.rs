@@ -30,6 +30,11 @@ impl Theme {
         self.fg(Color::Cyan)
     }
 
+    /// A section's title inside a sheet (help's headings are bold blue too).
+    pub fn heading(self) -> Style {
+        self.fg(Color::Blue).add_modifier(Modifier::BOLD)
+    }
+
     pub fn bold(self) -> Style {
         Style::new().add_modifier(Modifier::BOLD)
     }

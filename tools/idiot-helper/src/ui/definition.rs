@@ -263,6 +263,19 @@ fn plural(n: usize, what: &str) -> String {
     format!("{n} {what}{}", if n == 1 { "" } else { "s" })
 }
 
+/// The label column: the longest label and its ` *` (model-assertion).
+const LABEL: usize = 18;
+
+/// What the pane says of a value that follows another ("follows name",
+/// "from board pc").
+fn follow_hint(follows: &str) -> String {
+    if follows.starts_with("from ") {
+        format!("It comes {follows} until you set it.")
+    } else {
+        format!("It {follows} until you set it.")
+    }
+}
+
 impl Sheet {
     fn new(doc: Yaml, t: Theme, boards: Vec<Board>, series: Vec<String>) -> Sheet {
         let orig = def::emit(&doc).unwrap_or_default();
@@ -763,7 +776,7 @@ impl Sheet {
             s.push(Span::styled(" *", t.dim()));
         }
         let used = label.chars().count() + if star { 2 } else { 0 };
-        s.push(Span::raw(" ".repeat(16usize.saturating_sub(used) + 1)));
+        s.push(Span::raw(" ".repeat(LABEL.saturating_sub(used) + 1)));
         s
     }
 
@@ -796,7 +809,7 @@ impl Sheet {
                 }
             }
             None => s.push(Span::styled(
-                if req { "(required)" } else { "(empty)" },
+                if req { "(required)" } else { widgets::UNSET },
                 t.dim(),
             )),
         }
@@ -805,7 +818,7 @@ impl Sheet {
 
     fn row_line(&self, i: usize, width: usize) -> Line<'static> {
         let t = self.t;
-        let room = width.saturating_sub(21);
+        let room = width.saturating_sub(LABEL + 5);
         let mut spans = vec![self.mark(i)];
         let editing = |path: &str| -> Option<Vec<Span<'static>>> {
             match &self.mode {
@@ -814,7 +827,9 @@ impl Sheet {
             }
         };
         match &self.rows[i] {
-            Row::Head(title) => spans.push(Span::styled((*title).to_string(), t.bold())),
+            Row::Head(title) => {
+                spans.extend(widgets::section(title, "", width.saturating_sub(3), t))
+            }
             Row::ListHead(title) => {
                 let (n, cols) = match *title {
                     "Snaps" => (self.len(SNAPS), "name / channel"),
@@ -822,8 +837,12 @@ impl Sheet {
                     "PPAs" => (self.len(PPAS), "name"),
                     _ => (self.artifact_paths().len(), "kind / file name"),
                 };
-                spans.push(Span::styled(format!("{title} ({n})"), t.bold()));
-                spans.push(Span::styled(format!("   {cols}"), t.dim()));
+                spans.extend(widgets::section(
+                    &format!("{title} ({n})"),
+                    cols,
+                    width.saturating_sub(3),
+                    t,
+                ));
             }
             Row::Key(path) => {
                 let req = self.required(path);
@@ -859,7 +878,7 @@ impl Sheet {
             }
             Row::Snap(n) => {
                 let name = self.get(&format!("{SNAPS}.{n}.name")).unwrap_or_default();
-                spans.push(Span::styled(format!("  {name:<22} "), t.accent()));
+                spans.push(Span::styled(format!("  {name:<20} "), t.accent()));
                 match self.get(&format!("{SNAPS}.{n}.channel")) {
                     Some(c) => spans.push(Span::raw(c)),
                     None => spans.push(Span::styled("(the default channel)", t.dim())),
@@ -944,7 +963,7 @@ impl Sheet {
         let Some(row) = self.rows.get(i) else {
             return (String::new(), Text::default());
         };
-        let room = width.saturating_sub(21);
+        let room = width.saturating_sub(LABEL + 5);
         let dim = |s: &str| Line::styled(s.to_string(), t.dim());
         // the value in full, then the problems, then what else to know
         let mut lines: Vec<Line> = Vec::new();
@@ -968,7 +987,7 @@ impl Sheet {
                     }
                 }
                 if let Some(f) = self.follows(path) {
-                    hints.push(dim(&format!("It {f} until you set it.")));
+                    hints.push(dim(&follow_hint(&f)));
                 } else if self.set.contains(*path) && Self::follower(path) {
                     hints.push(dim("Set here: d makes it follow again."));
                 }
@@ -1022,7 +1041,7 @@ impl Sheet {
             Row::Artifact(at) => {
                 let path = format!("{at}.name");
                 if let Some(f) = self.follows(&path) {
-                    hints.push(dim(&format!("It {f} until you set it.")));
+                    hints.push(dim(&follow_hint(&f)));
                 }
                 at.clone()
             }
@@ -2371,19 +2390,19 @@ artifacts:
             "definition desk",
             "✓ ready to write",
             "Image",
-            "name             desk",
-            "display-name     desk  follows name",
-            "revision *       1",
+            "name               desk",
+            "display-name       desk  follows name",
+            "revision *         1",
             "Gadget",
-            "board *          pc  a proposal",
-            "kernel *         linux-image-generic  from board pc",
+            "board *            pc  a proposal",
+            "kernel *           linux-image-generic  from board pc",
             "Model",
-            "model-assertion * (empty)",
+            "model-assertion *  –",
             "Root filesystem",
-            "source           seed",
-            "seed names       server minimal",
-            "seed branch *    resolute  follows series",
-            "mirror *         (empty)",
+            "source             seed",
+            "seed names         server minimal",
+            "seed branch *      resolute  follows series",
+            "mirror *           –",
             "Snaps (0)",
             "Packages (0)",
             "PPAs (0)",
@@ -2406,7 +2425,7 @@ artifacts:
         );
         assert!(out.contains("canonical/private"), "{out}");
         assert!(out.contains("auth (set)"), "{out}");
-        assert!(out.contains("source           tarball"), "{out}");
+        assert!(out.contains("source             tarball"), "{out}");
         // every row's detail pane too
         for i in 0..s.rows.len() {
             s.state.select(Some(i));
@@ -2434,7 +2453,7 @@ artifacts:
         s.remove("series");
         s.refresh();
         let out = screen(&mut s, 110, 44);
-        assert!(out.contains("✗ series           (required)"), "{out}");
+        assert!(out.contains("✗ series             (required)"), "{out}");
         assert!(out.contains("✗ 1 error"), "{out}");
         assert_eq!(send(&mut s, &keys("w")), None);
         assert!(s.out.is_none());
@@ -2631,7 +2650,7 @@ artifacts:
             Some("hello")
         );
         assert_eq!(s.selected_row(), Some(&Row::Snap(0)));
-        assert!(screen(&mut s, 110, 44).contains("hello                  (the default channel)"));
+        assert!(screen(&mut s, 110, 44).contains("hello                (the default channel)"));
         send(&mut s, &keys("d"));
         assert_eq!(s.len(SNAPS), 0);
     }
@@ -2730,7 +2749,7 @@ artifacts:
             "error\tgadget.url\tdirectory not found: /w/gadget\nwarning\tmodel-assertion\tis for another store\n",
         ));
         let out = screen(&mut s, 110, 44);
-        assert!(out.contains("✗ url              file://gadget"), "{out}");
+        assert!(out.contains("✗ url                file://gadget"), "{out}");
         assert!(out.contains("✗ 1 error · ! 1 warning"), "{out}");
         on(&mut s, Row::Key("gadget.url"));
         assert!(screen(&mut s, 110, 44).contains("gadget.url directory not found:"));
