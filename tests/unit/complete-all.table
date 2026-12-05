@@ -94,6 +94,7 @@ image build	--snap	files
 image build	--user	files
 image build	--validation	values
 image build	-o	files
+image check	#1	files
 init	#1	values
 inspect diff	#1	files
 inspect diff	#2	files

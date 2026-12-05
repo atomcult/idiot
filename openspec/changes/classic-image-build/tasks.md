@@ -10,13 +10,13 @@
 
 ## 2. `share/imagedef.sh` and `idiot image check`
 
-- [ ] 2.1 Create `share/imagedef.sh`: `imagedef_load` (helper output into a work directory), `imagedef_get`/`imagedef_list`, path resolution relative to the definition's directory (`file://` and plain paths). Verify with a new `tests/unit/imagedef.sh` covering a relative and an absolute `model-assertion`
-- [ ] 2.2 Add the cross-checks: named local files exist; the model is signed, classic and for the definition's architecture; the store warning. Verify each error and warning in `tests/unit/imagedef.sh`
-- [ ] 2.3 Add `imagedef_root_list` ("The root confirmation": execute paths, git gadget, PPAs, tarball and its checksum, seeds, a non-Ubuntu mirror; "only Ubuntu's own packages" otherwise). Verify the list for a definition with each entry and for one with none
-- [ ] 2.4 Add `cmd/image/check` (host command, standard structure, help text) and list it in `cmd/image/help`. Verify the spec's six `image check` scenarios in `tests/unit/imagedef.sh`, including empty stdout and the exit codes
-- [ ] 2.5 Completion: `image check` and its file argument in `share/complete.sh`; update `tests/unit/complete-all.table`. Verify `tests/unit/complete-all.sh` passes
-- [ ] 2.6 Document `image check` in README.md and `skills/using-idiot/references/commands.md`; add `share/imagedef.sh` to CLAUDE.md's layout. Verify the documented commands run as written against a sample definition
-- [ ] 2.7 Run `make check` and `make test-sh`; commit: `feat(image): check classic image definitions`
+- [x] 2.1 Create `share/imagedef.sh`: `imagedef_load` (helper output into a work directory), `imagedef_get`/`imagedef_list`, path resolution relative to the definition's directory (`file://` and plain paths). Verify with a new `tests/unit/imagedef.sh` covering a relative and an absolute `model-assertion`
+- [x] 2.2 Add the cross-checks: named local files exist; the model is signed, classic and for the definition's architecture; the store warning. Verify each error and warning in `tests/unit/imagedef.sh`
+- [x] 2.3 Add `imagedef_root_list` ("The root confirmation": execute paths, git gadget, PPAs, tarball and its checksum, seeds, a non-Ubuntu mirror; "only Ubuntu's own packages" otherwise). Verify the list for a definition with each entry and for one with none
+- [x] 2.4 Add `cmd/image/check` (host command, standard structure, help text) and list it in `cmd/image/help`. Verify the spec's six `image check` scenarios in `tests/unit/imagedef.sh`, including empty stdout and the exit codes
+- [x] 2.5 Completion: `image check` and its file argument in `share/complete.sh`; update `tests/unit/complete-all.table`. Verify `tests/unit/complete-all.sh` passes
+- [x] 2.6 Document `image check` in README.md and `skills/using-idiot/references/commands.md`; add `share/imagedef.sh` to CLAUDE.md's layout. Verify the documented commands run as written against a sample definition
+- [x] 2.7 Run `make check` and `make test-sh`; commit: `feat(image): check classic image definitions`
 
 ## 3. `idiot image build` with a definition
 

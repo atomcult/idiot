@@ -1,0 +1,59 @@
+#!/usr/bin/env sh
+# cmd/image/check - check a classic image definition without building it
+# idiot: host
+# Reads the definition, the local files it names and its model. No root,
+# no network, no ubuntu-image.
+
+. "$(dirname "${0}")/../../share/common.sh"
+include stores.sh
+include imagedef.sh
+
+USAGE="usage: idiot image check <file.yaml>"
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		help_heading "Usage:" "idiot image check <file.yaml>"
+		echo >&2
+		say "Checks a classic image definition (the YAML ${BOLD}ubuntu-image classic${RESET} builds"
+		say "from) without building it: its structure, the local files it names, and"
+		say "its model (signed, classic, for the same architecture). Then lists what"
+		say "a build would run or fetch as root. Needs no root, network or"
+		say "ubuntu-image. Exits 1 on an error."
+		echo >&2
+		say "Build it with ${CYAN}idiot image build <file.yaml>${RESET}."
+		exit 0
+		;;
+	-*) die "unknown option: ${1}" ;;
+	esac
+	[ $# -eq 1 ] || die "${USAGE}"
+	[ -f "${1}" ] || die "file not found: ${1}"
+	helper idiot-helper >/dev/null || exit 1
+	work="$(mktemp -d)" || die "can't create a temporary directory"
+	# the EXIT trap cleans up once; a signal ends the command
+	trap 'rm -rf "${work:?}"' EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	# shellcheck disable=SC2154 # imagedef_why, _errors, _warnings from imagedef.sh
+	if ! imagedef_load "${1}" "${work}"; then
+		# an assertion or a draft is the likeliest other file
+		kind="$("$(helper_path idiot-helper)" draft read "${1}" 2>/dev/null | sed -n '1s/^t\t//p')"
+		[ -z "${kind}" ] ||
+			die "${1} is a ${kind}, not an image definition — check it with: idiot assertion check"
+		die "${1} isn't an image definition ($(show_controls "${imagedef_why}"))"
+	fi
+	imagedef_check "${1}" "${work}"
+	# shellcheck disable=SC2154
+	if [ "${imagedef_errors}" -eq 0 ]; then
+		if [ "${imagedef_warnings}" -gt 0 ]; then
+			say "${GREEN}✓${RESET} no errors (${imagedef_warnings} warning(s))"
+		else
+			say "${GREEN}✓${RESET} no errors"
+		fi
+	fi
+	echo >&2
+	imagedef_root_list "A build runs as root (sudo). From this definition it would run or fetch:"
+	[ "${imagedef_errors}" -eq 0 ] || exit 1
+}
+main "$@"

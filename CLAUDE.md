@@ -140,6 +140,11 @@ share/           # sourced helper modules (never executed directly)
   image.sh       # image_load (an Ubuntu Core image into a work dir of
                  #   small files: partitions, model, seed, first boot,
                  #   state.json), image_offset
+  imagedef.sh    # classic image definitions (ubuntu-image classic's YAML,
+                 #   read through idiot-helper definition): imagedef_load,
+                 #   imagedef_get/_list/_path, imagedef_check (structure,
+                 #   named files, the model), imagedef_root_list (what a
+                 #   build runs or fetches as root), imagedef_artifacts
   keys.sh        # signing keys: snap keys (keys_local), the store's
                  #   account-key for one (keys_account)
   lp.sh          # IDIOT_LP_USER_FILE, lp_user_value, require_lp_user

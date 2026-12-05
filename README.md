@@ -289,6 +289,21 @@ from the seed only for dangerous models; for any other model (or an
 image you didn't build), `idiot vm boot --user` gives a VM the user on a
 drive instead.
 
+A classic Ubuntu image is built from an image definition, the YAML file
+`ubuntu-image classic` takes. Check one without building it:
+
+```
+$ idiot image check desk.yaml
+```
+
+`image check` needs no root, network or `ubuntu-image`. It reports
+mistakes in the definition's structure, local files it names that aren't
+there (a relative path is relative to the definition), and a
+`model-assertion` that isn't signed, isn't a classic model or is for
+another architecture. It then lists what a build would run or fetch as
+root: scripts, a git gadget, PPAs, a root filesystem tarball, seeds and
+any mirror that isn't Ubuntu's.
+
 ## VMs
 
 ```
