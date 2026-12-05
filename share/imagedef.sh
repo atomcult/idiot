@@ -1,4 +1,5 @@
 # shellcheck shell=sh
+# shellcheck disable=SC2034,SC2154 # IMAGEDEF_* lists and idf_* are shared with cmd/image/define
 # share/imagedef.sh - classic image definitions (ubuntu-image classic's YAML)
 #
 # idiot image check and idiot image build read a definition through
@@ -165,6 +166,252 @@ imagedef_check() {
         [ -e "${_idc_p}" ] ||
             imagedef_problem error customization.manual.copy-file "source not found: $(show_controls "${_idc_p}")"
     done <"${2}/sources"
+}
+
+# ---- writing a definition (idiot image define) -------------------------------
+
+IMAGEDEF_BOARDS="${IDIOT_ROOT}/share/imagedefs/boards"
+# The Ubuntu LTS series a definition is offered, newest first (another can
+# be typed: ubuntu-image is the judge of what exists).
+IMAGEDEF_SERIES='resolute noble jammy'
+# As idiot-helper's definition check has them.
+IMAGEDEF_ARCHES='amd64 armhf arm64 s390x ppc64el riscv64'
+IMAGEDEF_CLASSES='preinstalled cloud installer'
+IMAGEDEF_SEEDS='git://git.launchpad.net/~ubuntu-core-dev/ubuntu-seeds/+git/'
+IMAGEDEF_SEED_NAMES='server minimal standard cloud-image'
+IMAGEDEF_PORTS='http://ports.ubuntu.com/'
+
+# The Ubuntu series of snap base $1 (core22: jammy), or fail.
+imagedef_base_series() {
+    case "${1}" in
+    core22) printf 'jammy' ;;
+    core24) printf 'noble' ;;
+    core26) printf 'resolute' ;;
+    *) return 1 ;;
+    esac
+}
+
+# The boards for architecture $1, one name per line, the default first.
+imagedef_boards() {
+    awk -F '\t' -v a="${1}" '
+        /^#/ || NF < 6 { next }
+        { n = split($2, arches, ","); for (i = 1; i <= n; i++) if (arches[i] == a) print $1 }' \
+        "${IMAGEDEF_BOARDS}"
+}
+
+# Board $1: sets imagedef_board_arches (space-separated), _url, _type,
+# _branch and _kernel. Fails for a board idiot doesn't know.
+imagedef_board() {
+    _ib="$(awk -F '\t' -v b="${1}" '!/^#/ && NF >= 6 && $1 == b { print; exit }' "${IMAGEDEF_BOARDS}")"
+    [ -n "${_ib}" ] || return 1
+    imagedef_board_arches="$(printf '%s' "${_ib}" | cut -f 2 | tr ',' ' ')"
+    imagedef_board_url="$(printf '%s' "${_ib}" | cut -f 3)"
+    imagedef_board_type="$(printf '%s' "${_ib}" | cut -f 4)"
+    imagedef_board_branch="$(printf '%s' "${_ib}" | cut -f 5)"
+    imagedef_board_kernel="$(printf '%s' "${_ib}" | cut -f 6)"
+}
+
+# Succeed when $1 is the path of a scalar a definition can hold (what
+# idiot image define --set takes): never a mapping or a list.
+imagedef_is_scalar() {
+    printf '%s\n' "${1}" | grep -Eqx \
+        -e 'name|display-name|revision|architecture|series|class|kernel|model-assertion' \
+        -e 'gadget\.(url|type|ref|branch|target)' \
+        -e 'rootfs\.(archive|flavor|mirror|pocket|sources-list-deb822)' \
+        -e 'rootfs\.(components|archive-tasks)\.[0-9]+' \
+        -e 'rootfs\.seed\.(branch|vcs|pocket)' \
+        -e 'rootfs\.seed\.(urls|names)\.[0-9]+' \
+        -e 'rootfs\.tarball\.(url|gpg|sha256sum)' \
+        -e 'customization\.pocket' \
+        -e 'customization\.components\.[0-9]+' \
+        -e 'customization\.cloud-init\.(meta-data|user-data|network-config)' \
+        -e 'customization\.installer\.(preseeds|layers)\.[0-9]+' \
+        -e 'customization\.(extra-snaps|extra-packages|extra-ppas|fstab)\.[0-9]+\.[a-z0-9-]+' \
+        -e 'customization\.manual\.[a-z-]+\.[0-9]+\.[a-z0-9-]+' \
+        -e 'artifacts\.(img|iso|qcow2)\.[0-9]+\.[a-z0-9-]+' \
+        -e 'artifacts\.(manifest|manifest-v2|filelist|changelog|rootfs-tarball)\.[a-z0-9-]+'
+}
+
+# What the loaded definition holds that must stay private, as words for a
+# message ("a PPA's credentials"), or nothing: a private PPA's auth, a
+# user's password (or its hash). idiot never shows either value.
+imagedef_secrets() {
+    awk -F '\t' '
+        $2 ~ /^customization\.extra-ppas\.[0-9]+\.auth$/ { ppa = 1 }
+        $2 ~ /^customization\.manual\.add-user\.[0-9]+\.password$/ { pw = 1 }
+        END {
+            if (ppa && pw) print "a PPA\047s credentials and a user\047s password"
+            else if (ppa) print "a PPA\047s credentials"
+            else if (pw) print "a user\047s password"
+        }' "${imagedef_work}/records"
+}
+
+# Local file or directory $1 as a definition in directory $2 (absolute,
+# resolved) names it: relative when it is in or below $2, else absolute.
+imagedef_rel() {
+    if [ -d "${1}" ]; then
+        _ir="$(cd "${1}" && pwd -P)" || return 1
+    else
+        _ir="$(cd "$(dirname "${1}")" && pwd -P)" || return 1
+        _ir="${_ir%/}/$(basename "${1}")"
+    fi
+    case "${_ir}" in
+    "${2%/}"/*) printf '%s' "${_ir#"${2%/}"/}" ;;
+    *) printf '%s' "${_ir}" ;;
+    esac
+}
+
+# The value given for path $1 (the last record of ${idf_given}); fails
+# when there is none.
+imagedef_given() {
+    awk -F '\t' -v k="${1}" '$1 == "h" && $2 == k { v = $3; f = 1 }
+        END { if (f) print v; exit !f }' "${idf_given}"
+}
+
+# Succeed when a value at or under path $1 was given.
+_idf_given_under() {
+    awk -F '\t' -v k="${1}" '
+        $2 == k || substr($2, 1, length(k) + 1) == k "." { f = 1; exit }
+        END { exit !f }' "${idf_given}"
+}
+
+# Record a default: path $1 is $2 unless it was given or the base has it.
+_idf_default() {
+    ! imagedef_given "${1}" >/dev/null || return 0
+    [ "${idf_base}" -eq 0 ] || ! imagedef_has "${1}" || return 0
+    printf 'h\t%s\t%s\n' "${1}" "${2}"
+}
+
+# Record $1 as $2 unless it was given (whatever the base has).
+_idf_new() {
+    ! imagedef_given "${1}" >/dev/null || return 0
+    printf 'h\t%s\t%s\n' "${1}" "${2}"
+}
+
+# A new name for the base's artifact of kind $1 named $2, in a definition
+# named $3 (the base's was $4): the base's name with the new prefix when
+# it starts with the base's name, else <name>.<kind>.
+_idf_artifact_name() {
+    case "${2}" in
+    "${4:-/}"?*) printf '%s%s' "${3}" "${2#"${4}"}" ;;
+    *)
+        case "${1}" in
+        img | iso | qcow2 | manifest | filelist | changelog) printf '%s.%s' "${3}" "${1}" ;;
+        *) printf '%s.%s' "${3}" "${2:-${1}}" ;;
+        esac
+        ;;
+    esac
+}
+
+# Print the records of a new definition (h/d <path> <value>, for
+# idiot-helper definition write): what was given, and the defaults that
+# agree with it. Reads:
+#   idf_given     a file of the records given (--set and the options that
+#                 set one key), which always win; it names the definition
+#   idf_base      1 when a definition is loaded (--from): what it has is a
+#                 default too, but its name, display name, revision and
+#                 artifact names
+#   idf_arch, idf_series, idf_class   settled by the caller
+#   idf_board, idf_board_given        the board ('' for none), and 1 when
+#                                     --board named it
+#   idf_gadget, idf_gadget_type       --gadget's url and type ('' for none)
+#   idf_model     model-assertion's value ('' for none)
+#   idf_snaps, idf_packages           --snap and --package, one per line
+imagedef_define_records() {
+    _idr_name="$(imagedef_given name)" || return 1
+    _idf_new display-name "${_idr_name}"
+    _idf_new revision 1
+    _idf_new architecture "${idf_arch}"
+    _idf_new series "${idf_series}"
+    _idf_new class "${idf_class}"
+
+    if [ -n "${idf_gadget}" ]; then
+        # the base's branch or ref was its own gadget's
+        printf 'd\tgadget.branch\nd\tgadget.ref\n'
+        printf 'h\tgadget.url\t%s\nh\tgadget.type\t%s\n' "${idf_gadget}" "${idf_gadget_type}"
+    fi
+    if [ -n "${idf_board}" ] && imagedef_board "${idf_board}"; then
+        if [ -z "${idf_gadget}" ] && [ "${idf_board_given}" -eq 1 ]; then
+            printf 'd\tgadget.ref\n'
+            printf 'h\tgadget.url\t%s\nh\tgadget.type\t%s\nh\tgadget.branch\t%s\n' \
+                "${imagedef_board_url}" "${imagedef_board_type}" "${imagedef_board_branch}"
+        elif [ -z "${idf_gadget}" ] && ! _idf_given_under gadget; then
+            _idf_default gadget.url "${imagedef_board_url}"
+            _idf_default gadget.type "${imagedef_board_type}"
+            _idf_default gadget.branch "${imagedef_board_branch}"
+        fi
+        if [ "${idf_board_given}" -eq 1 ]; then
+            _idf_new kernel "${imagedef_board_kernel}"
+        else
+            _idf_default kernel "${imagedef_board_kernel}"
+        fi
+    fi
+    [ -z "${idf_model}" ] || printf 'h\tmodel-assertion\t%s\n' "${idf_model}"
+
+    if [ "${idf_base}" -eq 0 ]; then
+        if ! _idf_given_under rootfs.tarball && ! _idf_given_under rootfs.archive-tasks; then
+            _idf_given_under rootfs.seed.urls ||
+                printf 'h\trootfs.seed.urls.0\t%s\n' "${IMAGEDEF_SEEDS}"
+            if ! _idf_given_under rootfs.seed.names; then
+                _idr_n=0
+                for _idr_s in ${IMAGEDEF_SEED_NAMES}; do
+                    printf 'h\trootfs.seed.names.%s\t%s\n' "${_idr_n}" "${_idr_s}"
+                    _idr_n=$((_idr_n + 1))
+                done
+            fi
+            _idf_default rootfs.seed.branch "$(imagedef_given series || printf '%s' "${idf_series}")"
+        fi
+        [ "$(imagedef_given architecture || printf '%s' "${idf_arch}")" = amd64 ] ||
+            _idf_default rootfs.mirror "${IMAGEDEF_PORTS}"
+    fi
+
+    _idr_n=0
+    [ "${idf_base}" -eq 0 ] || _idr_n="$(imagedef_list customization.extra-snaps name | wc -l)"
+    printf '%s\n' "${idf_snaps}" | while IFS= read -r _idr_s; do
+        [ -n "${_idr_s}" ] || continue
+        printf 'h\tcustomization.extra-snaps.%s.name\t%s\n' "$((_idr_n))" "${_idr_s%%=*}"
+        case "${_idr_s}" in
+        *=*) printf 'h\tcustomization.extra-snaps.%s.channel\t%s\n' "$((_idr_n))" "${_idr_s#*=}" ;;
+        esac
+        _idr_n=$((_idr_n + 1))
+    done
+    _idr_n=0
+    [ "${idf_base}" -eq 0 ] || _idr_n="$(imagedef_list customization.extra-packages name | wc -l)"
+    printf '%s\n' "${idf_packages}" | while IFS= read -r _idr_s; do
+        [ -n "${_idr_s}" ] || continue
+        printf 'h\tcustomization.extra-packages.%s.name\t%s\n' "$((_idr_n))" "${_idr_s}"
+        _idr_n=$((_idr_n + 1))
+    done
+
+    if [ "${idf_base}" -eq 1 ] && imagedef_has artifacts; then
+        _idr_old="$(imagedef_get name)"
+        awk -F '\t' '$1 == "h" && $2 ~ /^artifacts\.[^.]+(\.[0-9]+)?\.name$/ { print $2 "\t" $3 }' \
+            "${imagedef_work}/records" >"${imagedef_work}/artifact-names"
+        _idr_seen=''
+        while IFS="${IMAGEDEF_TAB}" read -r _idr_p _idr_v; do
+            _idr_k="${_idr_p#artifacts.}"
+            _idr_k="${_idr_k%%.*}"
+            _idr_new="$(_idf_artifact_name "${_idr_k}" "${_idr_v}" "${_idr_name}" "${_idr_old}")"
+            # two artifacts can't share a name
+            _idr_i=2
+            _idr_try="${_idr_new}"
+            while :; do
+                case "${_idr_seen}" in
+                *"|${_idr_try}|"*) ;;
+                *) break ;;
+                esac
+                _idr_try="${_idr_name}-${_idr_i}${_idr_new#"${_idr_name}"}"
+                _idr_i=$((_idr_i + 1))
+            done
+            _idr_seen="${_idr_seen}|${_idr_try}|"
+            _idf_new "${_idr_p}" "${_idr_try}"
+        done <"${imagedef_work}/artifact-names"
+        rm -f "${imagedef_work}/artifact-names"
+    elif ! _idf_given_under artifacts; then
+        printf 'h\tartifacts.img.0.name\t%s.img\n' "${_idr_name}"
+        printf 'h\tartifacts.manifest.name\t%s.manifest\n' "${_idr_name}"
+    fi
+    grep "^[hxd]${IMAGEDEF_TAB}" "${idf_given}" || :
 }
 
 # The host of URL $1 (http or https), or nothing.

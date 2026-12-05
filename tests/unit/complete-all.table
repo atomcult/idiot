@@ -95,6 +95,19 @@ image build	--user	files
 image build	--validation	values
 image build	-o	files
 image check	#1	files
+image define	#1	nothing
+image define	--arch	values
+image define	--board	values
+image define	--class	values
+image define	--cred	values
+image define	--from	files
+image define	--gadget	files
+image define	--model	files
+image define	--package	nothing
+image define	--series	values
+image define	--set	nothing
+image define	--snap	nothing
+image define	-o	files
 init	#1	values
 inspect diff	#1	files
 inspect diff	#2	files

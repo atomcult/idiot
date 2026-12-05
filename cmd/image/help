@@ -11,6 +11,7 @@ main() {
 	help_heading "Subcommands:"
 	help_command "build" "Build an image from a signed model or a classic definition"
 	help_command "check" "Check a classic image definition without building it"
+	help_command "define" "Write a new classic image definition"
 	echo >&2
 	say "Then read it with ${CYAN}idiot inspect image <file>${RESET}, and boot it with"
 	say "${CYAN}idiot vm boot <file>${RESET}."

@@ -1,0 +1,8 @@
+# share/imagedefs/boards - the boards idiot image define proposes a gadget
+# and kernel from. Tab-separated: name, architectures (comma list), gadget
+# URL, gadget type, gadget branch, kernel package. The first board for an
+# architecture is its default. These are proposals taken from
+# ubuntu-image's own examples: whether a branch builds for a series is only
+# known by building.
+pc	amd64	https://github.com/snapcore/pc-gadget.git	git	classic	linux-image-generic
+raspi	arm64,armhf	https://github.com/snapcore/pi-gadget.git	git	classic	linux-image-raspi

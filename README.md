@@ -290,7 +290,39 @@ image you didn't build), `idiot vm boot --user` gives a VM the user on a
 drive instead.
 
 A classic Ubuntu image is built from an image definition, the YAML file
-`ubuntu-image classic` takes. Check one without building it:
+`ubuntu-image classic` takes. Write a new one:
+
+```
+$ idiot image define --set name=desk                       # desk.yaml, for this machine's architecture
+$ idiot image define --model desk.model --set name=desk    # architecture and series from a signed classic model
+$ idiot image define --arch arm64 --snap hello=edge --package vim --set name=pi
+$ idiot image define --from old/kiosk.yaml --set name=desk # start from another definition
+```
+
+`image define` fills in defaults that agree with each other: the display
+name and the artifacts (`<name>.img`, `<name>.manifest`) follow the name,
+Ubuntu's seeds are on the series' branch (`resolute` unless `--series`
+or the model's base says otherwise), `http://ports.ubuntu.com/` is the
+mirror for every architecture but amd64, and the gadget and kernel come
+from a board: `pc` for amd64, `raspi` for arm64 and armhf (`--board`
+picks one, `--gadget <url|dir>` replaces its gadget). A board is a
+proposal taken from `ubuntu-image`'s examples: check it against the
+board's own documentation. An architecture without a board needs
+`--gadget`. `--set <key>=<value>` gives any single value by its path
+(`rootfs.pocket`, `gadget.branch`), and always wins over a default.
+
+On a terminal it asks for the name, architecture, series and class,
+showing each default; without one it takes the options and defaults and
+asks nothing. The definition is checked as `image check` does before it
+is written (`<name>.yaml` here, `-o <file>`, or `-o -` for stdout), and
+an existing file is never overwritten. With `--from`, everything in the
+other definition is kept but its name, display name, revision and
+artifact names; its relative paths are rewritten to name the same files
+from the new directory, and its comments aren't carried over. A
+definition holding a private PPA's `auth` or a user's `password` is
+written readable by you only, and idiot never shows either value.
+
+Check a definition without building it:
 
 ```
 $ idiot image check desk.yaml

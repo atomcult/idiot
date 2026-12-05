@@ -264,6 +264,19 @@ complete_values() {
         ;;
     # cmd/prompt's FIELDS (a command file can't be sourced)
     "prompt:--format") _cp_list "${4}" store arch cred lp profile ;;
+    # idiot image define's fixed choices (share/imagedef.sh, the boards file)
+    "image define:--arch" | "image define:--class" | "image define:--series")
+        include imagedef.sh
+        case "${2}" in
+        --arch) _cpd="${IMAGEDEF_ARCHES}" ;;
+        --class) _cpd="${IMAGEDEF_CLASSES}" ;;
+        *) _cpd="${IMAGEDEF_SERIES}" ;;
+        esac
+        # shellcheck disable=SC2086 # the choices, one per word
+        printf '%s\n' ${_cpd}
+        ;;
+    "image define:--board") awk -F '\t' '!/^#/ && NF >= 6 { print $1 }' "${IDIOT_ROOT}/share/imagedefs/boards" ;;
+    "image define:--gadget") printf ':files\n' ;;
     *:--arch | "arch set:#1")
         include arch.sh
         # shellcheck disable=SC2086 # the architectures, one per word

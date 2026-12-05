@@ -145,6 +145,10 @@ share/           # sourced helper modules (never executed directly)
                  #   imagedef_get/_list/_path, imagedef_check (structure,
                  #   named files, the model), imagedef_root_list (what a
                  #   build runs or fetches as root), imagedef_artifacts
+                 #   and, for image define: imagedef_boards/_board,
+                 #   imagedef_base_series, imagedef_is_scalar,
+                 #   imagedef_secrets, imagedef_define_records (options
+                 #   and defaults as records for definition write)
   keys.sh        # signing keys: snap keys (keys_local), the store's
                  #   account-key for one (keys_account)
   lp.sh          # IDIOT_LP_USER_FILE, lp_user_value, require_lp_user
@@ -186,6 +190,8 @@ share/           # sourced helper modules (never executed directly)
                  #   lookups idiot vm boots with; never die)
   assertions/    # bundled public account-keys: canonical/root, canonical/models
   examples/      # bundled static example alias files
+  imagedefs/     # boards: the gadget and kernel idiot image define
+                 #   proposes per architecture (tab-separated data)
   kernels/       # bundled static kernel data files
 tools/           # one Cargo workspace (Cargo.toml, Cargo.lock, target/) for
                  #   the helpers below: three binaries, each linking only what

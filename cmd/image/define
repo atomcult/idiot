@@ -1,0 +1,373 @@
+#!/usr/bin/env sh
+# cmd/image/define - write a new classic image definition
+# idiot: host
+# Options and defaults become records, idiot-helper writes them as YAML
+# (share/imagedef.sh: imagedef_define_records), and the file is checked
+# where it will live, as idiot image check checks it, before it gets its
+# name. No root, no network, no ubuntu-image.
+# shellcheck disable=SC2034,SC2154 # idf_* and imagedef_* are shared with share/imagedef.sh
+
+. "$(dirname "${0}")/../../share/common.sh"
+include arch.sh
+include creds.sh
+include stores.sh
+include imagedef.sh
+
+USAGE="usage: idiot image define [options]"
+
+usage() {
+	help_heading "Usage:" "idiot image define [options]"
+	echo >&2
+	say "Writes a new classic image definition (the YAML ${BOLD}ubuntu-image classic${RESET}"
+	say "builds from), with defaults that agree with each other, and checks it as"
+	say "${CYAN}idiot image check${RESET} does before writing. Without -o it goes here, named"
+	say "<name>.yaml. An existing file is never overwritten."
+	echo >&2
+	help_heading "Options:"
+	help_option "--set <key>=<value>" "Give a value by its path (name, rootfs.pocket, gadget.branch)"
+	help_option "--model <file>" "The signed classic model: sets its architecture and series too"
+	help_option "--arch <arch>" "Architecture (default: UBUNTU_STORE_ARCH, else the host's)"
+	help_option "--series <series>" "Ubuntu series (default: the model's base's, else resolute)"
+	help_option "--class <class>" "preinstalled (default), cloud or installer"
+	help_option "--board <board>" "Take the gadget and kernel from this board (pc, raspi)"
+	help_option "--gadget <url|dir>" "The gadget: a git URL, or a gadget directory"
+	help_option "--snap <name>[=<channel>]" "Add a snap (repeatable)"
+	help_option "--package <name>" "Add a package (repeatable)"
+	help_option "--from <file.yaml>" "Start from another definition (its comments aren't carried)"
+	help_option "--cred <name>" "The credential the snap menus use instead of the active one"
+	help_option "--no-edit" "Ask line by line"
+	help_option "-o <file>" "Write here (- for stdout; default: <name>.yaml)"
+	echo >&2
+	say "On a terminal it asks for the name, architecture, series and class,"
+	say "showing each default (Enter takes it; Ctrl-D cancels, writing nothing)."
+	say "Without a terminal it takes the options and defaults, asking nothing."
+	echo >&2
+	say "The defaults: the display name and the artifacts (<name>.img,"
+	say "<name>.manifest) follow the name; Ubuntu's seeds on the series' branch;"
+	say "ports.ubuntu.com as the mirror for every architecture but amd64; and the"
+	say "gadget and kernel of the first board for the architecture. A board is a"
+	say "proposal: check it against the board's own documentation. An"
+	say "architecture without one needs --gadget."
+	echo >&2
+	say "With --from, everything in the other definition is the default, but its"
+	say "name, display name, revision and artifact names; relative paths in it"
+	say "are rewritten to name the same files from the new one's directory."
+	echo >&2
+	say "A definition holding a private PPA's credentials or a user's password is"
+	say "written readable by you only, and idiot never shows either value."
+	echo >&2
+	say "Then: ${CYAN}idiot image check <file>${RESET} and ${CYAN}idiot image build <file>${RESET}."
+}
+
+_cleanup() {
+	[ -z "${tmp:-}" ] || rm -f "${tmp:?}"
+	[ -z "${work:-}" ] || rm -rf "${work:?}"
+}
+
+_cancel() {
+	say "${DIM}Cancelled: nothing written.${RESET}"
+	exit 0
+}
+
+# Ask on the terminal for $1 with default $2 (Enter takes it). Sets
+# answer. End of input (Ctrl-D) cancels.
+_ask() {
+	if [ -n "${2:-}" ]; then
+		printf '%s [%s]: ' "${1}" "${2}" >&2
+	else
+		printf '%s: ' "${1}" >&2
+	fi
+	if ! IFS= read -r answer </dev/tty; then
+		echo >&2
+		_cancel
+	fi
+	answer="${answer:-${2:-}}"
+}
+
+# Record that key $1 is $2 (given: it wins over every default).
+_give() {
+	case "${2}" in
+	*"${IMAGEDEF_TAB}"* | *'
+'*) die "${1}: a value on the command line can't hold a tab or a line break" ;;
+	esac
+	printf 'h\t%s\t%s\n' "${1}" "${2}" >>"${idf_given}"
+}
+
+# Succeed when $2 is one of the words in $1.
+_one_of() {
+	case " ${1} " in
+	*" ${2} "*) [ -n "${2}" ] ;;
+	*) return 1 ;;
+	esac
+}
+
+# Refuse a name that can't name the definition's files.
+_check_name() {
+	case "${1}" in
+	'') return 1 ;;
+	*/* | .* | -* | *[[:space:]]*)
+		say "${YELLOW}a name can't hold a / or a space, or start with . or -${RESET}"
+		return 1
+		;;
+	esac
+}
+
+# Take the gadget from $1: a directory that exists, else a git URL.
+_gadget() {
+	if [ -d "${1}" ]; then
+		idf_gadget="file://$(imagedef_rel "${1}" "${outdir}")" || die "can't read ${1}"
+		idf_gadget_type=directory
+	else
+		idf_gadget="${1}"
+		idf_gadget_type=git
+	fi
+}
+
+# Ask for key $1 (prompt $2, default $3) unless it was given; with $4,
+# the answer must be one of those words.
+_ask_key() {
+	! imagedef_given "${1}" >/dev/null || return 0
+	while :; do
+		_ask "${2}" "${3}"
+		[ -n "${answer}" ] || {
+			say "${YELLOW}${1} is required${RESET}"
+			continue
+		}
+		[ -z "${4:-}" ] || _one_of "${4}" "${answer}" || {
+			say "${YELLOW}${1} is one of: ${4}${RESET}"
+			continue
+		}
+		break
+	done
+	_give "${1}" "${answer}"
+}
+
+main() {
+	case "${1:-}" in
+	-h | --help | help)
+		usage
+		exit 0
+		;;
+	esac
+	tmp=''
+	work="$(mktemp -d)" || die "can't create a temporary directory"
+	trap _cleanup EXIT
+	trap 'exit 130' INT
+	trap 'exit 143' TERM
+	trap 'exit 129' HUP
+	idf_given="${work}/given"
+	: >"${idf_given}"
+	idf_base=0 idf_board='' idf_board_given=0 idf_gadget='' idf_gadget_type=''
+	idf_model='' idf_snaps='' idf_packages=''
+	arch='' model='' board='' gadget='' from='' cred='' no_edit=0 out=''
+	while [ $# -gt 0 ]; do
+		case "${1}" in
+		-h | --help | help)
+			usage
+			exit 0
+			;;
+		--set)
+			case "${2:-}" in
+			?*=*) ;;
+			*) die "--set needs <key>=<value>" ;;
+			esac
+			imagedef_is_scalar "${2%%=*}" ||
+				die "--set $(show_controls "${2%%=*}"): not a value of a definition (a mapping, a list, or no key of one) — give one by its path, like --set rootfs.pocket=updates"
+			_give "${2%%=*}" "${2#*=}"
+			shift
+			;;
+		--series | --class)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			[ "${1}" != --class ] || _one_of "${IMAGEDEF_CLASSES}" "${2}" ||
+				die "--class: '$(show_controls "${2}")' isn't one of: ${IMAGEDEF_CLASSES}"
+			_give "${1#--}" "${2}"
+			shift
+			;;
+		--snap)
+			[ -n "${2:-}" ] && [ -n "${2%%=*}" ] || die "--snap needs <name>[=<channel>]"
+			idf_snaps="${idf_snaps}${2}
+"
+			shift
+			;;
+		--package)
+			[ -n "${2:-}" ] || die "--package needs a package name"
+			idf_packages="${idf_packages}${2}
+"
+			shift
+			;;
+		--arch | --model | --board | --gadget | --from | --cred | -o)
+			[ -n "${2:-}" ] || die "${1} needs a value"
+			case "${1}" in
+			--arch) arch="${2}" ;;
+			--model) model="${2}" ;;
+			--board) board="${2}" ;;
+			--gadget) gadget="${2}" ;;
+			--from) from="${2}" ;;
+			--cred) cred="${2}" ;;
+			-o) out="${2}" ;;
+			esac
+			shift
+			;;
+		--no-edit) no_edit=1 ;;
+		*) die "${USAGE}" ;;
+		esac
+		shift
+	done
+	case "${idf_snaps}${idf_packages}" in
+	*"${IMAGEDEF_TAB}"*) die "a snap or package name can't hold a tab" ;;
+	esac
+	[ -z "${arch}" ] || _one_of "${IMAGEDEF_ARCHES}" "${arch}" ||
+		die "--arch: '$(show_controls "${arch}")' isn't one of: ${IMAGEDEF_ARCHES}"
+	[ -z "${board}" ] || [ -z "${gadget}" ] || die "give only one of --board and --gadget"
+	[ -z "${cred}" ] || {
+		validate_cred_name "${cred}"
+		require_cred "${cred}"
+	}
+	h="$(helper idiot-helper)" || exit 1
+
+	# where it will live: a relative path in it is relative to this
+	case "${out}" in
+	'' | -) outdir="$(pwd -P)" ;;
+	*)
+		[ ! -e "${out}" ] || die "${out} exists — write elsewhere with -o <file>"
+		outdir="$(cd "$(dirname "${out}")" 2>/dev/null && pwd -P)" ||
+			die "no such directory: $(dirname "${out}")"
+		;;
+	esac
+
+	# the model, checked as image check does, before anything is asked
+	model_arch='' model_series=''
+	if [ -n "${model}" ]; then
+		[ -f "${model}" ] || die "--model: file not found: ${model}"
+		mkdir "${work}/pre"
+		: >"${work}/pre/records"
+		imagedef_work="${work}/pre" imagedef_errors=0 imagedef_warnings=0
+		_imagedef_check_model "${model}" 2>"${work}/model.err"
+		[ "${imagedef_errors}" -eq 0 ] || {
+			cat "${work}/model.err" >&2
+			exit 1
+		}
+		"${h}" draft read "${model}" >"${work}/model.records" 2>/dev/null || die "can't read ${model}"
+		model_arch="$(awk -F '\t' '$1 == "h" && $2 == "architecture" { print $3; exit }' "${work}/model.records")"
+		model_base="$(awk -F '\t' '$1 == "h" && $2 == "base" { print $3; exit }' "${work}/model.records")"
+		model_series="$(imagedef_base_series "${model_base}")" || model_series=''
+		[ -z "${arch}" ] || [ -z "${model_arch}" ] || [ "${arch}" = "${model_arch}" ] ||
+			die "--arch ${arch} isn't the model's architecture (${model_arch})"
+		idf_model="file://$(imagedef_rel "${model}" "${outdir}")" || die "can't read ${model}"
+	fi
+
+	base=''
+	base_arch='' base_series='' base_class=''
+	if [ -n "${from}" ]; then
+		[ -f "${from}" ] || die "--from: file not found: ${from}"
+		mkdir "${work}/base"
+		imagedef_load "${from}" "${work}/base" ||
+			die "${from} isn't an image definition ($(show_controls "${imagedef_why}"))"
+		idf_base=1
+		base_arch="$(imagedef_get architecture)"
+		base_series="$(imagedef_get series)"
+		base_class="$(imagedef_get class)"
+		from_dir="$(cd "$(dirname "${from}")" && pwd -P)" || die "can't read ${from}"
+		base="${from}"
+		if [ "${from_dir}" != "${outdir}" ]; then
+			# its relative paths, as the new directory names the same files
+			base="${work}/base.yaml"
+			"${h}" definition write --base "${from}" --rebase "${from_dir}" "${outdir}" \
+				</dev/null >"${base}" 2>"${work}/write.err" ||
+				die "$(sed 's/^idiot-helper definition: //' "${work}/write.err")"
+		fi
+		say "${DIM}Starting from ${from}: its comments aren't carried over.${RESET}"
+	fi
+
+	ui=none
+	if [ -t 0 ] && [ -t 2 ] && { : </dev/tty; } 2>/dev/null; then
+		ui=plain
+	fi
+
+	# ---- the name, and what the rest follows --------------------------------
+	if name="$(imagedef_given name)"; then
+		_check_name "${name}" || die "'$(show_controls "${name}")' can't name a definition"
+	elif [ "${ui}" = none ]; then
+		die "no name — give one: --set name=<name>"
+	else
+		while :; do
+			_ask "Name" ''
+			! _check_name "${answer}" || break
+			[ -n "${answer}" ] || say "${YELLOW}name is required${RESET}"
+		done
+		name="${answer}"
+		_give name "${name}"
+	fi
+
+	idf_arch="${arch:-${model_arch:-${base_arch:-${UBUNTU_STORE_ARCH:-$(uname_to_snap_arch)}}}}"
+	[ -z "${arch}${model_arch}" ] || imagedef_given architecture >/dev/null || _give architecture "${idf_arch}"
+	idf_series="${model_series:-${base_series:-resolute}}"
+	idf_class="${base_class:-preinstalled}"
+	if [ "${ui}" = plain ]; then
+		_ask_key architecture "Architecture" "${idf_arch}" "${IMAGEDEF_ARCHES}"
+		_ask_key series "Ubuntu series" "${idf_series}"
+		_ask_key class "Class (${IMAGEDEF_CLASSES})" "${idf_class}" "${IMAGEDEF_CLASSES}"
+	fi
+	idf_arch="$(imagedef_given architecture || printf '%s' "${idf_arch}")"
+
+	# ---- the board and the gadget --------------------------------------------
+	_boards="$(imagedef_boards "${idf_arch}" | paste -sd ' ' -)"
+	if [ -n "${board}" ]; then
+		if ! imagedef_board "${board}" || ! _one_of "${imagedef_board_arches}" "${idf_arch}"; then
+			[ -n "${_boards}" ] ||
+				die "idiot has no board for ${idf_arch} — give the gadget with --gadget <url|dir>"
+			die "no board '$(show_controls "${board}")' for ${idf_arch} — boards for ${idf_arch}: ${_boards}"
+		fi
+		idf_board="${board}" idf_board_given=1
+	elif [ "${idf_base}" -eq 0 ]; then
+		idf_board="${_boards%% *}"
+	fi
+	[ -z "${gadget}" ] || _gadget "${gadget}"
+	if [ "${idf_base}" -eq 0 ] && [ -z "${idf_board}${idf_gadget}" ] &&
+		! imagedef_given gadget.url >/dev/null &&
+		! grep -q "^h${IMAGEDEF_TAB}artifacts\\." "${idf_given}"; then
+		[ "${ui}" = plain ] ||
+			die "the definition needs a gadget (its image is a disk image, and idiot has no board for ${idf_arch}) — give one: --gadget <url|dir>"
+		say "idiot has no board for ${idf_arch}: the gadget is yours to name."
+		while :; do
+			_ask "Gadget (a git URL, or a gadget directory)" ''
+			[ -z "${answer}" ] || break
+			say "${YELLOW}the gadget is required${RESET}"
+		done
+		_gadget "${answer}"
+	fi
+
+	[ -n "${out}" ] || out="${name}.yaml"
+	[ "${out}" = - ] || [ ! -e "${out}" ] || die "${out} exists — write elsewhere with -o <file>"
+
+	# ---- write it where it will live, check it, name it ---------------------
+	imagedef_define_records >"${work}/records" || die "no name"
+	tmp="$(mktemp "${outdir}/.${name}.yaml.XXXXXX")" || die "can't write in ${outdir}"
+	# shellcheck disable=SC2086 # --base and its file, or nothing
+	"${h}" definition write ${base:+--base} ${base:+"${base}"} <"${work}/records" >"${tmp}" 2>"${work}/write.err" ||
+		die "$(sed 's/^idiot-helper definition: //' "${work}/write.err")"
+	mkdir "${work}/check"
+	imagedef_load "${tmp}" "${work}/check" ||
+		die "what was written isn't a definition ($(show_controls "${imagedef_why}"))"
+	imagedef_check "${tmp}" "${work}/check"
+	[ "${imagedef_errors}" -eq 0 ] || die "${imagedef_errors} error(s): nothing written"
+
+	secrets="$(imagedef_secrets)"
+	# mktemp made it 0600: without a secret it gets what the umask gives
+	[ -n "${secrets}" ] || chmod "$(printf '%03o' "$((0666 & ~$(umask)))")" "${tmp}"
+	if [ "${out}" = - ]; then
+		cat "${tmp}"
+		return 0
+	fi
+	# ln never replaces a file that appeared meanwhile
+	ln "${tmp}" "${out}" 2>/dev/null || {
+		[ ! -e "${out}" ] || die "${out} exists — write elsewhere with -o <file>"
+		mv "${tmp}" "${out}" || die "can't write ${out}"
+		tmp=''
+	}
+	say "${GREEN}Wrote${RESET} ${out}"
+	[ -z "${secrets}" ] ||
+		say "It holds ${secrets}, so only you can read it (mode 0600)."
+	say "Check it with ${CYAN}idiot image check ${out}${RESET}, build it with ${CYAN}idiot image build ${out}${RESET}."
+}
+main "$@"
