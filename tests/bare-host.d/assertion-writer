@@ -296,16 +296,21 @@ drive "${work}/presence.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o
 [ "${sheet_rc}" = 0 ] && [ "$(snapf presence.json console-conf presence)" = required ] &&
 	ok "assertion new (sheet): p on console-conf writes it required" ||
 	fail "assertion new (sheet) p: rc ${sheet_rc:-none}, presence '$(snapf presence.json console-conf presence 2>/dev/null)'"
-# Enter on a snap unfolds its keys: hello (the snap above console-conf,
-# the last of bh-opt-model), its modes the fifth key down, typed and written
-drive "${work}/unfold.tty" "edit bh-opt-model.json -o unfold.json" \
-	'G' 'kkkkkk' '\r' 'jjjjj' '\r' 'run,recover' '\r' 'w'
+# Enter on a snap unfolds its keys. A model of its own, so the rows are
+# known: hello (a --snap snap comes first), snapd, core24, pc, pc-kernel,
+# no console-conf. From the last row (G) up past the three authority rows,
+# two headings and four snaps to hello; its modes the fifth key down,
+# typed and written
+idiot assertion new model --set model=bh-unfold --set brand-id=abcDEF123 --set base=core24 --arch amd64 \
+	--snap hello=latest/stable,optional --no-snap console-conf --no-edit -o unfold-src.json 2>"${work}/err" </dev/null
+drive "${work}/unfold.tty" "edit unfold-src.json -o unfold.json" \
+	'G' 'kkkkkkkkk' '\r' 'jjjjj' '\r' 'run,recover' '\r' 'w'
 [ "${sheet_rc}" = 0 ] &&
 	tr -d ' \n' <unfold.json | grep -q '"name":"hello"[^}]*"modes":\["run","recover"\]' &&
 	[ "$(snapf unfold.json hello presence)" = optional ] &&
-	idiot assertion check unfold.json 2>/dev/null &&
+	idiot assertion check unfold.json 2>"${work}/err" &&
 	ok "assertion edit (sheet): Enter unfolds a snap, its modes typed and written, passes check" ||
-	fail "assertion edit (sheet) unfold: rc ${sheet_rc:-none}, $(screen_text "${work}/unfold.tty" | tail -c 300)"
+	fail "assertion edit (sheet) unfold: rc ${sheet_rc:-none}, hello: $(tr -d ' \n' <unfold.json 2>/dev/null | grep -o '"name":"hello"[^}]*}'), check: $(head -n 3 "${work}/err" | tr '\n' ' '), screen: $(screen_text "${work}/unfold.tty" | tail -c 200)"
 drive "${work}/refused.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o refused.json" \
 	'w' '\033'
 [ "${sheet_rc}" = 0 ] && [ ! -e refused.json ] &&
