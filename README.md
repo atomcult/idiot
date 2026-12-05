@@ -311,9 +311,20 @@ board's own documentation. An architecture without a board needs
 `--gadget`. `--set <key>=<value>` gives any single value by its path
 (`rootfs.pocket`, `gadget.branch`), and always wins over a default.
 
-On a terminal it asks for the name, architecture, series and class,
-showing each default; without one it takes the options and defaults and
-asks nothing. The definition is checked as `image check` does before it
+On a terminal the whole definition opens in a sheet, as `assertion new`
+does for a draft: every value on one screen, checked with `image check`'s
+rules as you edit, ✗ and ! on the rows with a problem. Enter edits a
+value or picks from its choices (architecture, series, class, board,
+gadget type, the root filesystem's source, pocket); `a` and `d` add and
+remove snaps, packages, PPAs and artifacts (the snap and channel menus
+come from the active store, and a typed name is always accepted). A
+value that follows another says so, and stops following once you set it;
+`d` on it makes it follow again. `e` opens the YAML in `$VISUAL` or
+`$EDITOR` for the parts the sheet has no rows for (`customization.manual`,
+cloud-init, fstab, installer), `w` writes, Esc cancels. With `--no-edit`,
+`IDIOT_UI=plain` or a terminal smaller than 60×16 it asks for the name,
+architecture, series and class line by line instead; without a terminal
+it takes the options and defaults and asks nothing. The definition is checked as `image check` does before it
 is written (`<name>.yaml` here, `-o <file>`, or `-o -` for stdout), and
 an existing file is never overwritten. With `--from`, everything in the
 other definition is kept but its name, display name, revision and

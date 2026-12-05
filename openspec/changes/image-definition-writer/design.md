@@ -191,6 +191,13 @@ gives it (`--snaps-cmd`, `--channels-cmd`), as for the draft sheet.
   (`idiot-ui`'s `test-util` renders a screen to a buffer, as the draft
   sheet's tests do); bare-host drives it once through `script`.
 
+## Measured
+
+The release `idiot-helper` (amd64, this workspace's profile) before and
+after the definition sheet (2026-12-05): 1,965,688 bytes at `955aeb4`,
+2,087,960 bytes with `ui/definition.rs`: 122 KB more (6.2%). No new
+crate.
+
 ## Open Questions
 
 - Should `w` offer to build straight away (as the draft sheet's `s`

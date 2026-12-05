@@ -76,8 +76,12 @@ imagedef_is_local() {
     return 0
 }
 
-# Show one problem (error or warning) at key $2, and count it.
+# Show one problem (error or warning) at key $2, and count it. With
+# imagedef_problems set, it is also recorded in that file (level, key,
+# message: the definition sheet marks it on its row).
 imagedef_problem() {
+    [ -z "${imagedef_problems:-}" ] ||
+        printf '%s\t%s\t%s\n' "${1}" "${2}" "${3}" >>"${imagedef_problems}"
     case "${1}" in
     error)
         imagedef_errors=$((imagedef_errors + 1))
@@ -318,7 +322,8 @@ _idf_artifact_name() {
 #   idf_model     model-assertion's value ('' for none)
 #   idf_snaps, idf_packages           --snap and --package, one per line
 imagedef_define_records() {
-    _idr_name="$(imagedef_given name)" || return 1
+    # no name yet (the sheet asks): what follows it starts from nothing
+    _idr_name="$(imagedef_given name)" || _idr_name=''
     _idf_new display-name "${_idr_name}"
     _idf_new revision 1
     _idf_new architecture "${idf_arch}"

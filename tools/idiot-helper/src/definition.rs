@@ -39,11 +39,11 @@ const USAGE: &str = "usage: idiot-helper definition read <file>
 type Res<T> = Result<T, (u8, String)>;
 
 pub const ARCHES: &[&str] = &["amd64", "armhf", "arm64", "s390x", "ppc64el", "riscv64"];
-const CLASSES: &[&str] = &["preinstalled", "cloud", "installer"];
-const GADGET_TYPES: &[&str] = &["git", "directory", "prebuilt"];
-const ROOTFS_SOURCES: &[&str] = &["seed", "tarball", "archive-tasks"];
+pub const CLASSES: &[&str] = &["preinstalled", "cloud", "installer"];
+pub const GADGET_TYPES: &[&str] = &["git", "directory", "prebuilt"];
+pub const ROOTFS_SOURCES: &[&str] = &["seed", "tarball", "archive-tasks"];
 /// Artifacts that are disks: they need a gadget.
-const DISK_ARTIFACTS: &[&str] = &["img", "iso", "qcow2"];
+pub const DISK_ARTIFACTS: &[&str] = &["img", "iso", "qcow2"];
 
 const TOP_KEYS: &[&str] = &[
     "name",
@@ -82,7 +82,7 @@ const CUSTOMIZATION_KEYS: &[&str] = &[
     "fstab",
     "manual",
 ];
-const ARTIFACT_KEYS: &[&str] = &[
+pub const ARTIFACT_KEYS: &[&str] = &[
     "img",
     "iso",
     "qcow2",
@@ -431,7 +431,7 @@ fn rebased(mut doc: Yaml, old: &Path, new: &Path) -> Yaml {
 /// The file's one YAML document, when it is an image definition: a mapping
 /// with a `class` or a `rootfs` key (so another YAML file is told apart
 /// from a definition with mistakes in it).
-fn parse(bytes: &[u8]) -> Res<Yaml> {
+pub fn parse(bytes: &[u8]) -> Res<Yaml> {
     let text = std::str::from_utf8(bytes).map_err(|_| (1, "not UTF-8 text".to_string()))?;
     let mut docs =
         YamlLoader::load_from_str(text).map_err(|e| (1, format!("not valid YAML: {e}")))?;
@@ -555,6 +555,27 @@ fn get<'a>(v: &'a Yaml, key: &str) -> Option<&'a Yaml> {
             .map(|(_, v)| v),
         _ => None,
     }
+}
+
+/// The node at `path` (keys joined with dots, a list's entries numbered
+/// from 0), if the definition has one.
+pub fn at<'a>(doc: &'a Yaml, path: &str) -> Option<&'a Yaml> {
+    let mut v = doc;
+    for seg in path.split('.') {
+        v = match v {
+            Yaml::Hash(_) => get(v, seg)?,
+            Yaml::Array(a) => a.get(seg.parse::<usize>().ok()?)?,
+            _ => return None,
+        };
+    }
+    Some(v)
+}
+
+/// The scalar at `path` as text, when there is one that isn't blank.
+pub fn text_at(doc: &Yaml, path: &str) -> Option<String> {
+    at(doc, path)
+        .and_then(scalar)
+        .filter(|s| !s.trim().is_empty())
 }
 
 /// A key's value as text, when it is a scalar that isn't blank.

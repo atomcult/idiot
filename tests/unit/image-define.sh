@@ -5,7 +5,7 @@
 # terminal: the boards (share/imagedefs/boards), the defaults that agree
 # with each other, the options, --from (the other definition's parts,
 # paths rebased), secrets (0600, never shown), the check before writing,
-# and plain mode's prompts through `script`. What is written passes
+# and plain mode's prompts and the sheet through `script`. What is written passes
 # `idiot image check`. Needs an idiot-helper with `definition write`
 # (make install, or cargo build --release in tools/); skipped without.
 
@@ -369,6 +369,47 @@ if have script; then
         grep -q 'rc=0' "${p}/tty" && [ ! -e "${p}/gone.yaml" ] &&
         ok "image define: plain mode: Ctrl-D cancels, writing nothing, exit 0" ||
         fail "image define: plain cancel: $(cat "${p}/tty")"
+
+    # ---- the sheet --------------------------------------------------------------
+    # on a terminal it fits (script's has no size: stty gives it one)
+    sheet="cd '${p}' && stty cols 90 rows 30 && TERM=xterm IDIOT_EVAL_FILE='${ef}' IDIOT_SHELL=bash '${ROOT}/idiot' image define --arch amd64"
+    (
+        sleep 1
+        # Enter on name (the first row with an error), the name, Enter, write
+        printf '\rsheetdesk\r'
+        sleep 0.5
+        printf 'w'
+        sleep 0.5
+    ) | script -qfec "${sheet}; echo rc=\$?" /dev/null >"${p}/tty" 2>&1
+    grep -aq 'idiot image define' "${p}/tty" && grep -aq 'rc=0' "${p}/tty" &&
+        [ "$(get name "${p}/sheetdesk.yaml")" = sheetdesk ] &&
+        [ "$(get artifacts.img.0.name "${p}/sheetdesk.yaml")" = sheetdesk.img ] &&
+        grep -aq 'Wrote.*sheetdesk.yaml' "${p}/tty" &&
+        ok "image define: the sheet: type a name, w, and the file is written with what follows the name" ||
+        fail "image define: sheet: $(tr -d '\r' <"${p}/tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+    (cd "${p}" && IDIOT_EVAL_FILE="${ef}" IDIOT_SHELL=bash "${ROOT}/idiot" image check sheetdesk.yaml >/dev/null 2>&1) &&
+        ok "image define: what the sheet wrote passes image check" ||
+        fail "image define: sheet's file doesn't pass image check"
+    # the final check sees a file that isn't there: the sheet opens again
+    # with it marked, and Escape then cancels
+    (
+        sleep 1
+        printf 'w'
+        sleep 1
+        printf '\033'
+        sleep 0.5
+    ) | script -qfec "${sheet} --set name=pre --set gadget.type=prebuilt --set gadget.url=file://nowhere; echo rc=\$?" /dev/null >"${p}/tty" 2>&1
+    # (the screen is drawn cell by cell: only unbroken text can be matched)
+    grep -aq '✗ 1 error' "${p}/tty" && grep -aq 'Cancelled: nothing written' "${p}/tty" &&
+        grep -aq 'rc=0' "${p}/tty" && [ ! -e "${p}/pre.yaml" ] && ! ls "${p}"/.pre.yaml.* >/dev/null 2>&1 &&
+        ok "image define: the sheet opens again with a missing gadget directory marked, and nothing is written" ||
+        fail "image define: sheet reopen: $(tr -d '\r' <"${p}/tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+    # a terminal too small for it: line by line
+    small="cd '${p}' && stty cols 50 rows 12 && TERM=xterm IDIOT_EVAL_FILE='${ef}' IDIOT_SHELL=bash '${ROOT}/idiot' image define --arch amd64"
+    printf '\004' | script -qfec "${small}" /dev/null >"${p}/tty" 2>&1
+    grep -aq 'Name: ' "${p}/tty" && grep -aq 'Cancelled' "${p}/tty" &&
+        ok "image define: a terminal too small for the sheet is asked line by line" ||
+        fail "image define: small terminal: $(tr -d '\r' <"${p}/tty" | tail -c 200)"
 else
-    skip "image define: plain mode (no script)"
+    skip "image define: plain mode and the sheet (no script)"
 fi

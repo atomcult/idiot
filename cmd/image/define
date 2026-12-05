@@ -2,9 +2,11 @@
 # cmd/image/define - write a new classic image definition
 # idiot: host
 # Options and defaults become records, idiot-helper writes them as YAML
-# (share/imagedef.sh: imagedef_define_records), and the file is checked
-# where it will live, as idiot image check checks it, before it gets its
-# name. No root, no network, no ubuntu-image.
+# (share/imagedef.sh: imagedef_define_records), the definition sheet
+# (idiot-helper ui definition) edits it on a terminal, and the file is
+# checked where it will live, as idiot image check checks it, before it
+# gets its name. No root and no ubuntu-image; the network only for the
+# sheet's snap menus.
 # shellcheck disable=SC2034,SC2154 # idf_* and imagedef_* are shared with share/imagedef.sh
 
 . "$(dirname "${0}")/../../share/common.sh"
@@ -35,11 +37,22 @@ usage() {
 	help_option "--package <name>" "Add a package (repeatable)"
 	help_option "--from <file.yaml>" "Start from another definition (its comments aren't carried)"
 	help_option "--cred <name>" "The credential the snap menus use instead of the active one"
-	help_option "--no-edit" "Ask line by line"
+	help_option "--no-edit" "Ask line by line, without the sheet"
 	help_option "-o <file>" "Write here (- for stdout; default: <name>.yaml)"
 	echo >&2
-	say "On a terminal it asks for the name, architecture, series and class,"
-	say "showing each default (Enter takes it; Ctrl-D cancels, writing nothing)."
+	help_heading "Sheet keys:"
+	help_option "↑↓ / k j" "Move (Ctrl-N/P or Alt-J/K: also in a menu)"
+	help_option "Enter" "Edit the value, or pick from its choices"
+	help_option "a / d" "In a list: add an entry / remove it (d on a value you set: it follows again)"
+	help_option "e" "Open the definition as YAML in \$VISUAL/\$EDITOR, then back"
+	help_option "w" "Write (not while there are errors)"
+	help_option "Esc" "Cancel: nothing is written"
+	echo >&2
+	say "On a terminal the whole definition opens in a sheet, checked as you edit;"
+	say "the parts it has no rows for (customization.manual, cloud-init, fstab,"
+	say "installer) are edited with e. With --no-edit, IDIOT_UI=plain, or a"
+	say "terminal too small for the sheet, it asks for the name, architecture,"
+	say "series and class line by line (Enter takes a default; Ctrl-D cancels)."
 	say "Without a terminal it takes the options and defaults, asking nothing."
 	echo >&2
 	say "The defaults: the display name and the artifacts (<name>.img,"
@@ -140,6 +153,86 @@ _ask_key() {
 		break
 	done
 	_give "${1}" "${answer}"
+}
+
+# Put definition $1 where it will live (a temporary file in the output
+# directory: a relative path in it is relative to that) and check it as
+# idiot image check does (its messages to file $2, when given). Fails
+# when it has errors, the file removed.
+_checked() {
+	[ -z "${tmp}" ] || rm -f "${tmp:?}"
+	tmp="$(mktemp "${outdir}/.${name}.yaml.XXXXXX")" || die "can't write in ${outdir}"
+	cat "${1}" >"${tmp}" || die "can't write in ${outdir}"
+	rm -rf "${work:?}/check"
+	mkdir "${work}/check"
+	imagedef_load "${tmp}" "${work}/check" ||
+		die "what was written isn't a definition ($(show_controls "${imagedef_why}"))"
+	if [ -n "${2:-}" ]; then
+		imagedef_check "${tmp}" "${work}/check" 2>"${2}"
+	else
+		imagedef_check "${tmp}" "${work}/check"
+	fi
+	[ "${imagedef_errors}" -eq 0 ] && return 0
+	rm -f "${tmp:?}"
+	tmp=''
+	return 1
+}
+
+# The definition sheet on ${work}/draft.yaml: open it, check what it
+# wrote where it will live, and open it again with the problems on their
+# rows while that finds an error. Sets name and out.
+_sheet() {
+	given="$(awk -F '\t' '$1 == "h" { print $2 }' "${idf_given}" | sort -u | paste -sd , -)"
+	_snaps="$(shell_quote "${IDIOT_ROOT}/cmd/store/snaps") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
+	_channels="$(shell_quote "${IDIOT_ROOT}/cmd/store/channels") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
+	: >"${work}/problems"
+	while :; do
+		_rc=0
+		"${h}" ui definition "${work}/draft.yaml" --result "${work}/result" \
+			--given "${given}" --problems "${work}/problems" \
+			--boards "${IMAGEDEF_BOARDS}" --series "${IMAGEDEF_SERIES}" \
+			--snaps-cmd "${_snaps}" --channels-cmd "${_channels}" \
+			>"${work}/sheet.yaml" 2>"${work}/sheet.err" || _rc=$?
+		case "${_rc}" in
+		0) ;;
+		1) _cancel ;;
+		3)
+			_why="$(sed -n 's/^idiot-helper ui: //p' "${work}/sheet.err" | head -n 1)"
+			die "the definition sheet ${_why:-needs a terminal it can use} — IDIOT_UI=plain asks line by line"
+			;;
+		*)
+			cat "${work}/sheet.err" >&2
+			exit "${_rc}"
+			;;
+		esac
+		# what the sheet left is the draft, should it open again
+		cp "${work}/sheet.yaml" "${work}/draft.yaml"
+		given="$({
+			printf '%s\n' "${given}" | tr ',' '\n'
+			sed -n 's/^set=//p' "${work}/result"
+		} | sed '/^$/d' | sort -u | paste -sd , -)"
+		: >"${work}/problems"
+		name="$("${h}" definition read "${work}/draft.yaml" 2>/dev/null |
+			awk -F '\t' '$1 == "h" && $2 == "name" { print $3; exit }')"
+		if ! _check_name "${name}" 2>/dev/null; then
+			printf 'error\tname\t%s\n' "can't hold a / or a space, or start with . or -: it names the definition's files" >"${work}/problems"
+			continue
+		fi
+		_out="${out:-${name}.yaml}"
+		if [ "${_out}" != - ] && [ -e "${_out}" ]; then
+			printf 'error\tname\t%s\n' "$(show_controls "${_out}") exists: another name, or cancel and write elsewhere with -o <file>" >"${work}/problems"
+			continue
+		fi
+		imagedef_problems="${work}/problems"
+		if _checked "${work}/draft.yaml" "${work}/check.err"; then
+			imagedef_problems=''
+			# its warnings, now that the screen is gone
+			cat "${work}/check.err" >&2
+			out="${_out}"
+			return 0
+		fi
+		imagedef_problems=''
+	done
 }
 
 main() {
@@ -279,9 +372,12 @@ main() {
 		say "${DIM}Starting from ${from}: its comments aren't carried over.${RESET}"
 	fi
 
+	# the sheet on a terminal it fits; else line by line; else nothing asked
 	ui=none
 	if [ -t 0 ] && [ -t 2 ] && { : </dev/tty; } 2>/dev/null; then
 		ui=plain
+		[ "${no_edit}" -eq 1 ] || [ "${IDIOT_UI:-}" = plain ] ||
+			! "${h}" ui check-size 2>/dev/null || ui=sheet
 	fi
 
 	# ---- the name, and what the rest follows --------------------------------
@@ -289,7 +385,7 @@ main() {
 		_check_name "${name}" || die "'$(show_controls "${name}")' can't name a definition"
 	elif [ "${ui}" = none ]; then
 		die "no name — give one: --set name=<name>"
-	else
+	elif [ "${ui}" = plain ]; then
 		while :; do
 			_ask "Name" ''
 			! _check_name "${answer}" || break
@@ -325,7 +421,7 @@ main() {
 	[ -z "${gadget}" ] || _gadget "${gadget}"
 	if [ "${idf_base}" -eq 0 ] && [ -z "${idf_board}${idf_gadget}" ] &&
 		! imagedef_given gadget.url >/dev/null &&
-		! grep -q "^h${IMAGEDEF_TAB}artifacts\\." "${idf_given}"; then
+		! grep -q "^h${IMAGEDEF_TAB}artifacts\\." "${idf_given}" && [ "${ui}" != sheet ]; then
 		[ "${ui}" = plain ] ||
 			die "the definition needs a gadget (its image is a disk image, and idiot has no board for ${idf_arch}) — give one: --gadget <url|dir>"
 		say "idiot has no board for ${idf_arch}: the gadget is yours to name."
@@ -337,20 +433,18 @@ main() {
 		_gadget "${answer}"
 	fi
 
-	[ -n "${out}" ] || out="${name}.yaml"
-	[ "${out}" = - ] || [ ! -e "${out}" ] || die "${out} exists — write elsewhere with -o <file>"
-
-	# ---- write it where it will live, check it, name it ---------------------
-	imagedef_define_records >"${work}/records" || die "no name"
-	tmp="$(mktemp "${outdir}/.${name}.yaml.XXXXXX")" || die "can't write in ${outdir}"
+	imagedef_define_records >"${work}/records"
 	# shellcheck disable=SC2086 # --base and its file, or nothing
-	"${h}" definition write ${base:+--base} ${base:+"${base}"} <"${work}/records" >"${tmp}" 2>"${work}/write.err" ||
+	"${h}" definition write ${base:+--base} ${base:+"${base}"} <"${work}/records" >"${work}/draft.yaml" 2>"${work}/write.err" ||
 		die "$(sed 's/^idiot-helper definition: //' "${work}/write.err")"
-	mkdir "${work}/check"
-	imagedef_load "${tmp}" "${work}/check" ||
-		die "what was written isn't a definition ($(show_controls "${imagedef_why}"))"
-	imagedef_check "${tmp}" "${work}/check"
-	[ "${imagedef_errors}" -eq 0 ] || die "${imagedef_errors} error(s): nothing written"
+
+	if [ "${ui}" = sheet ]; then
+		_sheet
+	else
+		[ -n "${out}" ] || out="${name}.yaml"
+		[ "${out}" = - ] || [ ! -e "${out}" ] || die "${out} exists — write elsewhere with -o <file>"
+		_checked "${work}/draft.yaml" || die "${imagedef_errors} error(s): nothing written"
+	fi
 
 	secrets="$(imagedef_secrets)"
 	# mktemp made it 0600: without a secret it gets what the umask gives
