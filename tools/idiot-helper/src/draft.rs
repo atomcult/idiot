@@ -1637,6 +1637,7 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
         ),
         _ => {}
     }
+    check_authorities(o, r);
     let Some(snaps) = o.get("snaps") else {
         // classic and pre-UC20 models: the old headers
         for h in ["grade", "storage-safety"] {
@@ -1869,11 +1870,44 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
     if let Some(vs) = o.get("validation-sets") {
         check_model_validation_sets(vs, brand.as_deref().unwrap_or_default(), r);
     }
-    for h in ["serial-authority", "system-user-authority"] {
+}
+
+/// Who else may sign for a model's devices, in either format
+/// (asserts/model.go:831-872): a list of account IDs, or for system
+/// users alone the string `*`. Never `*` inside a list.
+fn check_authorities(o: &Map<String, Value>, r: &mut Report) {
+    for h in [
+        "serial-authority",
+        "system-user-authority",
+        "preseed-authority",
+    ] {
+        let any = h == "system-user-authority";
+        let what = if any {
+            "must be '*' or a list of account IDs"
+        } else {
+            "must be a list of account IDs"
+        };
         match o.get(h) {
-            Some(Value::String(v)) if h == "system-user-authority" && v == "*" => {}
-            Some(Value::Array(_)) | None => {}
-            Some(_) => r.error(h, "must be a list of account IDs"),
+            None => {}
+            Some(Value::String(v)) if any && v == "*" => {}
+            Some(Value::Array(l)) => {
+                for a in l.iter().filter_map(Value::as_str) {
+                    if a == "*" && any {
+                        r.error(
+                            h,
+                            "'*' is the whole value (\"*\"), not an entry of the list",
+                        );
+                    } else if a == "*" {
+                        r.error(
+                            h,
+                            "can't be any account ('*'): only system-user-authority can",
+                        );
+                    } else if !confdb_account(a) {
+                        r.error(h, format!("'{a}' isn't an account ID"));
+                    }
+                }
+            }
+            Some(_) => r.error(h, what),
         }
     }
 }
@@ -3258,6 +3292,56 @@ mod tests {
         let mut m = old;
         m["distribution"] = json!("ubuntu");
         assert!(has(&errors(m), "distribution", "only for a classic model"));
+    }
+
+    #[test]
+    fn authorities() {
+        let with = |h: &str, v: Value| {
+            let mut m = model();
+            m[h] = v;
+            errors(m)
+        };
+        assert!(with("serial-authority", json!(["partner"])).is_empty());
+        assert!(with("system-user-authority", json!("*")).is_empty());
+        assert!(with(
+            "preseed-authority",
+            json!(["abcdefghijklmnopqrstuvwxyz012345"])
+        )
+        .is_empty());
+        assert!(has(
+            &with("serial-authority", json!(["*"])),
+            "serial-authority",
+            "can't be any account"
+        ));
+        assert!(has(
+            &with("serial-authority", json!("*")),
+            "serial-authority",
+            "list of account IDs"
+        ));
+        assert!(has(
+            &with("system-user-authority", json!(["*"])),
+            "system-user-authority",
+            "whole value"
+        ));
+        assert!(has(
+            &with("preseed-authority", json!(["Not An Account"])),
+            "preseed-authority",
+            "isn't an account ID"
+        ));
+        // the old model format too
+        let old = json!({"type": "model", "authority-id": "abc", "brand-id": "abc", "series": "16",
+            "model": "old", "architecture": "amd64", "gadget": "pc", "kernel": "pc-kernel",
+            "timestamp": "2024-01-01T00:00:00+00:00", "serial-authority": ["*"]});
+        assert!(has(
+            &errors(old),
+            "serial-authority",
+            "can't be any account"
+        ));
+        // "*" survives a round trip as a string
+        let v = round_trip(
+            r#"{"type":"model","authority-id":"a","brand-id":"a","model":"m","series":"16","system-user-authority":"*"}"#,
+        );
+        assert_eq!(v["system-user-authority"], json!("*"));
     }
 
     #[test]

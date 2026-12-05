@@ -684,7 +684,16 @@ screen, each problem marked beside its row (✗ an error, ! a warning) as
 you edit, the counts in the top line. Enter edits a value in place, or
 offers its choices (the grade, the kind of model, a system-user's saved
 models and `~/.ssh` keys, a validation set's new sequence or new
-revision); `a` adds a snap from the ones your credential sees in the
+revision). The sheet has a row for every header of the type, set or
+not (a model's `storage-safety` and `store`, a system-user's `serials`,
+`user-presence` and `force-password-change`, `revision`): one with fixed
+values opens a menu, `d` clears one, and `a` on a header row adds a
+header by name, for one snapd doesn't define. Below a model's snaps,
+**Authority delegation** has `serial-authority`,
+`system-user-authority` and `preseed-authority`: unset is the brand
+alone; Enter offers your saved logins' accounts (Space chooses, or type
+one), and for system users any account, written as the string `*`. On
+the snaps, `a` adds a snap from the ones your credential sees in the
 store (or a name you type) and Enter on one picks among the channels
 with a revision for the architecture; `d` removes it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no

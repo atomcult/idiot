@@ -260,16 +260,12 @@ type Stash = (Vec<(String, HVal)>, Vec<Snap>);
 
 // ---- what each type shows ---------------------------------------------------
 
-/// Headers of the table the sheet gives a row only when the draft has
-/// them, or no header row at all (entries have rows of their own).
+/// Headers of the table with rows of their own, outside the template: a
+/// model's authorities (a section), and entries.
 const UNLISTED: &[&str] = &[
-    "storage-safety",
     "serial-authority",
     "system-user-authority",
     "preseed-authority",
-    "serials",
-    "force-password-change",
-    "user-presence",
     "validation-sets",
     "snaps",
     "views",
@@ -286,8 +282,6 @@ fn template(ty: &str) -> Vec<&'static str> {
     for h in d::headers(ty) {
         match h.name {
             n if UNLISTED.contains(&n) => {}
-            // a confdb-control's revision: only when it has one
-            "revision" if ty == "confdb-control" => {}
             "classic" => rows.push("@kind"),
             "password" => rows.push("@password"),
             "sequence" => rows.extend(["@next", "sequence"]),
@@ -327,6 +321,24 @@ fn is_list(ty: &str, h: &str) -> bool {
             .is_some_and(|h| matches!(h.kind, d::HKind::List | d::HKind::Accounts { .. }))
 }
 
+/// A model's headers naming who else may sign for its devices: a section
+/// of their own in the sheet.
+const AUTHORITIES: [&str; 3] = [
+    "serial-authority",
+    "system-user-authority",
+    "preseed-authority",
+];
+
+/// What an unset authority header means.
+const BRAND_ALONE: &str = "the brand alone";
+
+/// A header's name as snapd reads one: lowercase letters, digits and '-'.
+fn header_name(n: &str) -> bool {
+    n.as_bytes().first().is_some_and(u8::is_ascii_lowercase)
+        && n.bytes()
+            .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-')
+}
+
 /// The bases a model can have (Canonical's), newest first.
 const BASES: [&str; 6] = ["core26", "core24", "core22", "core20", "core18", "core16"];
 
@@ -348,6 +360,8 @@ fn track_of(ch: &str) -> &str {
 #[derive(Clone, Debug, PartialEq)]
 enum Row {
     Header(String),
+    /// A heading over the rows that follow it.
+    Section(&'static str),
     SnapsHead,
     Snap(String),
     /// A confdb schema's view, by name.
@@ -459,6 +473,11 @@ enum Purpose {
     Until,
     /// A system-user's since: a date or time.
     Since,
+    /// A model's serial-, system-user- or preseed-authority: accounts,
+    /// or none (the brand alone), or any (`*`, system users only).
+    Authorities(String),
+    /// A header by name, for `a` on a header row.
+    AddHeader,
 }
 
 type Menu = super::sheet::Menu<Purpose>;
@@ -528,24 +547,27 @@ pub struct Sheet {
     sign: bool,
 }
 
-const USER_KEYS: [(&str, &str); 5] = [
+const USER_KEYS: [(&str, &str); 6] = [
     ("Enter", "edit"),
+    ("a", "add header"),
     ("e", "editor"),
     ("w/s", "write/sign"),
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
 
-const CONTROL_KEYS: [(&str, &str); 5] = [
+const CONTROL_KEYS: [(&str, &str); 6] = [
     ("Enter", "edit"),
+    ("a", "add header"),
     ("e", "editor"),
     ("w", "write"),
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
 
-const CONFDB_KEYS: [(&str, &str); 6] = [
+const CONFDB_KEYS: [(&str, &str); 7] = [
     ("Enter", "edit"),
+    ("a", "add header"),
     ("d", "remove view"),
     ("e", "editor"),
     ("w/s", "write/sign"),
@@ -555,7 +577,7 @@ const CONFDB_KEYS: [(&str, &str); 6] = [
 
 const KEYS: [(&str, &str); 7] = [
     ("Enter", "edit"),
-    ("a", "add snap"),
+    ("a", "add header"),
     ("d", "remove"),
     ("e", "editor"),
     ("w/s", "write/sign"),
@@ -586,8 +608,18 @@ fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
         ("Ctrl-U", "while editing: clear the value"),
     ];
     if snaps {
-        k.push(("a", "add a snap (the store's, or a typed name)"));
+        k.push((
+            "a on the snaps",
+            "add a snap (the store's, or a typed name)",
+        ));
         k.push(("Enter on a snap", "pick its channel"));
+    }
+    k.push(("a on a header", "add a header by name"));
+    if ty == "model" {
+        k.push((
+            "Enter on an authority",
+            "accounts that may sign too (Space), none for the brand alone",
+        ));
     }
     k.push(match ty {
         "validation-set" | "confdb-schema" => (
@@ -755,12 +787,8 @@ impl Sheet {
             if !applies && self.draft.get(h).is_none() {
                 continue;
             }
-            match *h {
-                "@next" if !self.choices.contains_key("next") => continue,
-                // shown when there is one (the global store has none)
-                "store" if self.draft.get(h).is_none() && !self.given.contains(*h) => continue,
-                "revision" if !self.edit && self.draft.get(h).is_none() => continue,
-                _ => {}
+            if *h == "@next" && !self.choices.contains_key("next") {
+                continue;
             }
             rows.push(Row::Header(h.to_string()));
         }
@@ -774,6 +802,7 @@ impl Sheet {
                     ty == "confdb-schema" && matches!(k.as_str(), "views" | "storage");
                 !(template(&ty).contains(&k.as_str())
                     || matches!(k.as_str(), "classic" | "password" | "snaps")
+                    || (ty == "model" && AUTHORITIES.contains(&k.as_str()))
                     || confdb_part)
             })
             .collect();
@@ -789,6 +818,11 @@ impl Sheet {
         } else if self.has_snaps() && !old {
             rows.push(Row::SnapsHead);
             rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
+        }
+        // after the snaps, which are what a model is mostly edited for
+        if ty == "model" {
+            rows.push(Row::Section("Authority delegation"));
+            rows.extend(AUTHORITIES.iter().map(|h| Row::Header(h.to_string())));
         }
         self.rows = rows;
         self.problems = match self.output() {
@@ -1042,6 +1076,16 @@ impl Sheet {
                 .into(),
             ),
             "@next" => self.next_current().map(|(.., l)| l),
+            a if self.ty() == "model" && AUTHORITIES.contains(&a) => {
+                Some(match self.draft.get(a) {
+                    None => BRAND_ALONE.into(),
+                    Some(HVal::S(s)) if s == "*" => "any account (*)".into(),
+                    Some(HVal::S(s)) => s.clone(),
+                    Some(HVal::L(l)) if l.is_empty() => "(an empty list)".into(),
+                    Some(HVal::L(l)) => l.join(", "),
+                    Some(HVal::X(j)) => j.clone(),
+                })
+            }
             // settled when writing: the draft's numbers are only for now
             "sequence" | "revision" if self.next_unsettled() => None,
             _ => match self.draft.get(h)? {
@@ -1601,6 +1645,9 @@ impl Sheet {
                     }
                 }
             }
+            Row::Section(name) => {
+                spans.extend(widgets::section(name, "", width.saturating_sub(3), t));
+            }
             Row::View(name) => {
                 let (rules, summary) = confdb_views(&self.draft)
                     .into_iter()
@@ -1742,6 +1789,13 @@ impl Sheet {
             }
             Row::SnapsHead => {
                 title = "snaps".into();
+            }
+            Row::Section(name) => {
+                title = name.to_lowercase();
+                lines.push(Line::raw(
+                    "Who else may sign for this model's devices: their serials, \
+                     their system users, their preseeded images. The brand always may.",
+                ));
             }
             Row::View(n) => {
                 title = format!("view {n}");
@@ -2002,8 +2056,105 @@ impl Sheet {
                 m.rebuild();
                 m
             }
-            _ => return None,
+            _ => {
+                // a header with fixed values: a menu of them
+                let values: Vec<&str> = match d::header(self.ty(), h).map(|h| h.kind) {
+                    Some(d::HKind::Choice(v)) => v.to_vec(),
+                    Some(d::HKind::Bool) => vec!["true", "false"],
+                    _ => return None,
+                };
+                let mut m = Menu::new(
+                    h,
+                    Purpose::Pick(h.into()),
+                    values
+                        .iter()
+                        .map(|v| (v.to_string(), v.to_string()))
+                        .collect(),
+                );
+                m.select(self.draft.scalar(h).unwrap_or(""));
+                m
+            }
         })
+    }
+
+    /// The accounts an authority header holds: `*` alone for any.
+    fn authorities(&self, h: &str) -> BTreeSet<String> {
+        match self.draft.get(h) {
+            Some(HVal::S(s)) => [s.clone()].into(),
+            Some(HVal::L(l)) => l.iter().cloned().collect(),
+            _ => BTreeSet::new(),
+        }
+    }
+
+    /// The menu of an authority header: the accounts it holds, the saved
+    /// logins' accounts, a typed one, and any account for system users.
+    /// Choosing none leaves the header out: the brand alone.
+    fn authority_menu(&self, h: &str) -> Menu {
+        let mut m = Menu::new(
+            &format!("{h} (Space chooses; none: {BRAND_ALONE}; or type an account)"),
+            Purpose::Authorities(h.into()),
+            Vec::new(),
+        );
+        m.typed = true;
+        m.chosen = Some(self.authorities(h));
+        match self.cache.get("accounts").cloned() {
+            Some(l) => self.authority_choices(&mut m, &l),
+            None => {
+                self.authority_choices(&mut m, &[]);
+                if self.accounts_cmd.is_some() {
+                    self.start_load(&mut m, "accounts", &[]);
+                }
+            }
+        }
+        m
+    }
+
+    /// An authority menu's choices: any account (system users), what the
+    /// header holds, then each saved login's account (auth list --tsv).
+    fn authority_choices(&self, m: &mut Menu, lines: &[String]) {
+        let Purpose::Authorities(h) = &m.purpose else {
+            return;
+        };
+        let mut c: Vec<(String, String)> = Vec::new();
+        if h == "system-user-authority" {
+            c.push(("*".into(), "any account (*)".into()));
+        }
+        for a in m.chosen.iter().flatten() {
+            if !c.iter().any(|(k, _)| k == a) {
+                c.push((a.clone(), a.clone()));
+            }
+        }
+        for l in lines {
+            let f: Vec<&str> = l.split('\t').collect();
+            let (name, acct) = (*f.first().unwrap_or(&""), *f.get(1).unwrap_or(&""));
+            if acct.is_empty() {
+                continue;
+            }
+            match c.iter_mut().find(|(k, _)| k == acct) {
+                Some(slot) if slot.1 == acct => slot.1 = format!("{acct}  {name}"),
+                Some(_) => {}
+                None => c.push((acct.to_string(), format!("{acct}  {name}"))),
+            }
+        }
+        m.choices = c;
+        m.rebuild();
+    }
+
+    /// `a`: an entry where the cursor is in a list, else a header by name.
+    fn add(&mut self) {
+        match self.selected_row() {
+            Some(Row::SnapsHead | Row::Snap(_)) => self.add_snap(),
+            Some(Row::Header(_) | Row::Section(_)) => {
+                let mut m = Menu::new(
+                    "add a header (type its name)",
+                    Purpose::AddHeader,
+                    Vec::new(),
+                );
+                m.typed = true;
+                self.mode = Mode::Menu(Box::new(m));
+            }
+            _ => {}
+        }
     }
 
     fn open_row(&mut self) {
@@ -2012,6 +2163,7 @@ impl Sheet {
         };
         match row {
             Row::SnapsHead => self.add_snap(),
+            Row::Section(_) => {}
             Row::Snap(n) => self.channel_menu(&n),
             Row::View(_) | Row::Storage => {
                 self.say("views and storage are JSON — edit them with e", false)
@@ -2036,6 +2188,9 @@ impl Sheet {
                     );
                 } else if matches!(self.draft.get(&h), Some(HVal::X(_))) {
                     self.say(format!("{h} isn't a plain value — edit it with e"), false);
+                } else if self.ty() == "model" && AUTHORITIES.contains(&h.as_str()) {
+                    let m = self.authority_menu(&h);
+                    self.mode = Mode::Menu(Box::new(m));
                 } else if self.accounts_cmd.is_some()
                     && matches!(h.as_str(), "brand-id" | "account-id")
                 {
@@ -2344,6 +2499,8 @@ impl Sheet {
                 if what == "snaps" {
                     m.choices = lines.iter().map(|n| (n.clone(), n.clone())).collect();
                     m.rebuild();
+                } else if what == "accounts" && matches!(m.purpose, Purpose::Authorities(_)) {
+                    self.authority_choices(&mut m, &lines);
                 } else if what == "accounts" {
                     self.account_choices(&mut m, &lines);
                 } else {
@@ -2392,6 +2549,78 @@ impl Sheet {
                     self.draft.set(&h, (!l.is_empty()).then_some(HVal::L(l)));
                 }
                 self.clear_store(&h);
+            }
+            Purpose::Authorities(h) => {
+                let mut chosen = m.chosen.unwrap_or_default();
+                let q = m.list.filter.trim();
+                if !q.is_empty() && !m.choices.iter().any(|(k, _)| k == q) {
+                    chosen.insert(q.to_string());
+                }
+                if chosen.contains("*") {
+                    if h != "system-user-authority" {
+                        self.say(
+                            format!("{h} can't be any account: only system-user-authority can"),
+                            true,
+                        );
+                        return;
+                    }
+                    // any account is the string, never a list holding it
+                    self.draft.set(&h, Some(HVal::S("*".into())));
+                } else {
+                    // the order the draft had, then the new ones
+                    let mut l: Vec<String> = match self.draft.get(&h) {
+                        Some(HVal::L(old)) => old
+                            .iter()
+                            .filter(|k| chosen.contains(*k))
+                            .cloned()
+                            .collect(),
+                        _ => Vec::new(),
+                    };
+                    for k in &chosen {
+                        if !l.contains(k) {
+                            l.push(k.clone());
+                        }
+                    }
+                    self.draft.set(&h, (!l.is_empty()).then_some(HVal::L(l)));
+                }
+                self.clear_store(&h);
+            }
+            Purpose::AddHeader => {
+                let name = m.list.filter.trim().to_string();
+                if name.is_empty() {
+                    return;
+                }
+                if !header_name(&name) {
+                    self.say(
+                        format!("'{name}' isn't a header name: lowercase letters, digits and '-'"),
+                        true,
+                    );
+                    return;
+                }
+                self.refresh();
+                let row = Row::Header(name.clone());
+                let at = match name.as_str() {
+                    "classic" => Row::Header("@kind".into()),
+                    "password" => Row::Header("@password".into()),
+                    _ => row.clone(),
+                };
+                match self.rows.iter().position(|r| *r == at) {
+                    // it has a row already: that row, opened
+                    Some(i) => {
+                        self.state.select(Some(i));
+                        self.open_row();
+                    }
+                    None if d::header(self.ty(), &name).is_some() => {
+                        self.say(format!("{name} has rows of its own in this sheet"), false);
+                    }
+                    // a row for it while it is typed: kept once it has a value
+                    None => {
+                        self.rows.push(row);
+                        self.state.select(Some(self.rows.len() - 1));
+                        self.mode = Mode::Edit(name, Input::new(""));
+                    }
+                }
+                return;
             }
             _ if key.is_none() => {}
             Purpose::Until => {
@@ -3043,7 +3272,11 @@ impl Screen for Sheet {
             }
             Mode::Edit(h, input) => {
                 match k.code {
-                    KeyCode::Esc => self.mode = Mode::Browse,
+                    KeyCode::Esc => {
+                        self.mode = Mode::Browse;
+                        // a row made for a header being added goes again
+                        self.refresh();
+                    }
                     KeyCode::Enter | KeyCode::Tab | KeyCode::Up | KeyCode::Down => {
                         let (h, v) = (h.clone(), input.text());
                         if v.contains('\t') {
@@ -3074,7 +3307,7 @@ impl Screen for Sheet {
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
             KeyCode::Enter => self.open_row(),
-            KeyCode::Char('a') if self.has_snaps() => self.add_snap(),
+            KeyCode::Char('a') => self.add(),
             KeyCode::Char('d') | KeyCode::Delete => self.remove(),
             KeyCode::Char('p') if self.has_snaps() => self.presence(),
             KeyCode::Char('e') => return Flow::Suspend,
@@ -3346,6 +3579,135 @@ mod tests {
     }
 
     #[test]
+    fn a_header_that_was_not_set() {
+        // a menu of the fixed values, on a row shown though unset
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("storage-safety".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        let ks: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(ks, ["encrypted", "prefer-encrypted", "prefer-unencrypted"]);
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("storage-safety"), Some("prefer-encrypted"));
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["storage-safety"], "prefer-encrypted");
+        // store and revision have rows in a new model too
+        for h in ["store", "revision"] {
+            assert!(s.rows.contains(&Row::Header(h.into())), "{h}");
+        }
+        // d clears it again
+        send(&mut s, &keys("d"));
+        assert!(s.draft.get("storage-safety").is_none());
+    }
+
+    #[test]
+    fn a_system_users_serials() {
+        let mut s = user_sheet();
+        s.draft.set("models", Some(HVal::L(vec!["kiosk".into()])));
+        s.refresh();
+        for h in ["serials", "user-presence", "force-password-change"] {
+            assert!(s.rows.contains(&Row::Header(h.into())), "{h}");
+        }
+        select(&mut s, Row::Header("serials".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("0001, 0002\n"));
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["serials"], serde_json::json!(["0001", "0002"]));
+        assert_eq!(v["format"], "1");
+        // user-presence and force-password-change: menus
+        select(&mut s, Row::Header("user-presence".into()));
+        send(&mut s, &[key(KeyCode::Enter), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("user-presence"), Some("until-expiration"));
+        select(&mut s, Row::Header("force-password-change".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        assert_eq!(m.choices.len(), 2);
+    }
+
+    #[test]
+    fn a_header_snapd_does_not_define() {
+        let mut s = sheet(MODEL);
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("x-fleet\n"));
+        assert!(matches!(&s.mode, Mode::Edit(h, _) if h == "x-fleet"));
+        send(&mut s, &keys("blue\n"));
+        assert!(s.rows.contains(&Row::Header("x-fleet".into())));
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["x-fleet"], "blue");
+        // a name that isn't one, and one that has a row
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("X Fleet\n"));
+        assert!(s
+            .message
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("isn't a header name")));
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("display-name\n"));
+        assert!(matches!(&s.mode, Mode::Edit(h, _) if h == "display-name"));
+        send(&mut s, &[key(KeyCode::Esc)]);
+        // nothing typed: no row is left behind
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("x-other\n"));
+        send(&mut s, &[key(KeyCode::Esc)]);
+        assert!(!s.rows.contains(&Row::Header("x-other".into())));
+    }
+
+    #[test]
+    fn authority_delegation() {
+        let mut s = sheet(MODEL);
+        let out = screen(&mut s, 100, 60);
+        assert!(out.contains("Authority delegation"), "{out}");
+        assert_eq!(out.matches("the brand alone").count(), 3, "{out}");
+        // delegating serials: a typed account
+        select(&mut s, Row::Header("serial-authority".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("partner\n"));
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["serial-authority"], serde_json::json!(["partner"]));
+        // any account for system users: the string, also after the row
+        // is opened again and closed unchanged
+        select(&mut s, Row::Header("system-user-authority".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys(" \n"));
+        assert_eq!(
+            s.draft.get("system-user-authority"),
+            Some(&HVal::S("*".into()))
+        );
+        send(&mut s, &[key(KeyCode::Enter), key(KeyCode::Enter)]);
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["system-user-authority"], "*");
+        // the saved logins' accounts are offered
+        s.cache
+            .insert("accounts".into(), vec!["work\tacctWORK\t\t\t".into()]);
+        select(&mut s, Row::Header("preseed-authority".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        assert!(m
+            .choices
+            .iter()
+            .any(|(k, l)| k == "acctWORK" && l.contains("work")));
+        assert!(
+            !m.choices.iter().any(|(k, _)| k == "*"),
+            "only system users take any account"
+        );
+        send(&mut s, &keys(" \n"));
+        assert_eq!(
+            s.draft.get("preseed-authority"),
+            Some(&HVal::L(vec!["acctWORK".into()]))
+        );
+        // none chosen: the header goes, the brand alone
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys(" \n"));
+        assert!(s.draft.get("preseed-authority").is_none());
+    }
+
+    #[test]
     fn records_round_trip() {
         let d = Draft::parse(MODEL.as_bytes()).unwrap();
         let again = Draft::parse(d.json().unwrap().as_bytes()).unwrap();
@@ -3357,7 +3719,7 @@ mod tests {
     #[test]
     fn whole_draft_at_once() {
         let mut s = sheet(MODEL);
-        let out = screen(&mut s, 80, 24);
+        let out = screen(&mut s, 80, 40);
         assert!(out.contains("idiot assertion new"), "{out}");
         assert!(out.contains("model") && out.contains("(required)"), "{out}");
         assert!(out.contains("core26") && out.contains("signed"), "{out}");
@@ -3441,6 +3803,7 @@ mod tests {
         let mut s = sheet(MODEL);
         s.snaps_cmd = Some("printf 'my-app\\t1\\nother\\t2\\n'".into());
         s.channels_cmd = Some("printf 'latest/stable\\tamd64\\t3\\t1\\t-\\n'".into());
+        select(&mut s, Row::SnapsHead);
         send(&mut s, &keys("a"));
         wait_load(&mut s);
         send(&mut s, &keys("my-a\n"));

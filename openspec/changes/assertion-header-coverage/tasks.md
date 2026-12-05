@@ -22,10 +22,10 @@
 
 ## 4. Every header in the sheet
 
-- [ ] 4.1 Show a row for every header that applies, set or not, with menus for fixed values (`storage-safety`, `user-presence`, `force-password-change`); `a` on a header row adds a header by name. Verify with screen tests for the three scenarios of "A row for every header"
-- [ ] 4.2 The Authority delegation section: three rows, their menu, `*` kept a string, and the checks of that requirement. Verify with screen tests for its three scenarios and a round trip of `system-user-authority: "*"`
-- [ ] 4.3 Update the sheet's `?` keys, `assertion new`'s "Sheet keys" help, README and the skill. Verify `tests/unit/help.sh` passes
-- [ ] 4.4 Run `make check` and `make test`; commit: `feat(assertion): a row for every header`
+- [x] 4.1 Show a row for every header that applies, set or not, with menus for fixed values (`storage-safety`, `user-presence`, `force-password-change`); `a` on a header row adds a header by name. Verify with screen tests for the three scenarios of "A row for every header"
+- [x] 4.2 The Authority delegation section: three rows, their menu, `*` kept a string, and the checks of that requirement. Verify with screen tests for its three scenarios and a round trip of `system-user-authority: "*"`
+- [x] 4.3 Update the sheet's `?` keys, `assertion new`'s "Sheet keys" help, README and the skill. Verify `tests/unit/help.sh` passes
+- [x] 4.4 Run `make check` and `make test`; commit: `feat(assertion): a row for every header`
 
 ## 5. Nested entries
 

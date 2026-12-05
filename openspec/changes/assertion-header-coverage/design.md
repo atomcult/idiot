@@ -160,3 +160,10 @@ byte.
 
 **Checks.** Beyond the listed rules, a classic snap must be in run mode
 alone (asserts/model.go:302-305), found beside the `classic` rule.
+
+**Every header.** The authority section sits below the snaps, not among
+the headers: a model is mostly opened for its snaps, and the three rows
+would push them off a 24-line screen. `a` on a header row asks the name
+in a menu that takes text, then edits the value on a row made for it;
+the row stays only once it has a value. A name that already has a row
+opens that row.
