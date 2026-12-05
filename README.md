@@ -725,6 +725,19 @@ os-release ID, default `ubuntu`) and may leave out the gadget and kernel
 are marked `classic: true`. In an Ubuntu Core model such a snap is
 added with a warning, since a Core device can't install it.
 
+A base that isn't one of Canonical's `core16`–`core26` (`--set
+base=core22-desktop`, or typed in the sheet's base menu) is listed among
+the model's snaps with type `base`: snapd knows only Canonical's bases by
+themselves, and `check` says so when the entry is missing (a `dangerous`
+model may leave it out).
+
+`assertion edit` changes only what you change. A model gains no `snapd`,
+base snap, `grade` or `distribution` it didn't have (`check` still says
+what snapd would refuse), unless you give it another base, whose snaps
+are then proposed as for a new model; an empty list stays an empty list;
+a header written as a JSON number is read as its text. It takes a
+confdb-control draft too.
+
 `assertion edit` reads a draft or a signed assertion: a `.model`, a
 stream such as `idiot assertion fetch --chain --raw` or `snap known model`
 gives (the one model, system-user or validation-set in it), or, with a

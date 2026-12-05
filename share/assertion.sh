@@ -35,6 +35,9 @@ as_init() {
     : >"${work}/pending"
     as_account_done=0
     as_account=''
+    # an edit changed the model's base: the new base's essentials are
+    # idiot's to propose
+    as_rebased=0
     # signing after writing (--sign, or s in the sheet): new and edit
     as_sign=0 as_sign_key='' as_chain='' as_written=''
 }
@@ -560,18 +563,12 @@ as_old_base() {
     return 1
 }
 
-# The model's base is one of AS_BASES, core20 or later for a classic
-# model; fails (as_fail) naming them otherwise.
+# The model's base is any snap (the check asks for a snap entry of type
+# base for one that isn't Canonical's, as snapd does); a classic model's
+# is core20 or later: fails (as_fail) otherwise.
 as_model_base_check() {
     _amb="$(as_get base || :)"
     [ -n "${_amb}" ] || return 0
-    case " ${AS_BASES} " in
-    *" ${_amb} "*) ;;
-    *)
-        as_fail base "'${_amb}' isn't a base a model can have — core16, core18, core20, core22, core24 or core26"
-        return 1
-        ;;
-    esac
     if [ "${as_classic:-0}" -eq 1 ] && as_old_base "${_amb}"; then
         as_fail base "a classic model's base is core20 or later, not ${_amb}"
         return 1
@@ -585,6 +582,7 @@ as_model_base_check() {
 # required-snaps gave (no id or type) are looked up.
 as_model_rebase() {
     [ -n "${1}" ] && [ -n "${2}" ] && [ "${1}" != "${2}" ] || return 0
+    as_rebased=1
     ! as_snap_names | grep -qx -- "${1}" || as_drop_snap "${1}"
     as_essentials "${1}" | awk '($1 == "gadget" || $1 == "kernel") && NF == 3 { print $2, $3 }' \
         >"${work}/rebase"
@@ -800,6 +798,9 @@ as_model_snaps() {
 as_model_essentials() {
     _ams_base="$(as_get base || :)"
     [ -n "${_ams_base}" ] || return 0
+    # an edit adds nothing the model lacked (the check says what snapd
+    # needs), unless its base was changed: the new base's are proposed
+    [ "${as_mode:-new}" != edit ] || [ "${as_rebased:-0}" -eq 1 ] || return 0
     as_essentials "${_ams_base}" >"${work}/essentials"
     # --no-snap leaves a proposal out, never an essential snap
     printf '%s' "${as_no_snaps:-}" | while IFS= read -r _amn; do
@@ -1432,6 +1433,8 @@ as_model_kind() {
     as_classic=0
     [ "$(as_get classic || :)" != true ] || as_classic=1
     [ "${as_classic}" -eq 1 ] || return 0
+    # an edit keeps a classic model without one (it lists no snaps)
+    [ "${as_mode}" != edit ] || as_has distribution || as_is_given distribution || return 0
     as_header distribution "Distribution (os-release ID)" ubuntu 1
     _amk_d="$(as_get distribution)"
     case "${_amk_d}" in
@@ -1454,12 +1457,20 @@ as_model_headers() {
     as_header architecture "Architecture" "${as_arch}" 1
     as_arch="$(as_get architecture)"
     as_model_kind
-    as_header base "Base" core26 1
+    # an edit keeps a model without a base as it is (the old format's
+    # first, a classic model that lists no snaps)
+    if [ "${as_mode}" != edit ] || as_has base || as_is_given base; then
+        as_header base "Base" core26 1
+    fi
     as_model_base_check || :
     # edit or --from: the base the source had (core16 when it had none)
-    if [ -f "${work}/source.records" ] && [ "${as_ui}" != sheet ]; then
-        as_model_rebase "$(awk -F '\t' '$1 == "h" && $2 == "base" { b = $3 } END { print b }' \
-            "${work}/source.records")" "$(as_get base || :)"
+    if [ -f "${work}/source.records" ]; then
+        _amh_src="$(awk -F '\t' '$1 == "h" && $2 == "base" { b = $3 } END { print b }' \
+            "${work}/source.records")"
+        _amh_base="$(as_get base || :)"
+        [ -z "${_amh_src}" ] || [ -z "${_amh_base}" ] || [ "${_amh_src}" = "${_amh_base}" ] ||
+            as_rebased=1
+        [ "${as_ui}" = sheet ] || as_model_rebase "${_amh_src}" "${_amh_base}"
     fi
     if as_old_base "$(as_get base || :)"; then
         if as_is_given grade; then
@@ -1467,7 +1478,9 @@ as_model_headers() {
         fi
         as_unset grade
         as_unset storage-safety
-    else
+    elif [ "${as_mode}" != edit ] || as_has grade || as_is_given grade ||
+        [ "${as_rebased:-0}" -eq 1 ]; then
+        # an edit adds no grade the model lacked: snapd reads none as signed
         as_header grade "Grade (dangerous, signed or secured)" signed 1
     fi
     # the global store has no store header
@@ -2170,10 +2183,14 @@ as_sheet_derive() {
             as_snap_names | grep -qx -- "${as_sheet_base}"; then
             as_drop_snap "${as_sheet_base}"
         fi
+        [ "${_asd_base}" = "${as_sheet_base:-}" ] || as_rebased=1
         as_sheet_base="${_asd_base}"
         as_model_base_check || :
-        # back from the old format (the sheet brings it back itself)
-        as_old_base "${_asd_base}" || as_has grade || as_set grade signed
+        # back from the old format (the sheet brings it back itself); an
+        # edit that kept its base gains no grade
+        if [ "${as_mode}" != edit ] || [ "${as_rebased:-0}" -eq 1 ]; then
+            as_old_base "${_asd_base}" || [ -z "${_asd_base}" ] || as_has grade || as_set grade signed
+        fi
         as_model_essentials
         ;;
     system-user) as_su_format ;;

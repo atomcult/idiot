@@ -68,7 +68,8 @@ usage() {
 	say "revision of the latest sequence. --set sequence=<n> for a sequence the"
 	say "store has writes its next revision."
 	echo >&2
-	say "A model's base is core16 to core26 (core20 or later for a classic model)."
+	say "A model's base is core16 to core26 (core20 or later for a classic model),"
+	say "or another base snap, which the model then lists as a snap of type base."
 	say "core16 and core18 models are written in the old format: gadget and kernel"
 	say "headers (pc=18), other snaps in required-snaps, and no grade."
 	echo >&2

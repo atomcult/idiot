@@ -3,7 +3,7 @@
 #
 # share/assertion.sh's offline parts: the essentials each base proposes
 # (core16 and core18 only a gadget and a kernel), the base check
-# (Canonical's bases, core20 or later for a classic model), records
+# (any snap name, core20 or later for a classic model), records
 # turned into the old format (gadget, kernel, required-snaps; no grade;
 # no base for core16) and back. No store: nothing is looked up.
 
@@ -52,9 +52,13 @@ base() {
 for b in ${AS_BASES}; do
     base "${b}" && ok "model base: ${b} taken" || fail "model base: ${b} refused: $(cat "${work}/err")"
 done
-base bare && fail "model base: bare taken" ||
-    { grep -q 'core16, core18, core20' "${work}/err" && ok "model base: bare refused, naming the bases" ||
-        fail "model base: bare: $(cat "${work}/err")"; }
+# any snap name can be a base: the check (idiot-helper's) wants a snap
+# entry of type base for one that isn't Canonical's
+base core22-desktop && ok "model base: core22-desktop taken" ||
+    fail "model base: core22-desktop refused: $(cat "${work}/err")"
+[ "$(ess amd64 core22-desktop)" = "snapd snapd latest/stable;base core22-desktop latest/stable;gadget;kernel" ] &&
+    ok "model base: core22-desktop proposes snapd and itself, asks for the gadget and kernel" ||
+    fail "model base: core22-desktop: $(ess amd64 core22-desktop)"
 base core18 1 && fail "model base: a classic core18 taken" ||
     { grep -q 'core20 or later' "${work}/err" && ok "model base: a classic model's base is core20 or later" ||
         fail "model base: classic core18: $(cat "${work}/err")"; }

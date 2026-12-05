@@ -175,6 +175,9 @@ const fn hd_filled(name: &'static str, kind: HKind, about: &'static str) -> Head
     }
 }
 
+/// The bases a model can name without listing them as a snap: Canonical's
+/// own, whose snap IDs snapd knows (snap/naming/wellknown.go).
+pub const WELL_KNOWN_BASES: &[&str] = &["core16", "core18", "core20", "core22", "core24", "core26"];
 pub const GRADES: &[&str] = &["dangerous", "signed", "secured"];
 pub const STORAGE_SAFETIES: &[&str] = &["encrypted", "prefer-encrypted", "prefer-unencrypted"];
 pub const USER_PRESENCES: &[&str] = &["until-expiration"];
@@ -650,6 +653,13 @@ fn set_path(headers: &mut Vec<(String, Node)>, path: &str, v: Value) -> Result<(
     if path.is_empty() || path == "type" {
         return Err(format!("bad path {path}"));
     }
+    // an empty list kept from the draft: not over entries added since
+    let filled = headers
+        .iter()
+        .any(|(k, n)| k == path && matches!(n, Node::List(l) if !l.is_empty()));
+    if filled && matches!(&v, Value::Array(a) if a.is_empty()) {
+        return Ok(());
+    }
     set(headers, path, Node::Raw(v));
     Ok(())
 }
@@ -779,6 +789,16 @@ fn plain(v: &Value) -> Option<&str> {
     v.as_str().filter(|s| !s.contains(['\t', '\n', '\r']))
 }
 
+/// A scalar as the string snapd reads it: a string, or a JSON number or
+/// truth value someone wrote in its place (`"revision": 3`).
+fn as_text(v: &Value) -> Option<String> {
+    match v {
+        Value::Number(n) => Some(n.to_string()),
+        Value::Bool(b) => Some(b.to_string()),
+        _ => plain(v).map(str::to_string),
+    }
+}
+
 pub fn read(bytes: &[u8]) -> Res<String> {
     let o = parse_draft(bytes)?;
     let ty = draft_type(&o)?;
@@ -792,7 +812,9 @@ pub fn read(bytes: &[u8]) -> Res<String> {
         "o\t{}\t{ty}\t{}\t{}\n",
         if is_signed(bytes) { "signed" } else { "draft" },
         keys.join("/"),
-        o.get("revision").and_then(plain).unwrap_or("0")
+        o.get("revision")
+            .and_then(as_text)
+            .unwrap_or_else(|| "0".into())
     );
     let raw = |path: &str, v: &Value| format!("x\t{path}\t{v}\n");
     for (k, v) in &o {
@@ -801,9 +823,10 @@ pub fn read(bytes: &[u8]) -> Res<String> {
         }
         match (k.as_str(), v) {
             ("snaps" | "validation-sets", Value::Array(items))
-                if items
-                    .iter()
-                    .all(|e| e.get("name").and_then(plain).is_some()) =>
+                if !items.is_empty()
+                    && items
+                        .iter()
+                        .all(|e| e.get("name").and_then(plain).is_some()) =>
             {
                 let tag = if k == "snaps" { "s" } else { "v" };
                 for e in items {
@@ -813,19 +836,24 @@ pub fn read(bytes: &[u8]) -> Res<String> {
                         if f == "name" {
                             continue;
                         }
-                        match plain(fv) {
+                        match as_text(fv) {
                             Some(s) => out += &format!("f\t{f}\t{s}\n"),
                             None => out += &raw(&format!("{k}[{name}].{f}"), fv),
                         }
                     }
                 }
             }
+            // an empty list has no items to give records: kept as it is
+            // (`snaps: []` is what makes a classic model list its snaps)
+            (_, Value::Array(items)) if items.is_empty() => out += &raw(k, v),
             (_, Value::Array(items)) if items.iter().all(|i| plain(i).is_some()) => {
                 for i in items {
                     out += &format!("l\t{k}\t{}\n", plain(i).unwrap_or_default());
                 }
             }
-            _ => match plain(v) {
+            // a header snapd reads: its string, whatever JSON type it
+            // was written with; any other is kept as it is
+            _ => match as_text(v).filter(|_| v.is_string() || header(ty, k).is_some()) {
                 Some(s) => out += &format!("h\t{k}\t{s}\n"),
                 None => out += &raw(k, v),
             },
@@ -1484,6 +1512,23 @@ fn check_model(o: &Map<String, Value>, r: &mut Report) {
         r.error("base", format!("'{base}' isn't a snap name"));
     }
     let grade = s(o, "grade").unwrap_or("signed");
+    // snapd completes a base that has no snaps entry only when it knows
+    // the base's snap ID; any other needs its entry, unless the grade is
+    // dangerous (asserts/model.go:1143-1151)
+    let listed = snaps.as_array().is_some_and(|l| {
+        l.iter()
+            .any(|e| e.get("name").and_then(Value::as_str) == Some(&base))
+    });
+    if valid_snap_name(&base)
+        && !WELL_KNOWN_BASES.contains(&base.as_str())
+        && !listed
+        && grade != "dangerous"
+    {
+        r.error(
+            "base",
+            format!("'{base}' isn't a base snapd knows by itself: the model needs a snap entry for it, of type base"),
+        );
+    }
     if !["dangerous", "signed", "secured"].contains(&grade) {
         r.error(
             "grade",
@@ -2286,6 +2331,58 @@ mod tests {
             out,
             "{\n  \"type\": \"model\",\n  \"authority-id\": \"abc\",\n  \"series\": \"16\",\n  \"brand-id\": \"abc\",\n  \"model\": \"kiosk\",\n  \"architecture\": \"amd64\",\n  \"snaps\": [\n    {\n      \"name\": \"pc\",\n      \"type\": \"gadget\",\n      \"id\": \"X\"\n    }\n  ]\n}\n"
         );
+    }
+
+    #[test]
+    fn empty_lists_and_numbers_are_kept() {
+        // an empty list stays; a number or truth value is read as the
+        // string snapd reads
+        let v = round_trip(
+            r#"{"type":"model","authority-id":"a","brand-id":"a","model":"m","series":"16","classic":true,"revision":3,"snaps":[],"validation-sets":[],"models":[]}"#,
+        );
+        assert_eq!(v["snaps"], json!([]));
+        assert_eq!(v["validation-sets"], json!([]));
+        assert_eq!(v["models"], json!([]));
+        assert_eq!(v["revision"], json!("3"));
+        assert_eq!(v["classic"], json!("true"));
+        let recs = read(br#"{"type":"validation-set","account-id":"a","name":"s","revision":3,"snaps":[{"name":"hello","revision":7}]}"#).unwrap();
+        assert!(
+            recs.contains("o\tdraft\tvalidation-set\ta/s/\t3\n"),
+            "{recs}"
+        );
+        assert!(recs.contains("h\trevision\t3\n"), "{recs}");
+        assert!(recs.contains("f\trevision\t7\n"), "{recs}");
+        // entries added after the empty list was read are not lost to it
+        let j = write(
+            "model",
+            "s\thello\nx\tsnaps\t[]\nl\tmodels\tm\nx\tmodels\t[]\n",
+        )
+        .unwrap();
+        let v: Value = serde_json::from_str(&j).unwrap();
+        assert_eq!(v["snaps"][0]["name"], json!("hello"));
+        assert_eq!(v["models"], json!(["m"]));
+    }
+
+    #[test]
+    fn a_base_snapd_does_not_know() {
+        // asserts/model.go:1143-1151: such a base needs its snap entry,
+        // unless the grade is dangerous
+        let m = |base: &str, grade: &str, snaps: &str| {
+            let j = format!(
+                r#"{{"type":"model","authority-id":"a","brand-id":"a","model":"m","series":"16","architecture":"amd64","base":"{base}","grade":"{grade}","timestamp":"2024-01-01T00:00:00+00:00","snaps":[{{"name":"pc","id":"UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH","type":"gadget"}},{{"name":"pc-kernel","id":"pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza","type":"kernel"}}{snaps}]}}"#
+            );
+            problems(j.as_bytes())
+                .into_iter()
+                .filter(|p| p.at == "base")
+                .map(|p| p.msg)
+                .collect::<Vec<_>>()
+        };
+        let own =
+            r#",{"name":"core22-desktop","id":"qRLbXAUOCD1EbrmuRm3yVwyIXyrXmdJP","type":"base"}"#;
+        assert_eq!(m("core22-desktop", "signed", "").len(), 1);
+        assert!(m("core22-desktop", "signed", own).is_empty());
+        assert!(m("core22-desktop", "dangerous", "").is_empty());
+        assert!(m("core24", "signed", "").is_empty());
     }
 
     #[test]

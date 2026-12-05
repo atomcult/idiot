@@ -169,6 +169,9 @@ impl Draft {
                     }
                     if a.starts_with("validation-sets[") {
                         dr.other.push(line.into());
+                    } else if b == "[]" && is_list(&dr.ty, a) {
+                        // a list the draft has with nothing in it
+                        dr.set(a, Some(HVal::L(Vec::new())));
                     } else {
                         dr.set(a, Some(HVal::X(b.into())));
                     }
@@ -184,6 +187,8 @@ impl Draft {
         for (h, v) in &self.headers {
             match v {
                 HVal::S(s) => out += &format!("h\t{h}\t{s}\n"),
+                // an empty list has no items to give records
+                HVal::L(l) if l.is_empty() => out += &format!("x\t{h}\t[]\n"),
                 HVal::L(l) => {
                     for i in l {
                         out += &format!("l\t{h}\t{i}\n");
@@ -1340,6 +1345,24 @@ impl Sheet {
             self.draft.snaps.push(sn);
             self.pending.insert(name.clone(), ch.clone());
         }
+        // a base that isn't Canonical's proposes nothing: the model lists
+        // it as a snap of type base, looked up when writing
+        if now.is_empty() {
+            for (name, ty) in [("snapd", "snapd"), (new, "base")] {
+                if self.draft.snap(name).is_some() {
+                    continue;
+                }
+                let mut sn = Snap {
+                    name: name.into(),
+                    fields: Vec::new(),
+                    raw: Vec::new(),
+                };
+                sn.set("type", ty);
+                sn.set("default-channel", "latest/stable");
+                self.draft.snaps.push(sn);
+                self.pending.insert(name.into(), "latest/stable".into());
+            }
+        }
         if old_base(new) {
             self.enter_old_format(new);
         }
@@ -1820,7 +1843,7 @@ impl Sheet {
             }
             "base" if self.ty() == "model" => {
                 let mut m = Menu::new(
-                    "base",
+                    "base (or type another base snap)",
                     Purpose::Base,
                     self.bases()
                         .into_iter()
@@ -1834,6 +1857,7 @@ impl Sheet {
                         })
                         .collect(),
                 );
+                m.typed = true;
                 m.select(&self.base());
                 m
             }
@@ -1991,7 +2015,11 @@ impl Sheet {
                 .map(|s| s.trim().to_string())
                 .filter(|s| !s.is_empty())
                 .collect();
-            self.draft.set(h, (!l.is_empty()).then_some(HVal::L(l)));
+            // an empty list the draft had stays one: d removes it
+            let was_empty = matches!(self.draft.get(h), Some(HVal::L(old)) if old.is_empty());
+            if !(l.is_empty() && was_empty) {
+                self.draft.set(h, (!l.is_empty()).then_some(HVal::L(l)));
+            }
         } else {
             let old = self.draft.scalar(h).map(str::to_string);
             self.draft.set_str(h, v);
@@ -2311,7 +2339,11 @@ impl Sheet {
                         l.push(k.clone());
                     }
                 }
-                self.draft.set(&h, (!l.is_empty()).then_some(HVal::L(l)));
+                // an empty list the draft had stays one: d removes it
+                let was_empty = matches!(self.draft.get(&h), Some(HVal::L(old)) if old.is_empty());
+                if !(l.is_empty() && was_empty) {
+                    self.draft.set(&h, (!l.is_empty()).then_some(HVal::L(l)));
+                }
                 self.clear_store(&h);
             }
             _ if key.is_none() => {}
@@ -2408,6 +2440,10 @@ impl Sheet {
             }
             Purpose::Base => {
                 let k = key.unwrap_or_default();
+                if !d::valid_snap_name(&k) {
+                    self.say(format!("'{k}' isn't a snap name"), true);
+                    return;
+                }
                 self.pick_base(&k);
             }
             Purpose::Kind => {
@@ -3244,6 +3280,22 @@ mod tests {
             }
         }
         panic!("the load didn't finish");
+    }
+
+    #[test]
+    fn an_empty_list_is_kept() {
+        let json = r#"{"type":"system-user","authority-id":"a","brand-id":"a","email":"e@example.com","username":"u","series":["16"],"models":[],"since":"2026-01-01T00:00:00Z","until":"2026-06-01T00:00:00Z"}"#;
+        let mut s = sheet(json);
+        assert_eq!(s.draft.get("models"), Some(&HVal::L(Vec::new())));
+        // Enter, nothing typed, Enter: still there, still empty
+        select(&mut s, Row::Header("models".into()));
+        send(&mut s, &keys("\n\n"));
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["models"], serde_json::json!([]));
+        let m = r#"{"type":"model","authority-id":"a","brand-id":"a","model":"m","series":"16","classic":"true","distribution":"ubuntu","architecture":"amd64","snaps":[]}"#;
+        let s = sheet(m);
+        let v: serde_json::Value = serde_json::from_str(&s.output().unwrap()).unwrap();
+        assert_eq!(v["snaps"], serde_json::json!([]));
     }
 
     #[test]
@@ -4127,7 +4179,15 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         };
         let ks: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
         assert_eq!(ks, BASES, "{ks:?}");
-        assert!(!m.typed, "a base can't be typed");
+        assert!(m.typed, "another base can be typed");
+        // a base that isn't Canonical's: listed as a snap of type base
+        let mut o = based();
+        o.pick_base("core22-desktop");
+        assert_eq!(o.base(), "core22-desktop");
+        let b = o.draft.snap("core22-desktop").expect("the base's snap");
+        assert_eq!(b.get("type"), Some("base"));
+        assert!(o.pending.contains_key("core22-desktop"));
+        assert!(o.draft.snap("snapd").is_some());
         // a classic model: core20 and later
         let mut c = based();
         c.draft.set_str("classic", "true");

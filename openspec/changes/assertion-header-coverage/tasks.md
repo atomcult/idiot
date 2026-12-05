@@ -7,12 +7,12 @@
 
 ## 2. Kept as read
 
-- [ ] 2.1 Keep an empty list through `draft read`/`write` and the sh helpers; read a JSON number header as its text. Verify with unit tests for `snaps: []`, `validation-sets: []` and `"revision": 3` (edit gives 4)
-- [ ] 2.2 `assertion edit` adds no `snapd`, base snap or `grade`; a classic model with no `snaps` and no `base` reads, edits and writes. Verify with new cases in `tests/unit/` for both
-- [ ] 2.3 A model's base may be any snap name: the check requires a `base`-type snap entry outside core16..core26, `new` adds it from the store, the base menu gains "another base…". Verify by extending `tests/unit/model-base.sh` with `core22-desktop`
-- [ ] 2.4 `assertion edit` takes a confdb control (its header step and usage). Verify with a unit case editing a control's `serial`
-- [ ] 2.5 Update README and the skill's command reference for 2.2–2.4. Verify `tests/unit/help.sh` passes
-- [ ] 2.6 Run `make check` and `make test`; commit: `fix(assertion): edit keeps what the assertion had`
+- [x] 2.1 Keep an empty list through `draft read`/`write` and the sh helpers; read a JSON number header as its text. Verify with unit tests for `snaps: []`, `validation-sets: []` and `"revision": 3` (edit gives 4)
+- [x] 2.2 `assertion edit` adds no `snapd`, base snap or `grade`; a classic model with no `snaps` and no `base` reads, edits and writes. Verify with new cases in `tests/unit/` for both
+- [x] 2.3 A model's base may be any snap name: the check requires a `base`-type snap entry outside core16..core26, `new` adds it from the store, the base menu gains "another base…". Verify by extending `tests/unit/model-base.sh` with `core22-desktop`
+- [x] 2.4 `assertion edit` takes a confdb control (its header step and usage). Verify with a unit case editing a control's `serial`
+- [x] 2.5 Update README and the skill's command reference for 2.2–2.4. Verify `tests/unit/help.sh` passes
+- [x] 2.6 Run `make check` and `make test`; commit: `fix(assertion): edit keeps what the assertion had`
 
 ## 3. Format and checks
 

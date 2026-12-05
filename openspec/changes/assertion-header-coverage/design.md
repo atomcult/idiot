@@ -126,3 +126,22 @@ snapd file and line it mirrors, from the audit's tables.
 - Whether "another account…" on an authority row should offer the
   accounts idiot has seen in the store's brand cache as well as saved
   logins. It changes no spec and can follow.
+
+## Findings while building
+
+**Kept as read.** A header written as a JSON number or truth value is read
+as its text only when it is one of the type's headers; anything else stays
+as it was. No notice is printed for it: the draft is rewritten in the form
+snapd signs, and saying so on every edit would be noise.
+
+**A base that isn't Canonical's.** The rule is snapd's
+(asserts/model.go:1143-1151): the base needs a `snaps` entry of type
+`base` unless the grade is `dangerous`. `new` proposes `snapd` and the
+base's own snap for it and asks for the gadget and kernel; the sheet's
+base menu takes a typed name.
+
+**An edit adds nothing.** Besides `snapd`, the base snap and `grade`, an
+edit adds no `base` and no `distribution` either (a classic model that
+lists no snaps has neither, and snapd refuses a `distribution` there).
+Another base given on the edit is the one exception: its snaps and a
+grade are proposed as for a new model.

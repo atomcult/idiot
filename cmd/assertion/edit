@@ -1,5 +1,5 @@
 #!/usr/bin/env sh
-# cmd/assertion/edit - edit a model, system-user, validation-set or confdb-schema (a draft,
+# cmd/assertion/edit - edit a model, system-user, validation-set, confdb-schema or confdb-control (a draft,
 #   a signed one, or one fetched from the store)
 # idiot: host
 # shellcheck disable=SC2034,SC2154 # as_* and no_edit are shared with share/assertion.sh
@@ -19,8 +19,11 @@ usage() {
 	say "       idiot assertion edit validation-set <account-id>/<name>[=<sequence>] [options]"
 	say "       idiot assertion edit confdb-schema <account-id>/<name> [options]"
 	echo >&2
-	say "Edits a model, system-user, validation-set or confdb-schema: a draft, a"
-	say "signed assertion, or one fetched from the store. Opens the draft sheet"
+	say "Edits a model, system-user, validation-set, confdb-schema or"
+	say "confdb-control: a draft, a signed assertion, or (but for a"
+	say "confdb-control, which a device signs) one fetched from the store. It"
+	say "changes only what you change: a model gains no snap, base or grade it"
+	say "didn't have, unless you give it another base. Opens the draft sheet"
 	say "as idiot assertion new does, with the assertion's values: a model's"
 	say "revision already raised by one (the file's shown beside it), a"
 	say "validation set's next revision or a new sequence to choose, and the"
@@ -179,6 +182,7 @@ main() {
 		as_confdb_headers
 		as_confdb_parts '' ''
 		;;
+	confdb-control) as_control_headers ;;
 	esac
 	if [ "${refresh}" -eq 1 ] && [ "${type}" != system-user ] && [ "${type}" != confdb-schema ]; then
 		as_snap_names >"${work}/names"
