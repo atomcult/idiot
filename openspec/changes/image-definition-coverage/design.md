@@ -1,0 +1,121 @@
+# Design
+
+## Context
+
+See proposal.md for why. What shapes the approach:
+
+- `idiot-helper definition write` parses the base with yaml-rust2 into a
+  tree, applies records by path and emits the tree. yaml-rust2 follows
+  YAML 1.2: `0755` is the decimal 755 and `yes` is a string. ubuntu-image
+  decodes with `gopkg.in/yaml.v2`, which follows YAML 1.1: `0755` is octal
+  and `yes` is a boolean. That difference is where a rewrite changes values.
+- Records are typed by `typed()` on the last path segment only, so
+  `dump`, `fsck-order`, `permissions` and `vcs` fall through as strings.
+- What `--set` accepts is a regex in sh (`imagedef_is_scalar`); what the
+  sheet shows is `key_info` and `PARTS` in the helper; what is checked is
+  `problems()`. Three lists of keys, none complete.
+- The audit's matrix (per key: `--set`, option, sheet, kept, checked) is
+  the starting inventory; its upstream is a checkout from November 2024.
+
+## Goals / Non-Goals
+
+**Goals:**
+- One description of the schema that the writer, the checker, `--set` and
+  the sheet all read.
+- A rewrite that never changes what ubuntu-image would read.
+- Every key reachable from the command line and from a sheet row.
+
+**Non-Goals:**
+- Keeping comments, anchors or key order of a base definition.
+- A dedicated command-line option per key: `--set` is the general form.
+- Checking what only a build can know (that a PPA exists, a seed resolves).
+- Running ubuntu-image as the checker.
+
+## Decisions
+
+**One schema table, in the helper.** A static table in
+`definition.rs`: path pattern (`customization.fstab.[].dump`), type
+(`Str`, `Int`, `Mode`, `Bool`, `Words`, `Entries`, `Doc`), whether it is
+required, its fixed values, whether it is secret, and a one-line
+description (the sheet's `describe()` moves here). `definition write`,
+`definition check` and the sheet read it; sh asks the helper
+(`definition key <path>` prints the type or fails) instead of keeping
+`imagedef_is_scalar`'s regex. Alternative: keep the regex and the Rust
+lists in step by hand — that is how they drifted apart.
+
+**Read scalars as ubuntu-image would.** For a key whose type is `Bool`,
+`Mode` or `Int`, and for `id` strings, the value is taken from the
+scalar's source text, not from yaml-rust2's guess: the loader keeps each
+plain scalar's text (yaml-rust2's event parser gives it) and the schema's
+type decides what it means — `yes/no/on/off/true/false` in any case for a
+`Bool`; a leading `0` or `0o` as octal for a `Mode`. Writing normalises:
+booleans as `true`/`false`, a mode as a four-digit `0755` (what yaml.v2
+reads as octal and what ubuntu-image's own test data uses), strings
+quoted when they would read as another type. Alternative: carry the
+source text verbatim for untouched scalars — smaller, but leaves `--set`
+and the sheet unable to write a mode correctly, so the typed path is
+needed anyway.
+
+**A mode is shown and typed in octal.** `--set …permissions=755` and
+`0755` both mean rwxr-xr-x; anything that isn't one to four octal digits
+is refused. Nobody means decimal 755.
+
+**Entries are edited in place, not in a pane of their own.** A list's
+head row shows its count; each entry is a row (its naming field and a
+summary); Enter on an entry unfolds its fields as indented rows under it,
+edited like any other key, and Enter or Esc on the entry folds them. This
+reuses the row, menu and input code already there. Alternative: a modal
+form per entry — a second focus model and more new drawing code. If the
+draft sheet's change (`assertion-header-coverage`) lands first, the
+folding lives in `ui/sheet.rs` and both use it.
+
+**Documents open the editor on one value.** cloud-init's three keys hold
+YAML or text of many lines; a row can't edit that. Enter writes the value
+to a temp file, runs the editor, reads it back. This is the one place the
+sheet still uses `$EDITOR`, and it is scoped to the value. `--set
+key=@file` is the command-line form; a tab or line break in a plain
+`--set` value stays refused.
+
+**Sections.** Root filesystem gains `archive`, `flavor`,
+`sources-list-deb822` and (seed) `vcs`. A new Customization section holds
+`components`, `pocket`, installer `preseeds` and `layers` (words),
+cloud-init's three documents, then the lists: snaps, packages, PPAs,
+fstab, and the six manual lists. Artifacts stay last. Empty lists show as
+one head row each, so a new definition's sheet grows by about a dozen
+rows, not by every field.
+
+**`--from` records only what was asked.** `imagedef_define_records` emits
+name-derived artifact names and `display-name` only when a name was given
+or the base's values still equal what the base's name derives; the sheet
+is told which paths were given (`--given`, as now) and no longer marks
+the base's artifact names as user-set. A board's kernel is proposed only
+when `--board` or `--gadget` was given or the user picks a board.
+
+**Checks follow classic.go.** Each rule added cites the upstream line it
+mirrors in a comment. Where idiot is stricter than upstream today
+(`gadget.url` for a prebuilt gadget) the upstream rule wins after reading
+`classic.go` at current `main`.
+
+**The schema is pinned to an upstream commit.** The table's header
+comment names the ubuntu-image commit it was read from. The task that
+builds it reads `image_definition.go` at current `main` (public GitHub,
+no credentials) and settles `manifest-v2` and `seed.pocket`.
+
+## Risks / Trade-offs
+
+- [A hand-written scalar loader reads something differently from yaml.v2]
+  → a table-driven test of pairs (source text, type, expected meaning)
+  taken from yaml.v2's documented YAML 1.1 forms; ubuntu-image's own
+  `testdata/image_definitions/*.yaml` are round-tripped in a unit test and
+  compared key by key.
+- [The sheet becomes long] → empty lists are one row; folded entries are
+  one row; PgUp/PgDn and `g`/`G` already move by section.
+- [Upstream adds keys] → an unknown key is carried and warned about, never
+  dropped; the pinned commit says how old the table is.
+- [The helper grows] → measured against the 2,087,960 bytes recorded in
+  `image-definition-writer`; recorded here.
+
+## Open Questions
+
+- Whether `idiot doctor` should say how old the pinned schema is. It
+  changes no spec here and can follow.
