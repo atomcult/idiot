@@ -605,12 +605,23 @@ credential sees it. The draft is checked against snapd's rules (missing
 tracks, essential snaps with `presence`, IDs in a `signed` model, a
 system-user's 365 days…) before it is written.
 
+A validation set you write is either a new sequence or a new revision
+of the latest one, never both. `assertion new validation-set` asks the
+store what your account has under that name and writes a new sequence
+(the latest plus one, no `revision`) unless you choose a new revision
+of the latest sequence instead: the `next` row in the sheet, or a
+question in plain mode. It says which it wrote, with the numbers. A
+name the store hasn't got is sequence 1. `--set sequence=3` for a
+sequence the store has gets its next revision. A new revision written
+this way holds only the snaps you list: to start from what is
+published, use `idiot assertion edit validation-set <account>/<name>`.
+
 On a terminal the draft opens in a sheet: every header and snap on one
 screen, each problem marked beside its row (✗ an error, ! a warning) as
 you edit, the counts in the top line. Enter edits a value in place, or
 offers its choices (the grade, the kind of model, a system-user's saved
-models and `~/.ssh` keys, a validation set's next revision or a new
-sequence); `a` adds a snap from the ones your credential sees in the
+models and `~/.ssh` keys, a validation set's new sequence or new
+revision); `a` adds a snap from the ones your credential sees in the
 store (or a name you type) and Enter on one picks among the channels
 with a revision for the architecture; `d` removes it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no

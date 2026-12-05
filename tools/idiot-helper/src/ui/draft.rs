@@ -694,6 +694,9 @@ pub struct Sheet {
     /// authority-id is the account header's (brand-id, or account-id) and
     /// follows it: shown as "same as …".
     auth_linked: bool,
+    /// A validation set's choice in the next row (s, r or n), once made
+    /// or found: with choices that have no numbers yet it is all there is.
+    next_key: Option<String>,
     problems: Vec<Problem>,
     rows: Vec<Row>,
     state: ListState,
@@ -840,6 +843,7 @@ impl Sheet {
             orig_password: password,
             until_len: None,
             auth_linked: false,
+            next_key: None,
             problems: Vec::new(),
             rows: Vec::new(),
             state: ListState::default(),
@@ -1080,14 +1084,59 @@ impl Sheet {
             .filter_map(|l| {
                 let mut p = l.split('\t');
                 let (k, seq, rev) = (p.next()?, p.next()?, p.next().unwrap_or(""));
-                let label = if k == "r" {
-                    format!("next revision {rev} of sequence {seq}")
-                } else {
-                    format!("new sequence {seq}")
+                let label = match (k, seq.is_empty(), self.edit) {
+                    ("n", ..) => format!("sequence {seq} (new)"),
+                    ("r", true, _) => "new revision of the latest sequence".into(),
+                    ("r", false, true) => format!("next revision {rev} of sequence {seq}"),
+                    ("r", false, false) => format!("revision {rev} of sequence {seq}"),
+                    (_, true, _) => "new sequence".into(),
+                    _ => format!("new sequence {seq}"),
                 };
                 Some((k.to_string(), seq.to_string(), rev.to_string(), label))
             })
             .collect()
+    }
+
+    /// The next row's choice: the one made, else the one the draft's
+    /// sequence and revision are, else (a new set) the first.
+    fn next_current(&self) -> Option<(String, String, String, String)> {
+        let all = self.next_choices();
+        if let Some(c) = self
+            .next_key
+            .as_ref()
+            .and_then(|k| all.iter().find(|c| &c.0 == k))
+        {
+            return Some(c.clone());
+        }
+        let seq = self.draft.scalar("sequence").unwrap_or("");
+        let rev = self.draft.scalar("revision").unwrap_or("");
+        all.iter()
+            .find(|(k, s, r, _)| s == seq && if k == "r" { r == rev } else { rev.is_empty() })
+            .or(if self.edit { None } else { all.first() })
+            .cloned()
+    }
+
+    /// The next row's choice has no numbers yet (the name or account
+    /// changed in the sheet, or wasn't known): they are settled when
+    /// writing.
+    fn next_unsettled(&self) -> bool {
+        self.ty() == "validation-set" && self.next_current().is_some_and(|(_, s, ..)| s.is_empty())
+    }
+
+    /// A new validation set's account or name changed: the store was
+    /// asked about another, so the choices lose their numbers.
+    fn next_renamed(&mut self, h: &str) {
+        if self.edit
+            || self.ty() != "validation-set"
+            || !matches!(h, "name" | "account-id")
+            || !self.choices.contains_key("next")
+        {
+            return;
+        }
+        let k = self.next_current().map(|c| c.0).filter(|k| k == "r");
+        self.next_key = Some(k.unwrap_or_else(|| "s".into()));
+        self.choices
+            .insert("next".into(), vec!["s\t\t".into(), "r\t\t".into()]);
     }
 
     /// A header's value as shown, or None for "(required)"/"(optional)".
@@ -1115,16 +1164,9 @@ impl Sheet {
                 }
                 .into(),
             ),
-            "@next" => {
-                let seq = self.draft.scalar("sequence").unwrap_or("");
-                let rev = self.draft.scalar("revision").unwrap_or("");
-                self.next_choices()
-                    .into_iter()
-                    .find(|(k, s, r, _)| {
-                        s == seq && if k == "r" { r == rev } else { rev.is_empty() }
-                    })
-                    .map(|(.., l)| l)
-            }
+            "@next" => self.next_current().map(|(.., l)| l),
+            // settled when writing: the draft's numbers are only for now
+            "sequence" | "revision" if self.next_unsettled() => None,
             _ => match self.draft.get(h)? {
                 HVal::S(s) if is_time(h) => {
                     Some(d::parse_when(s).map_or_else(|| s.clone(), d::fmt_human))
@@ -1994,7 +2036,11 @@ impl Sheet {
                     .into_iter()
                     .map(|(k, s, r, l)| (format!("{k}\t{s}\t{r}"), l))
                     .collect();
-                Menu::new("next", Purpose::Next, c)
+                let mut m = Menu::new("next", Purpose::Next, c);
+                if let Some((k, s, r, _)) = self.next_current() {
+                    m.select(&format!("{k}\t{s}\t{r}"));
+                }
+                m
             }
             "models" => {
                 let mut c: Vec<(String, String)> = Vec::new();
@@ -2062,6 +2108,11 @@ impl Sheet {
             Row::Header(h) => {
                 if self.read_only(&h) {
                     self.say(format!("{h} is set when writing"), false);
+                } else if h == "@next" && self.next_choices().len() < 2 {
+                    self.say(
+                        "the store has no set of that name: nothing to choose",
+                        false,
+                    );
                 } else if h == "authority-id" && self.auth_linked {
                     let a = self.account_header();
                     self.say(
@@ -2106,6 +2157,9 @@ impl Sheet {
                 // emptied: it follows the account header again
                 self.auth_linked = true;
                 self.follow_authority();
+            }
+            if old.as_deref() != Some(v) {
+                self.next_renamed(h);
             }
             self.account_changed(h, old.as_deref());
         }
@@ -2482,6 +2536,9 @@ impl Sheet {
                 let old = self.draft.scalar(&h).map(str::to_string);
                 self.draft.set_str(&h, &acct);
                 self.clear_store(&h);
+                if old.as_deref() != Some(&acct) {
+                    self.next_renamed(&h);
+                }
                 self.account_changed(&h, old.as_deref());
                 // the account of another saved login: its credential looks
                 // the snaps up from now on
@@ -2544,9 +2601,17 @@ impl Sheet {
             Purpose::Next => {
                 let k = key.unwrap_or_default();
                 let mut p = k.split('\t');
-                let (_, seq, rev) = (p.next(), p.next().unwrap_or(""), p.next().unwrap_or(""));
-                self.draft.set_str("sequence", seq);
-                self.draft.set_str("revision", rev);
+                let (k, seq, rev) = (
+                    p.next().unwrap_or(""),
+                    p.next().unwrap_or(""),
+                    p.next().unwrap_or(""),
+                );
+                self.next_key = Some(k.to_string());
+                // without numbers the draft's stay until writing settles them
+                if !seq.is_empty() {
+                    self.draft.set_str("sequence", seq);
+                    self.draft.set_str("revision", rev);
+                }
             }
             Purpose::AddSnap => {
                 let name = key.unwrap_or_default();
@@ -2724,6 +2789,12 @@ impl Sheet {
         if self.sign {
             out += "sign=1\n";
         }
+        // a new validation set: which of the two, for sh to settle
+        if !self.edit && self.ty() == "validation-set" {
+            if let Some((k, ..)) = self.next_current().filter(|c| c.0 != "n") {
+                out += &format!("next={k}\n");
+            }
+        }
         for s in &self.draft.snaps {
             if !self.is_pending(&s.name) {
                 continue;
@@ -2873,6 +2944,11 @@ impl Sheet {
                     || dr.get("since") != self.draft.get("since")
                 {
                     self.until_len = None;
+                }
+                for h in ["name", "account-id"] {
+                    if dr.scalar(h) != self.draft.scalar(h) {
+                        self.next_renamed(h);
+                    }
                 }
                 self.draft = dr;
                 self.link_authority();
@@ -4476,6 +4552,82 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         assert_eq!(s.draft.scalar("sequence"), Some("3"));
         assert_eq!(s.draft.scalar("revision"), None);
         assert!(screen(&mut s, 80, 24).contains("new sequence 3"));
+    }
+
+    const NEW_SET: &str = r#"{"type": "validation-set", "authority-id": "abc", "account-id": "abc", "series": "16",
+        "name": "base-set", "sequence": "4", "timestamp": "2026-12-01T10:00:00Z",
+        "snaps": [{"name": "hello", "id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ", "presence": "required", "revision": "29"}]}"#;
+
+    fn new_set() -> Sheet {
+        let mut s = sheet(NEW_SET);
+        s.choices
+            .insert("next".into(), vec!["s\t4\t".into(), "r\t3\t2".into()]);
+        s.refresh();
+        s
+    }
+
+    #[test]
+    fn revision_or_sequence_for_a_new_validation_set() {
+        let mut s = new_set();
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("new sequence 4"), "{out}");
+        assert!(s.result().contains("next=s\n"), "{}", s.result());
+        select(&mut s, Row::Header("sequence".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(s.mode, Mode::Browse), "sequence follows the row");
+        select(&mut s, Row::Header("@next".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("revision 2 of sequence 3"), "{out}");
+        assert!(!out.contains("next revision"), "edit's wording: {out}");
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("sequence"), Some("3"));
+        assert_eq!(s.draft.scalar("revision"), Some("2"));
+        assert!(s.result().contains("next=r\n"), "{}", s.result());
+        assert!(screen(&mut s, 80, 24).contains("revision 2 of sequence 3"));
+    }
+
+    #[test]
+    fn the_name_changed_in_the_sheet() {
+        let mut s = new_set();
+        select(&mut s, Row::Header("@next".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        s.commit_edit("name", "other-set");
+        s.refresh();
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("new revision of the latest sequence"), "{out}");
+        assert!(!out.contains("of sequence 3"), "no numbers: {out}");
+        assert!(out.contains("sequence         (set when writing)"), "{out}");
+        assert!(s.result().contains("next=r\n"), "the choice is kept");
+        select(&mut s, Row::Header("@next".into()));
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Up), key(KeyCode::Enter)],
+        );
+        assert!(screen(&mut s, 80, 24).contains("new sequence"));
+        assert!(s.result().contains("next=s\n"), "{}", s.result());
+        assert_eq!(
+            s.blocking(),
+            0,
+            "{:?}",
+            s.problems.iter().map(|p| &p.msg).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_name_the_store_has_not_got() {
+        let mut s = sheet(&NEW_SET.replace(r#""sequence": "4""#, r#""sequence": "1""#));
+        s.choices.insert("next".into(), vec!["n\t1\t".into()]);
+        s.refresh();
+        let out = screen(&mut s, 80, 24);
+        assert!(out.contains("sequence 1 (new)"), "{out}");
+        select(&mut s, Row::Header("@next".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(s.mode, Mode::Browse), "no choice");
+        assert!(!s.result().contains("next="), "{}", s.result());
     }
 
     #[test]

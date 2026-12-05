@@ -62,6 +62,11 @@ usage() {
 	say "given with --set authority-id=<id> or set in the editor; in the sheet, d on"
 	say "it makes it follow again. Another authority is only warned about."
 	echo >&2
+	say "A validation set is a new sequence (the store's latest plus one), or, when"
+	say "you choose it (the sheet's next row, or plain mode's question), a new"
+	say "revision of the latest sequence. --set sequence=<n> for a sequence the"
+	say "store has writes its next revision."
+	echo >&2
 	say "A model's base is core16 to core26 (core20 or later for a classic model)."
 	say "core16 and core18 models are written in the old format: gadget and kernel"
 	say "headers (pc=18), other snaps in required-snaps, and no grade."

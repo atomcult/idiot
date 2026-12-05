@@ -1574,22 +1574,78 @@ as_su_format() {
     fi
 }
 
-# The sequence after the store's latest of the draft's validation set
-# (1 when it has none, or can't be asked: said once).
-as_vs_next_sequence() {
-    _avn_acct="$(as_get account-id || :)"
-    _avn_name="$(as_get name || :)"
-    if [ -z "${_avn_acct}" ] || [ -z "${_avn_name}" ]; then
-        printf 1
+# A new validation set is a new sequence or a new revision of the
+# store's latest sequence, never both. Settle the draft's sequence and
+# revision from intent $1 (s: a new sequence, r: a new revision), asking
+# the store for the draft's account and name. Sets as_vs_next (the
+# sheet's choices, numbered when the store has the name; "n" when it has
+# none) and as_vs_note (what was settled, to say). With no name yet:
+# sequence 1 for now, and the choices without numbers.
+as_vs_settle() {
+    _avt_acct="$(as_get account-id || :)"
+    _avt_name="$(as_get name || :)"
+    as_vs_note=''
+    as_unset sequence
+    as_unset revision
+    if [ -z "${_avt_acct}" ] || [ -z "${_avt_name}" ]; then
+        as_set sequence 1
+        as_vs_next="s		
+r		"
         return 0
     fi
-    if _avn_latest="$(as_latest_sequence "${_avn_acct}" "${_avn_name}")" &&
-        [ -n "${_avn_latest}" ]; then
-        printf '%s' "$((_avn_latest + 1))"
+    _avt_rev=0
+    if _avt_latest="$(as_latest_sequence "${_avt_acct}" "${_avt_name}")" &&
+        [ -n "${_avt_latest}" ]; then
+        [ "${_avt_latest}" -eq 0 ] ||
+            _avt_rev="$(awk '/^$/ { exit } /^revision: / { r = $2 } END { print (r ~ /^[0-9]+$/) ? r : 0 }' "${work}/vs.latest")"
+        _avt_none="the store has no ${_avt_acct}/${_avt_name}"
     else
-        as_warn sequence "couldn't ask the store for the latest sequence of ${_avn_acct}/${_avn_name} — defaulting to 1"
-        printf 1
+        as_warn sequence "couldn't ask the store for the latest sequence of ${_avt_acct}/${_avt_name} — defaulting to 1"
+        _avt_latest=0
+        _avt_none="the store couldn't be asked"
     fi
+    if [ "${_avt_latest}" -eq 0 ]; then
+        as_set sequence 1
+        as_vs_next="n	1	"
+        as_vs_note="${_avt_name}: sequence 1 (${_avt_none})"
+        return 0
+    fi
+    as_vs_next="s	$((_avt_latest + 1))	
+r	${_avt_latest}	$((_avt_rev + 1))"
+    case "${1}" in
+    r)
+        as_set sequence "${_avt_latest}"
+        as_set revision "$((_avt_rev + 1))"
+        as_vs_note="${_avt_name}: revision $((_avt_rev + 1)) of sequence ${_avt_latest} (the store has revision ${_avt_rev})"
+        ;;
+    *)
+        as_set sequence "$((_avt_latest + 1))"
+        as_vs_note="${_avt_name}: new sequence $((_avt_latest + 1)) (the store's latest is ${_avt_latest})"
+        ;;
+    esac
+}
+
+# Say what as_vs_settle settled, once it is final.
+as_vs_say() {
+    [ -z "${as_vs_note:-}" ] || say "${DIM}$(show_controls "${as_vs_note}")${RESET}"
+}
+
+# A given sequence ($1) without a revision: one more than the store's
+# revision of it, when the store has that sequence.
+as_vs_given_sequence() {
+    _avg_acct="$(as_get account-id || :)"
+    _avg_name="$(as_get name || :)"
+    [ -n "${_avg_acct}" ] && [ -n "${_avg_name}" ] || return 0
+    case "${1}" in
+    '' | *[!0-9]*) return 0 ;;
+    esac
+    _avg_h="$(store_helper)" || return 0
+    "${_avg_h}" assertion validation-set "account-id=${_avg_acct}" "name=${_avg_name}" "sequence=${1}" \
+        >"${work}/vs.seq" 2>/dev/null || return 0
+    _avg_rev="$(awk '/^$/ { exit } /^revision: / { r = $2 } END { print (r ~ /^[0-9]+$/) ? r : 0 }' "${work}/vs.seq")"
+    as_unset revision
+    as_set revision "$((_avg_rev + 1))"
+    say "${DIM}$(show_controls "${_avg_name}: the store has sequence ${1} at revision ${_avg_rev} — writing revision $((_avg_rev + 1))")${RESET}"
 }
 
 # The store's revision of validation set $1/$2 sequence $3 (0 when it
@@ -1613,7 +1669,28 @@ as_vs_headers() {
     _avh_acct="$(as_get account-id || :)"
     _avh_name="$(as_get name || :)"
     if [ "${as_mode}" = new ] && ! as_is_given sequence; then
-        as_header sequence "Sequence" "$(as_vs_next_sequence)" 1
+        as_vs_intent="${as_vs_intent:-s}"
+        as_vs_settle "${as_vs_intent}"
+        # on a terminal, when the store has the name: which of the two
+        case "${as_asking}:${as_vs_next}" in
+        1:s*)
+            _avh_s="$(printf '%s\n' "${as_vs_next}" | awk -F '\t' '$1 == "s" { print $2 }')"
+            _avh_r="$(printf '%s\n' "${as_vs_next}" | awk -F '\t' '$1 == "r" { print "revision " $3 " of sequence " $2 }')"
+            if [ -n "${_avh_s}" ]; then
+                as_ask "New sequence ${_avh_s} [s], or new ${_avh_r} [r]?" s
+                case "${answer}" in
+                r* | R*)
+                    as_vs_intent=r
+                    as_vs_settle r
+                    ;;
+                esac
+            fi
+            ;;
+        esac
+        # the sheet may change it yet (as_sheet_derive, then as_sheet)
+        [ "${as_ui}" = sheet ] || as_vs_say
+    elif [ "${as_mode}" = new ] && ! as_is_given revision; then
+        as_vs_given_sequence "$(as_get sequence || :)"
     elif [ "${as_mode}" = edit ] && ! as_is_given sequence && ! as_is_given revision; then
         _avh_seq="$(as_get sequence || printf 1)"
         _avh_rev="$(as_get revision || printf 0)"
@@ -2102,9 +2179,14 @@ as_sheet_derive() {
     system-user) as_su_format ;;
     validation-set)
         if [ "${as_mode}" = new ] && ! as_is_given sequence; then
-            _asd_seq="$(as_vs_next_sequence)"
-            as_unset sequence
-            as_set sequence "${_asd_seq}"
+            # the sheet's choice (next=s|r), for the account and name it
+            # left; its choices again, should it open once more
+            _asd_next="$(sed -n 's/^next=//p' "${work}/result" 2>/dev/null | head -n 1)"
+            case "${_asd_next}" in
+            r | s) as_vs_intent="${_asd_next}" ;;
+            esac
+            as_vs_settle "${as_vs_intent:-s}"
+            printf '%s\n' "${as_vs_next}" >"${work}/choices/next"
         fi
         ;;
     esac
@@ -2220,6 +2302,7 @@ as_sheet() {
     none) as_unset password ;;
     esac
     as_sheet_warnings
+    [ "${as_type}" != validation-set ] || [ "${as_mode}" != new ] || as_vs_say
     as_draft_write "${as_type}"
     as_check "${work}/draft.json" || die "the draft has errors — nothing written"
 }
