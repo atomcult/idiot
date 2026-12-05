@@ -49,6 +49,6 @@ building".
 
 ## 6. Integration
 
-- [ ] 6.1 Run `openspec validate --all`, `make snap` and `make bare-host`; record the helper's size against 2,087,960 bytes in design.md. Verify all three pass
+- [x] 6.1 Run `openspec validate --all`, `make snap` and `make bare-host`; record the helper's size against 2,087,960 bytes in design.md. Verify all three pass
 - [ ] 6.2 With Lauren: open a real definition that uses `manual` and `fstab` in the sheet, write it, and diff it against the original for any changed meaning; record the result in design.md
-- [ ] 6.3 Commit: `docs(openspec): image-definition-coverage findings`
+- [x] 6.3 Commit: `docs(openspec): image-definition-coverage findings`

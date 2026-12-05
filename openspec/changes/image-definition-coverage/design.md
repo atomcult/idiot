@@ -176,3 +176,10 @@ lists, shown when empty as the spec asks. It scrolls; nothing is hidden.
 **No kernel on a board's behalf.** `settle` treats a missing kernel beside
 a board's gadget as the user's choice, when the sheet opens and after the
 editor.
+
+**Integration.** `openspec validate --all` passes; `make snap` (amd64)
+passes with its component check; `make bare-host` on `local:` passes, 842
+checks and none failed, among them the new one that adds an fstab entry in
+the sheet under a pty and reads the written file. The helper in the snap
+is 2,144,801 bytes against 2,087,960 before: 56,841 more (2.7%), the
+schema table and the rows for entries. 6.2 waits for Lauren.
