@@ -651,6 +651,26 @@ const CONTROL_ENTRY_KEYS: [(&str, &str); 8] = [
     ("?", "keys"),
 ];
 
+// The footer while a menu is open: what the menu's title used to say.
+const MENU_KEYS: [(&str, &str); 3] = [("Enter", "pick"), ("type", "filter"), ("Esc", "back")];
+const MENU_TYPED_KEYS: [(&str, &str); 3] = [
+    ("Enter", "pick"),
+    ("type", "filter, or a value"),
+    ("Esc", "back"),
+];
+const MENU_SOME_KEYS: [(&str, &str); 4] = [
+    ("Space", "choose"),
+    ("Enter", "done (none chosen: leave it out)"),
+    ("type", "filter"),
+    ("Esc", "back"),
+];
+const MENU_SOME_TYPED_KEYS: [(&str, &str); 4] = [
+    ("Space", "choose"),
+    ("Enter", "done (none chosen: leave it out)"),
+    ("type", "filter, or a value"),
+    ("Esc", "back"),
+];
+
 const SNAP_KEYS: [(&str, &str); 8] = [
     ("Enter", "its keys"),
     ("p", "presence"),
@@ -1290,7 +1310,7 @@ impl Sheet {
             ("365d", longest),
         ];
         let mut m = Menu::new(
-            "until: how long after since (or type a length, date or time)",
+            "until: how long after since",
             Purpose::Until,
             c.iter()
                 .map(|(k, l)| (k.to_string(), l.to_string()))
@@ -1313,7 +1333,7 @@ impl Sheet {
             (now, "now"),
         ];
         let mut m = Menu::new(
-            "since (or type a date or time)",
+            "since",
             Purpose::Since,
             c.iter()
                 .map(|(t, l)| (d::fmt_rfc3339(*t), format!("{l}  {}", d::fmt_rfc3339(*t))))
@@ -1342,8 +1362,9 @@ impl Sheet {
                 return Some(format!("file: {was}"));
             }
         }
+        // fixed at 16: nothing to say beside it
         if h == "series" && self.read_only(h) {
-            return Some("the only series".into());
+            return None;
         }
         if h == "format" && self.ty() == "system-user" && !self.given.contains(h) {
             let (need, why) = self.format_need();
@@ -1801,8 +1822,32 @@ impl Sheet {
                     spans.push(Span::raw(" ".repeat(20usize.saturating_sub(used) + 1)));
                     let ch = s.get("default-channel").unwrap_or("-");
                     spans.push(Span::raw(format!("{ch:<14} ")));
-                    match (pending, s.get("type")) {
-                        (true, _) => spans.push(Span::styled("filled on write", t.dim())),
+                    // the type when it is known (a proposed snap's is),
+                    // and what the store is still to give when writing
+                    // (the row's marks, fold mark, name and channel take 42)
+                    let room = width.saturating_sub(43);
+                    let ty = s.get("type").filter(|t| !t.is_empty());
+                    match (pending, ty) {
+                        (true, Some(ty)) => {
+                            let long = format!("{ty} · ID filled on write");
+                            let short = format!("{ty} · ID on write");
+                            let v = if long.chars().count() <= room {
+                                long
+                            } else if short.chars().count() <= room {
+                                short
+                            } else {
+                                ty.to_string()
+                            };
+                            spans.push(Span::styled(v, t.dim()))
+                        }
+                        (true, None) => spans.push(Span::styled(
+                            if room >= 27 {
+                                "type and ID filled on write"
+                            } else {
+                                "filled on write"
+                            },
+                            t.dim(),
+                        )),
                         // snapd's type is its name: nothing to add
                         (false, Some(ty)) if ty != name => {
                             spans.push(Span::styled(ty.to_string(), t.dim()))
@@ -2045,9 +2090,28 @@ impl Sheet {
                 m.select(self.draft.scalar(h).unwrap_or(""));
                 m
             }
+            "store" if self.ty() == "model" => {
+                // the saved stores (idiot store add), none for the global
+                // store, or a store ID typed
+                let mut c: Vec<(String, String)> =
+                    vec![(String::new(), "none (the global store)".into())];
+                for l in self.choices.get("stores").into_iter().flatten() {
+                    if let Some((id, name)) = l.split_once('\t') {
+                        c.push((id.to_string(), format!("{name}  {id}")));
+                    }
+                }
+                let cur = self.draft.scalar(h).unwrap_or("").to_string();
+                if !cur.is_empty() && !c.iter().any(|(k, _)| *k == cur) {
+                    c.push((cur.clone(), cur.clone()));
+                }
+                let mut m = Menu::new("store", Purpose::Pick(h.into()), c);
+                m.typed = true;
+                m.select(&cur);
+                m
+            }
             "base" if self.ty() == "model" => {
                 let mut m = Menu::new(
-                    "base (or type another base snap)",
+                    "base",
                     Purpose::Base,
                     self.bases()
                         .into_iter()
@@ -2124,11 +2188,7 @@ impl Sheet {
                         c.push((m.clone(), m.clone()));
                     }
                 }
-                let mut m = Menu::new(
-                    "models (Space chooses; none: any of the brand's)",
-                    Purpose::Some(h.into()),
-                    c,
-                );
+                let mut m = Menu::new("models", Purpose::Some(h.into()), c);
                 m.typed = true;
                 m.chosen = Some(chosen);
                 m.rebuild();
@@ -2154,7 +2214,7 @@ impl Sheet {
                 if c.is_empty() {
                     return None;
                 }
-                let mut m = Menu::new("ssh keys (Space chooses)", Purpose::Some(h.into()), c);
+                let mut m = Menu::new("ssh keys", Purpose::Some(h.into()), c);
                 m.chosen = Some(chosen);
                 m.rebuild();
                 m
@@ -2193,11 +2253,7 @@ impl Sheet {
     /// logins' accounts, a typed one, and any account for system users.
     /// Choosing none leaves the header out: the brand alone.
     fn authority_menu(&self, h: &str) -> Menu {
-        let mut m = Menu::new(
-            &format!("{h} (Space chooses; none: {BRAND_ALONE}; or type an account)"),
-            Purpose::Authorities(h.into()),
-            Vec::new(),
-        );
+        let mut m = Menu::new(h, Purpose::Authorities(h.into()), Vec::new());
         m.typed = true;
         m.chosen = Some(self.authorities(h));
         match self.cache.get("accounts").cloned() {
@@ -2253,11 +2309,7 @@ impl Sheet {
                 }
             }
             Some(Row::Header(_) | Row::Section(_)) => {
-                let mut m = Menu::new(
-                    "add a header (type its name)",
-                    Purpose::AddHeader,
-                    Vec::new(),
-                );
+                let mut m = Menu::new("add a header", Purpose::AddHeader, Vec::new());
                 m.typed = true;
                 self.mode = Mode::Menu(Box::new(m));
             }
@@ -2352,11 +2404,7 @@ impl Sheet {
     }
 
     fn add_snap(&mut self) {
-        let mut m = Menu::new(
-            "add a snap (type a name, or pick)",
-            Purpose::AddSnap,
-            Vec::new(),
-        );
+        let mut m = Menu::new("add a snap", Purpose::AddSnap, Vec::new());
         m.typed = true;
         match self.cache.get("snaps") {
             Some(l) => {
@@ -2427,11 +2475,7 @@ impl Sheet {
     /// The account headers' menu: the saved logins (auth list --tsv),
     /// loaded in the background, and a typed account ID.
     fn account_menu(&self, h: &str) -> Menu {
-        let mut m = Menu::new(
-            &format!("{h}: a saved login's account (or type one)"),
-            Purpose::Account(h.into()),
-            Vec::new(),
-        );
+        let mut m = Menu::new(h, Purpose::Account(h.into()), Vec::new());
         m.typed = true;
         match self.cache.get("accounts").cloned() {
             Some(l) => self.account_choices(&mut m, &l),
@@ -3311,8 +3355,14 @@ impl Screen for Sheet {
             tabs: &[],
             active: 0,
             crumbs: &[],
-            keys: match self.ty() {
-                "confdb-control"
+            keys: match (&self.mode, self.ty()) {
+                (Mode::Menu(m), _) => match (m.chosen.is_some(), m.typed) {
+                    (true, true) => &MENU_SOME_TYPED_KEYS,
+                    (true, false) => &MENU_SOME_KEYS,
+                    (false, true) => &MENU_TYPED_KEYS,
+                    (false, false) => &MENU_KEYS,
+                },
+                (_, "confdb-control")
                     if matches!(
                         self.selected_row(),
                         Some(Row::List(_) | Row::Entry(_) | Row::Field(_))
@@ -3327,9 +3377,9 @@ impl Screen for Sheet {
                 {
                     &ENTRY_KEYS
                 }
-                "confdb-control" => &CONTROL_KEYS,
-                "system-user" => &USER_KEYS,
-                "confdb-schema" => &CONFDB_KEYS,
+                (_, "confdb-control") => &CONTROL_KEYS,
+                (_, "system-user") => &USER_KEYS,
+                (_, "confdb-schema") => &CONFDB_KEYS,
                 _ if matches!(self.selected_row(), Some(Row::Snap(_))) => &SNAP_KEYS,
                 _ => &KEYS,
             },
@@ -4185,6 +4235,18 @@ impl Sheet {
         format!("{name} ({n})")
     }
 
+    /// Whether nested field `p` is one the store fills in when writing: a
+    /// waiting snap's `id`, and a model snap's `type`.
+    fn filled_on_write(&self, p: &str) -> bool {
+        let Some(rest) = p.strip_prefix("snaps.") else {
+            return false;
+        };
+        let Some((name, key)) = rest.split_once('.') else {
+            return false;
+        };
+        self.is_pending(name) && (key == "id" || (key == "type" && self.ty() == "model"))
+    }
+
     fn nested_line(&self, row: &Row, spans: &mut Vec<Span<'static>>, width: usize) {
         let t = self.t;
         match row {
@@ -4239,6 +4301,10 @@ impl Sheet {
                             v.push('…');
                         }
                         spans.push(Span::raw(v));
+                    }
+                    // a snap's ID (a model's type too) the store gives when writing
+                    _ if self.filled_on_write(p) => {
+                        spans.push(Span::styled("filled on write", t.dim()))
                     }
                     _ => spans.push(Span::styled(widgets::UNSET, t.dim())),
                 }
@@ -4679,6 +4745,7 @@ pub fn run(args: &[String]) -> u8 {
             "cred",
             "essentials",
             "names",
+            "stores",
         ] {
             if let Ok(t) = std::fs::read_to_string(std::path::Path::new(dir).join(name)) {
                 let l: Vec<String> = t
@@ -4832,6 +4899,62 @@ mod tests {
         // d clears it again
         send(&mut s, &keys("d"));
         assert!(s.draft.get("storage-safety").is_none());
+    }
+
+    #[test]
+    fn the_saved_stores() {
+        // the store row offers the saved stores, none, or one typed
+        let mut s = sheet(MODEL);
+        s.choices.insert(
+            "stores".into(),
+            vec!["abcStore123\tacme".into(), "xyzStore9\tlab".into()],
+        );
+        select(&mut s, Row::Header("store".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        let ks: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(ks, ["", "abcStore123", "xyzStore9"]);
+        assert!(m.choices[1].1.contains("acme"), "{:?}", m.choices);
+        assert!(m.typed, "a store ID can be typed");
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("store"), Some("abcStore123"));
+        // none leaves it out: the global store
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Up), key(KeyCode::Enter)],
+        );
+        assert!(s.draft.get("store").is_none());
+    }
+
+    #[test]
+    fn a_menus_keys_in_the_footer() {
+        // the title is the header's name; how to use the menu is the footer
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("preseed-authority".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no menu")
+        };
+        assert_eq!(m.title, "preseed-authority");
+        let out = screen(&mut s, 100, 30);
+        assert!(
+            out.contains("Space choose") && out.contains("Esc back"),
+            "{out}"
+        );
+        assert!(
+            !out.contains("e editor"),
+            "the sheet's keys are not the menu's: {out}"
+        );
+        // series is fixed: nothing beside it
+        send(&mut s, &[key(KeyCode::Esc)]);
+        let out = screen(&mut s, 100, 30);
+        let row = out.lines().find(|l| l.contains("series")).unwrap();
+        assert!(
+            !row.contains("only series") && !row.contains("when writing"),
+            "{row}"
+        );
     }
 
     #[test]
@@ -5743,8 +5866,14 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
         }
         s.refresh();
         assert_eq!(s.blocking(), 0, "the lookups may settle: {:?}", s.problems);
+        // a proposed snap's type is shown, its ID is the store's to give
+        let out = screen(&mut s, 160, 30);
+        assert!(out.contains("gadget · ID filled on write"), "{out}");
         let out = screen(&mut s, 100, 30);
-        assert!(out.contains("filled on write"), "{out}");
+        assert!(
+            out.contains("gadget · ID on write") || out.contains("gadget"),
+            "{out}"
+        );
         let r = s.result();
         assert!(r.contains("snap\tpc\t26/stable\tnew\n"), "{r}");
         assert!(r.contains("snap\tconsole-conf\t26/stable\tnew\n"), "{r}");

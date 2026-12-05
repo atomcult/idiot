@@ -687,7 +687,9 @@ models and `~/.ssh` keys, a validation set's new sequence or new
 revision). The sheet has a row for every header of the type, set or
 not (a model's `storage-safety` and `store`, a system-user's `serials`,
 `user-presence` and `force-password-change`, `revision`): one with fixed
-values opens a menu, `d` clears one, and `a` on a header row adds a
+values opens a menu (a model's `store` offers your saved stores, from
+`idiot store add`, or none for the global store, or a store ID you
+type; while a menu is open the bottom line says its keys), `d` clears one, and `a` on a header row adds a
 header by name, for one snapd doesn't define. Below a model's snaps,
 **Authority delegation** has `serial-authority`,
 `system-user-authority` and `preseed-authority`: unset is the brand

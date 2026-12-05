@@ -289,6 +289,13 @@ const KEYS: [(&str, &str); 6] = [
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
+// The footer while a menu is open: what the menu's title used to say.
+const MENU_KEYS: [(&str, &str); 3] = [("Enter", "pick"), ("type", "filter"), ("Esc", "back")];
+const MENU_TYPED_KEYS: [(&str, &str); 3] = [
+    ("Enter", "pick"),
+    ("type", "filter, or a value"),
+    ("Esc", "back"),
+];
 const LIST_KEYS: [(&str, &str); 7] = [
     ("↑↓", "move"),
     ("Enter", "edit"),
@@ -1535,7 +1542,7 @@ impl Sheet {
             .and_then(|r| r.trim_start_matches('.').parse::<usize>().ok());
         if path == "series" {
             let c = self.series.iter().map(|s| (s.clone(), s.clone())).collect();
-            let mut m = Menu::new("series (or type another)", Purpose::Pick(path.into()), c);
+            let mut m = Menu::new("series", Purpose::Pick(path.into()), c);
             m.typed = true;
             self.open_menu(m, self.get(path));
         } else if let Some(n) = channel {
@@ -1588,7 +1595,7 @@ impl Sheet {
     fn add(&mut self) {
         match self.list_here() {
             Some("Snaps") => {
-                let mut m = Menu::new("add a snap (type a name)", Purpose::AddSnap, Vec::new());
+                let mut m = Menu::new("add a snap", Purpose::AddSnap, Vec::new());
                 m.typed = true;
                 match self.cache.get("snaps") {
                     Some(l) => {
@@ -1638,7 +1645,7 @@ impl Sheet {
         let arch = self.get("architecture").unwrap_or_default();
         let key = format!("channels/{arch}/{name}");
         let mut m = Menu::new(
-            &format!("{name}: channels with an {arch} revision (or type one)"),
+            &format!("{name}: channels with an {arch} revision"),
             Purpose::Channel(n),
             Vec::new(),
         );
@@ -2232,10 +2239,11 @@ impl Screen for Sheet {
             tabs: &[],
             active: 0,
             crumbs: &[],
-            keys: if self.list_here().is_some() {
-                &LIST_KEYS
-            } else {
-                &KEYS
+            keys: match &self.mode {
+                Mode::Menu(m) if m.typed => &MENU_TYPED_KEYS,
+                Mode::Menu(_) => &MENU_KEYS,
+                _ if self.list_here().is_some() => &LIST_KEYS,
+                _ => &KEYS,
             },
             status: self.status(),
             message,

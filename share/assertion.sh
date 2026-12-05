@@ -2159,6 +2159,14 @@ as_sheet_choices() {
         ;;
     model)
         [ -z "${as_was_revision:-}" ] || printf 'revision\t%s\n' "${as_was_revision}" >"${_asc}/was"
+        # the saved stores, for the store row: "id<TAB>name"
+        : >"${_asc}/stores"
+        for _asc_f in "${IDIOT_STORES_DIR:-${IDIOT_DATA_HOME}/stores}"/*; do
+            [ -f "${_asc_f}" ] || continue
+            _asc_id="$(head -n 1 "${_asc_f}")"
+            [ -n "${_asc_id}" ] || continue
+            printf '%s\t%s\n' "${_asc_id}" "${_asc_f##*/}" >>"${_asc}/stores"
+        done
         ;;
     validation-set)
         [ -z "${as_vs_next:-}" ] || printf '%s\n' "${as_vs_next}" >"${_asc}/next"
