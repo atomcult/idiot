@@ -29,7 +29,7 @@ const USAGE: &str = "usage: idiot-helper <command> [args...]
 commands:
   assertion       summarise and verify a stream of snapd assertions
   draft           write, read and check unsigned assertion drafts (JSON)
-  definition      read and check a classic image definition (YAML)
+  definition      read, check and write a classic image definition (YAML)
   uefi-vars       list the variables in an OVMF/AAVMF variable store
   snapd-state     read snapd state.json, redacted: records, reports, views
   qmp             send one QMP command to a running qemu

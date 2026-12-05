@@ -2,10 +2,10 @@
 
 ## 1. Writing YAML (idiot-helper)
 
-- [ ] 1.1 Add `idiot-helper definition write [--base <file.yaml>]`: records on stdin to YAML on stdout, top-level keys in the spec's order, block style, empty values left out, records applied over `--base`'s tree when given. Verify with `cargo test`: a round trip (`read` of what `write` printed gives the records back), key order, a value needing quotes (`a: b`, `1.0`, `yes`), a multi-line `x` record, lists of mappings, and a base whose `customization.manual` is carried untouched
-- [ ] 1.2 Add `--rebase <old-dir> <new-dir>` to `definition write`: rewrite the known path keys (design decision 7) so they name the same files from the new directory. Verify with `cargo test`: a file below the new directory becomes relative, one outside becomes absolute, a URL and an `execute` path are untouched
-- [ ] 1.3 Update the helper's `--help` and CLAUDE.md's `tools/idiot-helper/` line; run `make check`. Verify `cargo test -p idiot-helper definition` passes
-- [ ] 1.4 Commit: `feat(helper): write a classic image definition as YAML`
+- [x] 1.1 Add `idiot-helper definition write [--base <file.yaml>]`: records on stdin to YAML on stdout, top-level keys in the spec's order, block style, empty values left out, records applied over `--base`'s tree when given. Verify with `cargo test`: a round trip (`read` of what `write` printed gives the records back), key order, a value needing quotes (`a: b`, `1.0`, `yes`), a multi-line `x` record, lists of mappings, and a base whose `customization.manual` is carried untouched
+- [x] 1.2 Add `--rebase <old-dir> <new-dir>` to `definition write`: rewrite the known path keys (design decision 7) so they name the same files from the new directory. Verify with `cargo test`: a file below the new directory becomes relative, one outside becomes absolute, a URL and an `execute` path are untouched
+- [x] 1.3 Update the helper's `--help` and CLAUDE.md's `tools/idiot-helper/` line; run `make check`. Verify `cargo test -p idiot-helper definition` passes
+- [x] 1.4 Commit: `feat(helper): write a classic image definition as YAML`
 
 ## 2. `idiot image define` without the sheet
 

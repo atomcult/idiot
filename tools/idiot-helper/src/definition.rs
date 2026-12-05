@@ -11,17 +11,30 @@
 //!   check <file>   the structural problems, one per line:
 //!                    e  <key>  <message>  an error
 //!                    w  <key>  <message>  a warning
+//!   write [--base <file>] [--rebase <old-dir> <new-dir>]
+//!                  records on stdin (read's h and x; an empty value, or
+//!                  `d <path>`, removes the key) to YAML on stdout: block
+//!                  style, the top-level keys in ubuntu-image's order,
+//!                  nothing empty. With --base the records are applied
+//!                  over that definition, whose other parts are kept as
+//!                  they are. --rebase rewrites the relative paths idiot
+//!                  knows (model-assertion, a directory or prebuilt
+//!                  gadget's url, a file:// tarball, copy-file sources)
+//!                  so they name the same files from <new-dir>.
 //!
 //! Exit status: 0 ok (check: no errors), 1 not a definition (check: at
 //! least one error), 2 usage or an unreadable file. sh owns the wording
 //! around these lines, and the checks that need the filesystem or a model.
 
-use std::io::Write;
+use std::io::{Read, Write};
+use std::path::{Component, Path, PathBuf};
 
-use yaml_rust2::{Yaml, YamlLoader};
+use yaml_rust2::yaml::Hash;
+use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
 
 const USAGE: &str = "usage: idiot-helper definition read <file>
-       idiot-helper definition check <file>";
+       idiot-helper definition check <file>
+       idiot-helper definition write [--base <file>] [--rebase <old-dir> <new-dir>]";
 
 type Res<T> = Result<T, (u8, String)>;
 
@@ -82,6 +95,9 @@ const ARTIFACT_KEYS: &[&str] = &[
 
 pub fn run(args: &[String]) -> u8 {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
+    if a.first() == Some(&"write") {
+        return run_write(&a[1..]);
+    }
     let (check, path) = match a.as_slice() {
         ["read", path] => (false, path),
         ["check", path] => (true, path),
@@ -114,6 +130,302 @@ pub fn run(args: &[String]) -> u8 {
             code
         }
     }
+}
+
+fn run_write(mut a: &[&str]) -> u8 {
+    let mut base = None;
+    let mut rebase = None;
+    loop {
+        match a {
+            ["--base", f, rest @ ..] => {
+                base = Some(*f);
+                a = rest;
+            }
+            ["--rebase", old, new, rest @ ..] => {
+                rebase = Some((PathBuf::from(old), PathBuf::from(new)));
+                a = rest;
+            }
+            [] => break,
+            _ => {
+                eprintln!("{USAGE}");
+                return 2;
+            }
+        }
+    }
+    let res = (|| {
+        let doc = match base {
+            Some(f) => {
+                let b = std::fs::read(f).map_err(|e| (2, format!("can't read {f}: {e}")))?;
+                parse(&b)?
+            }
+            None => Yaml::Hash(Hash::new()),
+        };
+        let mut records = String::new();
+        std::io::stdin()
+            .read_to_string(&mut records)
+            .map_err(|e| (2, format!("can't read the records: {e}")))?;
+        let doc = apply(doc, &records)?;
+        let doc = match &rebase {
+            Some((old, new)) => rebased(doc, old, new),
+            None => doc,
+        };
+        emit(&doc)
+    })();
+    match res {
+        Ok(out) => {
+            if std::io::stdout().lock().write_all(out.as_bytes()).is_err() {
+                return 2;
+            }
+            0
+        }
+        Err((code, msg)) => {
+            eprintln!("idiot-helper definition: {}", idiot_ui::show_controls(&msg));
+            code
+        }
+    }
+}
+
+/// The definition as YAML: block style, the top-level keys in
+/// ubuntu-image's order (others after them), text over several lines as
+/// a literal block.
+pub fn emit(doc: &Yaml) -> Res<String> {
+    let doc = match doc {
+        Yaml::Hash(h) => {
+            let mut ordered = Hash::new();
+            for k in TOP_KEYS {
+                let key = Yaml::String((*k).to_string());
+                if let Some(v) = h.get(&key) {
+                    ordered.insert(key, v.clone());
+                }
+            }
+            for (k, v) in h {
+                if !ordered.contains_key(k) {
+                    ordered.insert(k.clone(), v.clone());
+                }
+            }
+            Yaml::Hash(ordered)
+        }
+        other => other.clone(),
+    };
+    let mut out = String::new();
+    let mut e = YamlEmitter::new(&mut out);
+    e.multiline_strings(true);
+    e.dump(&doc)
+        .map_err(|e| (1, format!("can't be written as YAML: {e}")))?;
+    let out = out.strip_prefix("---\n").unwrap_or(&out).to_string();
+    Ok(out + "\n")
+}
+
+/// The value of a record as YAML. Everything is text but what
+/// ubuntu-image reads as a number or a truth value.
+fn typed(path: &str, text: &str) -> Yaml {
+    let key = path.rsplit('.').next().unwrap_or(path);
+    match key {
+        "revision" | "uid" | "gid" => text
+            .parse::<i64>()
+            .map_or_else(|_| Yaml::String(text.into()), Yaml::Integer),
+        "sources-list-deb822" | "keep-enabled" | "expire" | "classic" => match text {
+            "true" => Yaml::Boolean(true),
+            "false" => Yaml::Boolean(false),
+            _ => Yaml::String(text.into()),
+        },
+        _ => Yaml::String(text.into()),
+    }
+}
+
+fn empty(v: &Yaml) -> bool {
+    match v {
+        Yaml::Null | Yaml::BadValue => true,
+        Yaml::String(s) => s.is_empty(),
+        Yaml::Hash(h) => h.is_empty(),
+        Yaml::Array(a) => a.is_empty(),
+        _ => false,
+    }
+}
+
+/// Apply records (read's lines) over `doc`.
+pub fn apply(mut doc: Yaml, records: &str) -> Res<Yaml> {
+    for line in records.lines() {
+        let mut f = line.splitn(3, '\t');
+        let (kind, path, value) = (f.next().unwrap_or(""), f.next(), f.next());
+        let (path, value) = match (kind, path, value) {
+            ("t" | "", ..) => continue,
+            ("h", Some(p), v) => (p, Some(v.unwrap_or("").to_string())),
+            ("x", Some(p), Some(v)) => (
+                p,
+                Some(
+                    serde_json::from_str::<String>(v)
+                        .map_err(|_| (1, format!("'{p}': not a JSON string")))?,
+                ),
+            ),
+            ("d", Some(p), _) => (p, None),
+            _ => return Err((1, format!("not a record: {line}"))),
+        };
+        let segs: Vec<&str> = path.split('.').collect();
+        if segs.iter().any(|s| s.is_empty()) {
+            return Err((1, format!("'{path}' isn't a path")));
+        }
+        let value = value.filter(|v| !v.is_empty()).map(|v| typed(path, &v));
+        set(&mut doc, &segs, value, path)?;
+    }
+    Ok(doc)
+}
+
+/// Set (or with None remove) the scalar at `segs` below `node`, making
+/// the mappings and lists on the way; what a removal leaves empty goes
+/// too. A mapping or list is never replaced by a scalar, nor the reverse.
+fn set(node: &mut Yaml, segs: &[&str], value: Option<Yaml>, path: &str) -> Res<()> {
+    let (seg, rest) = (segs[0], &segs[1..]);
+    let index = seg
+        .parse::<usize>()
+        .ok()
+        .filter(|_| !matches!(node, Yaml::Hash(_)));
+    if empty(node) && !matches!(node, Yaml::Hash(_) | Yaml::Array(_)) {
+        if value.is_none() {
+            return Ok(());
+        }
+        *node = if index.is_some() {
+            Yaml::Array(Vec::new())
+        } else {
+            Yaml::Hash(Hash::new())
+        };
+    }
+    match (node, index) {
+        (Yaml::Array(a), Some(i)) => {
+            if i > a.len() {
+                return Err((1, format!("'{path}': entry {i} comes after a missing one")));
+            }
+            if i == a.len() {
+                if value.is_none() {
+                    return Ok(());
+                }
+                a.push(Yaml::Null);
+            }
+            set_child(&mut a[i], rest, value, path)?;
+            if empty(&a[i]) {
+                a.remove(i);
+            }
+        }
+        (Yaml::Hash(h), None) => {
+            let key = Yaml::String(seg.to_string());
+            if !h.contains_key(&key) {
+                if value.is_none() {
+                    return Ok(());
+                }
+                h.insert(key.clone(), Yaml::Null);
+            }
+            let Some(child) = h.get_mut(&key) else {
+                return Ok(());
+            };
+            set_child(child, rest, value, path)?;
+            if empty(child) {
+                h.remove(&key);
+            }
+        }
+        (Yaml::Array(_), None) => {
+            return Err((1, format!("'{path}': '{seg}' isn't an entry of a list")))
+        }
+        _ => return Err((1, format!("'{path}': '{seg}' is below a plain value"))),
+    }
+    Ok(())
+}
+
+fn set_child(child: &mut Yaml, rest: &[&str], value: Option<Yaml>, path: &str) -> Res<()> {
+    if !rest.is_empty() {
+        return set(child, rest, value, path);
+    }
+    if matches!(child, Yaml::Hash(_) | Yaml::Array(_)) && !empty(child) && value.is_some() {
+        return Err((
+            1,
+            format!("'{path}' holds other keys: it isn't a plain value"),
+        ));
+    }
+    *child = value.unwrap_or(Yaml::Null);
+    Ok(())
+}
+
+/// `p` without `.` and `..` (not resolving links: the files may not be
+/// there yet).
+fn lexical(p: &Path) -> PathBuf {
+    let mut out = PathBuf::new();
+    for c in p.components() {
+        match c {
+            Component::CurDir => {}
+            Component::ParentDir => {
+                out.pop();
+            }
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// A local path of a definition in `old`, as one that names the same file
+/// from `new`: relative when the file is in or below `new`, else
+/// absolute. A URL (but file://) and an absolute path stay.
+fn rebase_one(v: &str, old: &Path, new: &Path) -> String {
+    let (scheme, rel) = match v.strip_prefix("file://") {
+        Some(r) => ("file://", r),
+        None => ("", v),
+    };
+    if rel.is_empty() || (scheme.is_empty() && rel.contains("://")) || Path::new(rel).is_absolute()
+    {
+        return v.to_string();
+    }
+    let at = lexical(&old.join(rel));
+    let shown = match at.strip_prefix(lexical(new)) {
+        Ok(r) if r.as_os_str().is_empty() => ".".into(),
+        Ok(r) => r.to_string_lossy().into_owned(),
+        Err(_) => at.to_string_lossy().into_owned(),
+    };
+    format!("{scheme}{shown}")
+}
+
+fn rebased(mut doc: Yaml, old: &Path, new: &Path) -> Yaml {
+    let fix = |v: &mut Yaml| {
+        if let Yaml::String(s) = v {
+            *s = rebase_one(s, old, new);
+        }
+    };
+    let key = |k: &str| Yaml::String(k.to_string());
+    let Yaml::Hash(top) = &mut doc else {
+        return doc;
+    };
+    if let Some(v) = top.get_mut(&key("model-assertion")) {
+        fix(v);
+    }
+    if let Some(Yaml::Hash(g)) = top.get_mut(&key("gadget")) {
+        let local = matches!(
+            g.get(&key("type")).and_then(Yaml::as_str),
+            Some("directory" | "prebuilt")
+        );
+        if let (true, Some(v)) = (local, g.get_mut(&key("url"))) {
+            fix(v);
+        }
+    }
+    if let Some(Yaml::Hash(fs)) = top.get_mut(&key("rootfs")) {
+        if let Some(Yaml::Hash(tb)) = fs.get_mut(&key("tarball")) {
+            if let Some(v) = tb.get_mut(&key("url")) {
+                if v.as_str().is_some_and(|s| s.starts_with("file://")) {
+                    fix(v);
+                }
+            }
+        }
+    }
+    if let Some(Yaml::Hash(c)) = top.get_mut(&key("customization")) {
+        if let Some(Yaml::Hash(m)) = c.get_mut(&key("manual")) {
+            if let Some(Yaml::Array(files)) = m.get_mut(&key("copy-file")) {
+                for f in files {
+                    if let Yaml::Hash(f) = f {
+                        if let Some(v) = f.get_mut(&key("source")) {
+                            fix(v);
+                        }
+                    }
+                }
+            }
+        }
+    }
+    doc
 }
 
 /// The file's one YAML document, when it is an image definition: a mapping
@@ -637,5 +949,152 @@ customization:
             let text = std::fs::read_to_string(&path).unwrap();
             assert_eq!(errors(&text), want, "{file}");
         }
+    }
+
+    fn written(records: &str, base: Option<&str>) -> String {
+        let doc = match base {
+            Some(b) => parse(b.as_bytes()).unwrap(),
+            None => Yaml::Hash(Hash::new()),
+        };
+        emit(&apply(doc, records).unwrap()).unwrap()
+    }
+
+    #[test]
+    fn write_then_read_gives_the_records_back() {
+        for file in [
+            "test_amd64.yaml",
+            "test_raspi.yaml",
+            "test_rootfs_tarball.yaml",
+        ] {
+            let path = format!(
+                "{}/src/testdata/definitions/{file}",
+                env!("CARGO_MANIFEST_DIR")
+            );
+            let doc = parse(&std::fs::read(&path).unwrap()).unwrap();
+            let recs = records(&doc).unwrap();
+            let yaml = written(&recs, None);
+            let again = records(&parse(yaml.as_bytes()).unwrap()).unwrap();
+            let sorted = |s: &str| {
+                let mut l: Vec<String> = s.lines().map(String::from).collect();
+                l.sort();
+                l
+            };
+            // the same records; only the top-level order may differ
+            assert_eq!(sorted(&again), sorted(&recs), "{file}:\n{yaml}");
+        }
+    }
+
+    #[test]
+    fn write_orders_the_top_level_and_leaves_out_what_is_empty() {
+        let y = written(
+            "h\tartifacts.manifest.name\tdesk.manifest\nh\trootfs.mirror\t\nh\trootfs.seed.branch\tnoble\n\
+             h\tclass\tpreinstalled\nh\tname\tdesk\nh\trevision\t1\nh\tkernel\t\n",
+            None,
+        );
+        assert_eq!(
+            y,
+            "name: desk\nrevision: 1\nclass: preinstalled\nrootfs:\n  seed:\n    branch: noble\nartifacts:\n  manifest:\n    name: desk.manifest\n"
+        );
+    }
+
+    #[test]
+    fn write_quotes_what_would_read_as_something_else() {
+        let y = written(
+            "h\tclass\tcloud\nh\tdisplay-name\ta: b\nh\tcustomization.extra-snaps.0.name\tyes\n\
+             h\tcustomization.extra-snaps.0.channel\t1.0\nh\tcustomization.extra-snaps.0.revision\t12\n\
+             h\trootfs.sources-list-deb822\ttrue\n",
+            None,
+        );
+        for want in [
+            "display-name: \"a: b\"",
+            "name: \"yes\"",
+            "channel: \"1.0\"",
+            "revision: 12\n",
+            "sources-list-deb822: true",
+        ] {
+            assert!(y.contains(want), "{want} in:\n{y}");
+        }
+        let doc = parse(y.as_bytes()).unwrap();
+        let r = records(&doc).unwrap();
+        assert!(
+            r.contains("h\tcustomization.extra-snaps.0.channel\t1.0\n"),
+            "{r}"
+        );
+    }
+
+    #[test]
+    fn write_keeps_text_over_several_lines_and_lists_of_mappings() {
+        let y = written(
+            "h\tclass\tcloud\nx\tcustomization.cloud-init.user-data\t\"#cloud-config\\nusers: []\\n\"\n\
+             h\tcustomization.extra-ppas.0.name\tacme/tools\nh\tcustomization.extra-ppas.1.name\tacme/more\n",
+            None,
+        );
+        assert!(
+            y.contains("user-data: |\n      #cloud-config\n      users: []\n"),
+            "{y}"
+        );
+        assert!(
+            y.contains("    - name: acme/tools\n    - name: acme/more\n"),
+            "{y}"
+        );
+    }
+
+    #[test]
+    fn write_over_a_base_keeps_what_the_records_do_not_name() {
+        let y = written(
+            "h\tname\tkiosk\nh\tartifacts.img.0.name\tkiosk.img\nh\tkernel\t\n",
+            Some(GOOD),
+        );
+        assert!(y.starts_with("name: kiosk\n"), "{y}");
+        assert!(!y.contains("kernel:"), "an empty value removes: {y}");
+        assert!(y.contains("kiosk.img"), "{y}");
+        let base = records(&parse(GOOD.as_bytes()).unwrap()).unwrap();
+        let now = records(&parse(y.as_bytes()).unwrap()).unwrap();
+        for line in base.lines().filter(|l| l.contains("customization.manual")) {
+            assert!(now.contains(line), "{line} kept in:\n{y}");
+        }
+    }
+
+    #[test]
+    fn write_refuses_a_value_where_a_mapping_is() {
+        let doc = parse(GOOD.as_bytes()).unwrap();
+        let e = apply(doc.clone(), "h\trootfs\tx\n").unwrap_err();
+        assert!(e.1.contains("'rootfs'"), "{}", e.1);
+        let e = apply(doc.clone(), "h\tname.first\tx\n").unwrap_err();
+        assert!(e.1.contains("below a plain value"), "{}", e.1);
+        let e = apply(doc, "h\tartifacts.img.5.name\tx\n").unwrap_err();
+        assert!(e.1.contains("entry 5"), "{}", e.1);
+    }
+
+    #[test]
+    fn rebase_names_the_same_files_from_the_new_directory() {
+        let (old, new) = (Path::new("/w/old"), Path::new("/w"));
+        assert_eq!(rebase_one("files/motd", old, new), "old/files/motd");
+        assert_eq!(rebase_one("file://gadget", old, new), "file://old/gadget");
+        assert_eq!(rebase_one("../shared/x", old, new), "shared/x");
+        assert_eq!(rebase_one("../../etc/x", old, new), "/etc/x");
+        assert_eq!(rebase_one("/abs/x", old, new), "/abs/x");
+        assert_eq!(
+            rebase_one("https://example.com/x", old, new),
+            "https://example.com/x"
+        );
+        let src = "class: cloud\nmodel-assertion: file://desk.model\ngadget:\n  url: gadget\n  type: directory\n\
+                   rootfs:\n  tarball:\n    url: file://root.tar\ncustomization:\n  manual:\n    copy-file:\n\
+                   \x20     - source: files/motd\n        destination: /etc/motd\n    execute:\n      - path: bin/setup\n";
+        let y = emit(&rebased(parse(src.as_bytes()).unwrap(), old, new)).unwrap();
+        for want in [
+            "model-assertion: \"file://old/desk.model\"",
+            "url: old/gadget",
+            "url: \"file://old/root.tar\"",
+            "source: old/files/motd",
+            "path: bin/setup",
+            "destination: /etc/motd",
+        ] {
+            assert!(y.contains(want), "{want} in:\n{y}");
+        }
+        // a git gadget's URL is not a path
+        let git = "class: cloud\ngadget:\n  url: pc-gadget\n  type: git\n";
+        let y = emit(&rebased(parse(git.as_bytes()).unwrap(), old, new)).unwrap();
+        assert!(y.contains("url: pc-gadget"), "{y}");
     }
 }
