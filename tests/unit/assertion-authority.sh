@@ -1,10 +1,11 @@
 # shellcheck shell=sh
-# tests/unit/assertion-authority.sh - authority-id follows the account
+# tests/unit/assertion-authority.sh - authority-id follows the account; series is 16
 #
 # With no credential: authority-id is the brand given with --set, or the
 # brand typed at the prompt, and is never written empty. An authority-id
 # that isn't the brand is a warning from `assertion check`, not an
-# error; an empty one is an error. Needs an idiot-helper whose check
+# error; an empty one is an error. series is 16 in a new assertion, and
+# another is an error from the check. Needs an idiot-helper whose check
 # warns (make install, or cargo build --release in tools/); skipped
 # without one.
 
@@ -78,3 +79,18 @@ rc=$?
 [ "${rc}" -eq 1 ] && grep -q 'authority-id.*is empty' "${err}" &&
     ok "assertion check: an empty authority-id is an error" ||
     fail "assertion check: empty authority: rc ${rc}: $(cat "${err}")"
+
+# ---- series ----------------------------------------------------------------------
+# always 16: the default, and another is refused by the check
+d="$(run assertion new system-user --no-edit -o - --set email=a@example.com \
+    --set username=alice --set brand-id=acme </dev/null)"
+printf '%s\n' "${d}" | tr -d ' \n' | grep -q '"series":\["16"\]' &&
+    ok "assertion series: a new assertion has series 16" ||
+    fail "assertion series: default: $(printf '%s' "${d}" | tr -d '\n' | cut -c1-200)"
+
+printf '%s\n' "${other}" | sed 's/"authority-id": "canonical"/"authority-id": "acme"/; s/\["16"\]/["18"]/' >"${t}/series.json"
+run assertion check "${t}/series.json" >/dev/null
+rc=$?
+[ "${rc}" -eq 1 ] && grep -q 'series.*must be 16: the only series there is' "${err}" &&
+    ok "assertion check: a series other than 16 is an error" ||
+    fail "assertion check: series 18: rc ${rc}: $(cat "${err}")"

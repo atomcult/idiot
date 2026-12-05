@@ -603,7 +603,9 @@ architecture: none for armhf in 26), and each snap's ID,
 type and channel, or a validation set's revision, from the store as your
 credential sees it. The draft is checked against snapd's rules (missing
 tracks, essential snaps with `presence`, IDs in a `signed` model, a
-system-user's 365 days…) before it is written.
+system-user's 365 days…) before it is written. `series` is always `16`,
+the only series there is: it is filled in, not asked for, and the check
+refuses another.
 
 A validation set you write is either a new sequence or a new revision
 of the latest one, never both. `assertion new validation-set` asks the

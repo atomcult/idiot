@@ -1034,6 +1034,7 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
     if ty != "confdb-control" {
         need(o, "authority-id", &mut r);
     }
+    only_series(o, &mut r);
     if o.contains_key("format") {
         int_header(o, "format", &mut r);
     }
@@ -1048,6 +1049,22 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
         _ => check_validation_set(o, &mut r),
     }
     Ok(r.0)
+}
+
+/// `series` is 16 in every assertion that has one (a system-user's is the
+/// list holding it): the only series there is. Whether it is there at all
+/// is each type's own rule.
+fn only_series(o: &Map<String, Value>, r: &mut Report) {
+    let ok = match o.get("series") {
+        None => true,
+        Some(Value::String(s)) => s == "16",
+        Some(Value::Array(a)) => a.len() == 1 && a[0].as_str() == Some("16"),
+        // not a string or a list: said by the type's rules
+        Some(_) => true,
+    };
+    if !ok {
+        r.error("series", "must be 16: the only series there is");
+    }
 }
 
 /// An authority-id that isn't the type's account (`what`: brand or
@@ -2231,6 +2248,24 @@ mod tests {
 
     fn model() -> Value {
         serde_json::from_str(UC24_AMD64).unwrap()
+    }
+
+    #[test]
+    fn series_is_always_16() {
+        let su = json!({"type": "system-user", "authority-id": "abc", "brand-id": "abc",
+            "series": ["16"]});
+        for d in [model(), vset(), su.clone()] {
+            assert!(!has(&errors(d), "series", ""));
+        }
+        for mut d in [model(), vset()] {
+            d["series"] = json!("18");
+            assert!(has(&errors(d), "series", "must be 16"));
+        }
+        for bad in [json!(["18"]), json!(["16", "18"]), json!([])] {
+            let mut d = su.clone();
+            d["series"] = bad;
+            assert!(has(&errors(d), "series", "must be 16"));
+        }
     }
 
     #[test]

@@ -22,7 +22,13 @@
 - [x] 3.5 Update README.md and `skills/using-idiot` (`assertion new validation-set`: the choice, `--set sequence`, `assertion edit` for starting from the store's). Verify the documented commands run as written against the stub store
 - [x] 3.6 Run `make check` and `make test`; commit: `feat(assertion): a new validation set is a new sequence or a new revision`
 
-## 4. Integration
+## 4. series is always 16 (added 2026-12-05)
 
-- [x] 4.1 Add to `tests/bare-host.d/` (the assertion checks): a new model with no credential and `--set brand-id` has that `authority-id`; a differing authority passes `assertion check` with a warning. Verify `make bare-host` passes
-- [ ] 4.2 Run `openspec validate --all`; with Lauren, open `idiot assertion new model` and `new validation-set` on a terminal against the real store and confirm the authority row and the sequence row read right
+- [x] 4.3 In the checker: `series` other than `16` (a system-user's: a list other than `["16"]`) is an error in every type that has one. Verify with `cargo test -p idiot-helper series_is_always_16`, and in `tests/unit/assertion-authority.sh` that a new draft has series 16 and `assertion check` exits 1 on `18`
+- [x] 4.4 In the sheet: `series` is dim and not editable while it is 16 (Enter says why, `d` leaves it); one that isn't is marked and can be edited. Verify with `cargo test -p idiot-helper series_is_not_editable_while_it_is_16`
+- [x] 4.5 Say so in README.md and the skill's commands reference; run `make check` and `make test-sh`; commit: `feat(assertion): series is always 16`
+
+## 5. Integration
+
+- [x] 5.1 Add to `tests/bare-host.d/` (the assertion checks): a new model with no credential and `--set brand-id` has that `authority-id`; a differing authority passes `assertion check` with a warning. Verify `make bare-host` passes
+- [ ] 5.2 Run `openspec validate --all`; with Lauren, open `idiot assertion new model` and `new validation-set` on a terminal against the real store and confirm the authority row and the sequence row read right

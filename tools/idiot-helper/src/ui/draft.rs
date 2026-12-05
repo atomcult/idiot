@@ -1024,10 +1024,20 @@ impl Sheet {
         let next = self.choices.contains_key("next");
         match h {
             "timestamp" | "format" => true,
+            // always 16: one that isn't can be put right
+            "series" => self.series_is_16(),
             "sequence" if self.ty() == "validation-set" => {
                 next || (!self.edit && !self.given.contains(h))
             }
             "revision" if self.ty() == "validation-set" => next,
+            _ => false,
+        }
+    }
+
+    fn series_is_16(&self) -> bool {
+        match self.draft.get("series") {
+            Some(HVal::S(s)) => s == "16",
+            Some(HVal::L(l)) => l.len() == 1 && l[0] == "16",
             _ => false,
         }
     }
@@ -1327,6 +1337,9 @@ impl Sheet {
             }) {
                 return Some(format!("file: {was}"));
             }
+        }
+        if h == "series" && self.read_only(h) {
+            return Some("the only series".into());
         }
         if self.read_only(h) {
             return Some("set when writing".into());
@@ -2107,7 +2120,9 @@ impl Sheet {
                 self.say("views and storage are JSON — edit them with e", false)
             }
             Row::Header(h) => {
-                if self.read_only(&h) {
+                if h == "series" && self.read_only(&h) {
+                    self.say("series is always 16: the only series there is", false);
+                } else if self.read_only(&h) {
                     self.say(format!("{h} is set when writing"), false);
                 } else if h == "@next" && self.next_choices().len() < 2 {
                     self.say(
@@ -4587,6 +4602,23 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         let at = s.state.selected();
         send(&mut s, &[ctrl_n]);
         assert_eq!(s.state.selected(), at.map(|i| i + 1));
+    }
+
+    #[test]
+    fn series_is_not_editable_while_it_is_16() {
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("series".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(s.mode, Mode::Browse));
+        assert!(screen(&mut s, 100, 30).contains("series is always 16"));
+        send(&mut s, &[key(KeyCode::Char('d'))]);
+        assert_eq!(s.draft.scalar("series"), Some("16"), "d leaves it");
+        // one that isn't 16 (a file's): marked, and can be put right
+        s.draft.set_str("series", "18");
+        s.refresh();
+        assert!(s.problems.iter().any(|p| p.at == "series" && p.error));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(s.mode, Mode::Edit(..)));
     }
 
     #[test]

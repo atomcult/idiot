@@ -7,7 +7,9 @@ The writer SHALL default:
 - `authority-id`, `brand-id` (model, system-user) and `account-id`
   (validation set) to the account ID behind the credential (the active
   one, or `--cred <name>`);
-- `series` to `16`;
+- `series` to `16`, the only series there is: it SHALL NOT be asked for,
+  and the draft sheet SHALL show it dim and not editable while it is
+  `16` (one that isn't, from a file, can be put right there);
 - a model's `architecture` to `--arch`, else `UBUNTU_STORE_ARCH`, else the
   host's;
 - a model's `store` to `UBUNTU_STORE_ID`, leaving `store` out when the
@@ -159,6 +161,8 @@ the snap, for a snap entry). Errors SHALL make it exit 1, and warnings
 alone SHALL leave it at 0. It SHALL make no network request. The rules
 SHALL include:
 - the type's required headers;
+- `series` equal to `16` in every type that has one (a system-user's:
+  the list holding only `16`);
 - the name rules for `model`, a validation set's `name`, snap names and
   `username`;
 - `grade` and `storage-safety` values;
@@ -232,6 +236,10 @@ errors.
 #### Scenario: Revision on an invalid component
 - **WHEN** a component has `presence` `invalid` and a `revision`
 - **THEN** `check` names the component and says an invalid component can't have a revision, and exits 1
+
+#### Scenario: Another series
+- **WHEN** a model has `"series": "18"` and the user runs `idiot assertion check kiosk.json`
+- **THEN** stderr says `series` must be 16, the only series there is, and the command exits 1
 
 #### Scenario: Another authority
 - **WHEN** a model has `"brand-id": "abcDEF123"` and `"authority-id": "canonical"` and the user runs `idiot assertion check kiosk.json`
@@ -435,6 +443,10 @@ the pane never show a problem the draft no longer has.
 #### Scenario: Optional snaps marked
 - **WHEN** a model's sheet has `console-conf` with presence `optional` and `pc` required
 - **THEN** `console-conf`'s row shows `*` after its name and `pc`'s doesn't
+
+#### Scenario: Series can't be changed
+- **WHEN** the user presses Enter, or `d`, on `series` in a new model's sheet
+- **THEN** nothing is edited or removed, and the sheet says `series` is always 16
 
 #### Scenario: Revision or sequence for a new validation set
 - **WHEN** the store's latest `abcDEF123/base-set` is sequence 3 at revision 1 and the user runs `idiot assertion new validation-set --set name=base-set`

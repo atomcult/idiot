@@ -33,6 +33,8 @@ Two things in `idiot assertion new` get in the way (Lauren, 2026-12-05):
   "new revision of the latest sequence", in the sheet and in plain mode,
   and says on stderr which it wrote with its numbers. `--set
   sequence=<n>` for a sequence the store has gets the next revision.
+- `series` is always `16` (Lauren, 2026-12-05): the check refuses
+  another, and the sheet shows it dim and not editable.
 - **BREAKING** (small): the `authority-id` menu in the sheet goes, and
   `assertion check` exits 0 where a differing `authority-id` was the
   only problem.
