@@ -3,14 +3,14 @@
 ## Purpose
 
 Writing a classic image definition (the YAML `ubuntu-image classic`
-builds from) with `idiot image new`: defaults that keep its parts
+builds from) with `idiot image define`: defaults that keep its parts
 consistent, a sheet that checks it as it is edited, and a file that
 `idiot image check` passes.
 
 ## ADDED Requirements
 
 ### Requirement: Writing a definition
-`idiot image new [--model <file>] [--arch <arch>] [--series <series>]
+`idiot image define [--model <file>] [--arch <arch>] [--series <series>]
 [--class <class>] [--board <board>] [--gadget <url|dir>] [--snap
 <name>[=<channel>]]... [--package <name>]... [--set <key>=<value>]...
 [--from <file.yaml>] [--cred <name>] [--no-edit] [-o <file>|-o -]` SHALL
@@ -39,15 +39,15 @@ in the order `name`, `display-name`, `revision`, `architecture`,
 `customization`, `artifacts`, and no key whose value is empty.
 
 #### Scenario: On a terminal
-- **WHEN** the user runs `idiot image new` on a terminal, types the name `desk` in the sheet and presses `w`
+- **WHEN** the user runs `idiot image define` on a terminal, types the name `desk` in the sheet and presses `w`
 - **THEN** `desk.yaml` is written in the current directory, stderr names it with `idiot image check desk.yaml` and `idiot image build desk.yaml`, and stdout is empty
 
 #### Scenario: Without a terminal
-- **WHEN** the user runs `idiot image new --set name=desk -o - </dev/null`
+- **WHEN** the user runs `idiot image define --set name=desk -o - </dev/null`
 - **THEN** a definition with `name: desk` and the defaults is printed on stdout, and nothing is asked
 
 #### Scenario: A required value missing without a terminal
-- **WHEN** the user runs `idiot image new </dev/null` with no name given
+- **WHEN** the user runs `idiot image define </dev/null` with no name given
 - **THEN** the command fails naming `name`, and nothing is written
 
 #### Scenario: An existing file
@@ -59,7 +59,7 @@ in the order `name`, `display-name`, `revision`, `architecture`,
 - **THEN** nothing is written and the command exits 0
 
 #### Scenario: Plain mode
-- **WHEN** the user runs `idiot image new --no-edit` on a terminal
+- **WHEN** the user runs `idiot image define --no-edit` on a terminal
 - **THEN** stderr asks for the name, then for each value with its default, and no sheet opens
 
 ### Requirement: Defaults that agree with each other
@@ -94,19 +94,19 @@ followed changes.
 - **THEN** `rootfs.seed.branch` becomes `noble`
 
 #### Scenario: A set value stays
-- **WHEN** the user runs `idiot image new --set rootfs.seed.branch=noble --series jammy --set name=desk -o -`
+- **WHEN** the user runs `idiot image define --set rootfs.seed.branch=noble --series jammy --set name=desk -o -`
 - **THEN** the definition has `series: jammy` and the seed branch `noble`
 
 #### Scenario: The mirror follows the architecture
-- **WHEN** the user runs `idiot image new --arch arm64 --set name=pi -o -`
+- **WHEN** the user runs `idiot image define --arch arm64 --set name=pi -o -`
 - **THEN** the definition has `rootfs.mirror: http://ports.ubuntu.com/`
 
 #### Scenario: amd64
-- **WHEN** the user runs `idiot image new --arch amd64 --set name=desk -o -`
+- **WHEN** the user runs `idiot image define --arch amd64 --set name=desk -o -`
 - **THEN** the definition has no `rootfs.mirror`
 
 #### Scenario: Artifact names
-- **WHEN** the user runs `idiot image new --set name=desk -o -`
+- **WHEN** the user runs `idiot image define --set name=desk -o -`
 - **THEN** the definition names an `img` artifact `desk.img` and a `manifest` `desk.manifest`
 
 ### Requirement: Boards
@@ -127,19 +127,19 @@ kernel came from, and SHALL say they are a proposal to check against the
 board's own documentation.
 
 #### Scenario: A PC
-- **WHEN** the user runs `idiot image new --arch amd64 --set name=desk -o -`
+- **WHEN** the user runs `idiot image define --arch amd64 --set name=desk -o -`
 - **THEN** the definition's gadget and kernel are the `pc` board's
 
 #### Scenario: No board
-- **WHEN** the user runs `idiot image new --arch riscv64 --set name=rv -o - </dev/null`
+- **WHEN** the user runs `idiot image define --arch riscv64 --set name=rv -o - </dev/null`
 - **THEN** the command fails saying the definition needs a gadget, naming `--gadget`
 
 #### Scenario: A gadget directory
-- **WHEN** `./gadget` is a directory and the user runs `idiot image new --gadget ./gadget --set name=desk -o -`
+- **WHEN** `./gadget` is a directory and the user runs `idiot image define --gadget ./gadget --set name=desk -o -`
 - **THEN** the gadget has `type: directory` and that path as its `url`
 
 #### Scenario: A board for another architecture
-- **WHEN** the user runs `idiot image new --arch amd64 --board raspi`
+- **WHEN** the user runs `idiot image define --arch amd64 --board raspi`
 - **THEN** the command fails, listing the boards for amd64
 
 ### Requirement: Options
@@ -168,7 +168,7 @@ Paths in it that are relative SHALL be rewritten so they name the same
 files from the new definition's directory.
 
 #### Scenario: A model
-- **WHEN** the user runs `idiot image new --model desk.model --set name=desk -o -` for a signed classic arm64 model with `base: core24`
+- **WHEN** the user runs `idiot image define --model desk.model --set name=desk -o -` for a signed classic arm64 model with `base: core24`
 - **THEN** the definition has `model-assertion: file://desk.model`, `architecture: arm64` and `series: noble`
 
 #### Scenario: An Ubuntu Core model
@@ -176,15 +176,15 @@ files from the new definition's directory.
 - **THEN** the command fails as `idiot image check` would report it, before the sheet opens
 
 #### Scenario: Snaps and packages
-- **WHEN** the user runs `idiot image new --snap hello=edge --package vim --set name=desk -o -`
+- **WHEN** the user runs `idiot image define --snap hello=edge --package vim --set name=desk -o -`
 - **THEN** `customization.extra-snaps` holds `hello` with channel `edge`, and `customization.extra-packages` holds `vim`
 
 #### Scenario: A path that isn't a scalar
-- **WHEN** the user runs `idiot image new --set rootfs=x`
+- **WHEN** the user runs `idiot image define --set rootfs=x`
 - **THEN** the command fails naming `rootfs`
 
 #### Scenario: From another definition
-- **WHEN** the user runs `idiot image new --from old/kiosk.yaml --set name=desk -o desk.yaml`, and `old/kiosk.yaml` has a `customization.manual.copy-file` source `files/motd`
+- **WHEN** the user runs `idiot image define --from old/kiosk.yaml --set name=desk -o desk.yaml`, and `old/kiosk.yaml` has a `customization.manual.copy-file` source `files/motd`
 - **THEN** `desk.yaml` has kiosk's series, gadget, rootfs and snaps, the name `desk`, artifacts named `desk.img` and `desk.manifest`, and the source `old/files/motd`; stderr says comments aren't carried over
 
 ### Requirement: The definition sheet
@@ -271,7 +271,7 @@ current directory.
 - **THEN** the sheet reopens with the gadget's `url` marked ✗, and nothing is written
 
 #### Scenario: What it writes passes the check
-- **WHEN** `idiot image new` writes `desk.yaml` with no problems shown
+- **WHEN** `idiot image define` writes `desk.yaml` with no problems shown
 - **THEN** `idiot image check desk.yaml` exits 0
 
 ### Requirement: Secrets in a definition
@@ -283,7 +283,7 @@ command SHALL say why. The command SHALL NOT ask for either value in the
 sheet or in plain mode.
 
 #### Scenario: A private PPA carried over
-- **WHEN** the user runs `idiot image new --from old.yaml --set name=desk`, and `old.yaml` has a PPA with `auth`
+- **WHEN** the user runs `idiot image define --from old.yaml --set name=desk`, and `old.yaml` has a PPA with `auth`
 - **THEN** `desk.yaml` has that `auth`, its mode is 0600, stderr says the file holds a PPA's credentials, and the value appears in no message
 
 #### Scenario: Nothing secret

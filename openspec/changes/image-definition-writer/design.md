@@ -44,6 +44,14 @@ See proposal.md for why. What shapes the approach:
 
 ## Decisions
 
+### 0. The command is `image define`, not `image new`
+
+Under `idiot assertion` the group names the thing written, so `assertion
+new` is exact. Under `idiot image` the group names the image, and
+`image new` would read as "make a new image", which is `image build`.
+`define` says what comes out, an image definition, at the cost of not
+matching `assertion new` (Lauren's decision, 2026-12-05).
+
 ### 1. A new screen, not a mode of the draft sheet
 
 `ui definition` is its own file, `ui/definition.rs`. It shares the
@@ -80,7 +88,7 @@ from every key present in a `--from` file.
 
 ### 3. sh builds the starting definition; the helper writes YAML
 
-`share/imagedef.sh` gains `imagedef_new_records`: it turns options and
+`share/imagedef.sh` gains `imagedef_define_records`: it turns options and
 defaults into records (`h<TAB>path<TAB>value`), the same form `definition
 read` prints. `idiot-helper definition write` turns records into YAML
 (top-level keys in the spec's order, block style, empty values left

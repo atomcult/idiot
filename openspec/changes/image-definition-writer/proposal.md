@@ -13,7 +13,7 @@ deserves the same.
 
 ## What Changes
 
-- New command `idiot image new`: writes a new classic image definition
+- New command `idiot image define`: writes a new classic image definition
   (YAML) to `<name>.yaml`, `-o <file>` or stdout.
 - On a terminal it opens a **definition sheet**: the whole definition on
   one screen, with defaults filled in, checked as it is edited, with
@@ -48,7 +48,7 @@ file from an old one) without that risk. Also not here: a writer for
 ### New Capabilities
 
 - `image-definition-writing`: writing a classic image definition with
-  `idiot image new`: options, defaults, the definition sheet, plain
+  `idiot image define`: options, defaults, the definition sheet, plain
   mode, and what is written.
 
 ### Modified Capabilities
@@ -58,7 +58,7 @@ its checks.
 
 ## Impact
 
-- **Code:** new `cmd/image/new`; `cmd/image/help`; `share/imagedef.sh`
+- **Code:** new `cmd/image/define`; `cmd/image/help`; `share/imagedef.sh`
   (defaults, records for a new definition, writing); `share/complete.sh`;
   `tools/idiot-helper` (`definition write`, `ui/definition.rs`, and the
   background loader and menu moved out of `ui/draft.rs` so both sheets

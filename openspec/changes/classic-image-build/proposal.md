@@ -38,7 +38,7 @@ image this change produces.
 Neither command writes to stdout or queues anything in the eval file.
 
 Not in this change: reading a classic image (`inspect image`), booting
-one (`vm boot`), and writing a definition (`image new`).
+one (`vm boot`), and writing a definition (`image define`).
 
 ## Capabilities
 
