@@ -694,8 +694,15 @@ header by name, for one snapd doesn't define. Below a model's snaps,
 alone; Enter offers your saved logins' accounts (Space chooses, or type
 one), and for system users any account, written as the string `*`. On
 the snaps, `a` adds a snap from the ones your credential sees in the
-store (or a name you type) and Enter on one picks among the channels
-with a revision for the architecture; `d` removes it; `e` opens the
+store (or a name you type) and Enter on one unfolds it into a row for
+each of its keys (←/→ fold and unfold): its channel first, where Enter
+picks among the channels with a revision for the architecture (in a
+validation set you can type a revision instead), then its presence, its
+modes and its components. A model's validation sets (`a` on their
+heading adds one: account, name, sequence, mode), a confdb-control's
+groups and a confdb-schema's views and their rules are entries too:
+Enter unfolds one, `a` adds one, `d` removes it. `d` on a snap removes
+it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no
 errors; Escape cancels. `p` on a snap changes its presence. Enter on `brand-id` (or a validation
 set's `account-id`) offers your saved logins' accounts: picking another
@@ -730,6 +737,21 @@ A system-user's password is read twice without echo after the sheet (or
 the prompts), and only its SHA-512 crypt hash (from `openssl passwd -6`)
 is written, mode 0600. `--set`, `--add` and `--snap` answer without
 prompts, for scripts, and are marked as given in the sheet.
+
+`--set` and `--add` reach a key of an entry too, by the path `assertion
+check` names it with:
+
+```sh
+idiot assertion edit kiosk.json --set 'snaps[hello].modes=run,recover'
+idiot assertion edit kiosk.json --set 'snaps[hello].components[extra].presence=optional'
+idiot assertion new model … --set 'validation-sets[acme/base].mode=prefer-enforce'
+idiot assertion edit 0001-control.json --add 'groups[0].operators=<account-id>'
+```
+
+A validation set the model hasn't got is made, and so is a
+confdb-control's next group (`groups[1]` when there is one); a snap is
+not (`--snap` adds one, since its ID comes from the store). A key the
+entry hasn't got is refused, with the ones it has.
 
 A model is an Ubuntu Core model or a classic one (`classic: true`), and
 the two take different headers: idiot asks which on a terminal (Ubuntu

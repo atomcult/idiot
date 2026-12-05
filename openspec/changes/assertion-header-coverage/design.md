@@ -167,3 +167,36 @@ would push them off a 24-line screen. `a` on a header row asks the name
 in a menu that takes text, then edits the value on a row made for it;
 the row stays only once it has a value. A name that already has a row
 opens that row.
+
+**Nested entries: no new record kinds.** The design gave a model's
+validation sets, a snap's components and a control's groups records of
+their own. They ride on what was there instead: an `x <path> <json>`
+record per nested value, and in the sheet a model's validation sets are
+one JSON value. `draft write` turns that back into a list of entries in
+key order (`account-id`, `name`, `sequence`, `mode`), and the sh helpers
+that copy records needed no new case. The round trip is the same; there
+is less to keep in step.
+
+**Enter unfolds a snap.** Enter on a snap used to pick its channel. It
+now unfolds the snap into its keys, as Enter does on every other entry
+(a validation set, a group, a view), and the channel is the first key:
+`default-channel` in a model, the channel a revision is taken from in a
+validation set, where a typed number is the revision itself (reported
+to sh as `=<n>`: the ID is looked up, no channel is). A component given
+as a bare presence stays that shorthand until another key of it is set.
+
+**Paths go through the helper.** `--set`/`--add` with a `[` in the name
+are put aside and applied by `idiot-helper draft set` once the headers
+and snaps are in the records, just before the sheet or the write, so a
+path can name a snap that `--snap` adds on the same command line. The
+helper knows each entry's keys and which hold lists; a key an entry
+hasn't got is refused with the ones it has, and a group number beyond
+the next one says which is next.
+
+**What the sheet gave a snap survives the lookup.** Writing looks a new
+snap up and writes its entry afresh, which dropped the modes and
+components the sheet had just set; they are put back after the lookup.
+
+**A confdb-control has no authority.** The sheet gave a control an
+`authority-id` following its brand, as for the other types. A device
+signs a control, so the sheet now leaves it alone.

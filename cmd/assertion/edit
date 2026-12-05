@@ -27,8 +27,10 @@ usage() {
 	say "as idiot assertion new does, with the assertion's values: a model's"
 	say "revision already raised by one (the file's shown beside it), a"
 	say "validation set's next revision or a new sequence to choose, and the"
-	say "timestamp moved on. Fields idiot doesn't know (modes, components…) are"
-	say "kept as they are. With --no-edit or IDIOT_UI=plain it asks line by line."
+	say "timestamp moved on. A snap's modes and components, a model's validation"
+	say "sets and a control's groups are rows of the sheet (Enter unfolds an"
+	say "entry); what idiot doesn't know is kept as it is. With --no-edit or"
+	say "IDIOT_UI=plain it asks line by line."
 	echo >&2
 	help_heading "Options:"
 	help_option "--refresh" "Look every snap's ID (and type, or revision) up again"
@@ -48,6 +50,14 @@ usage() {
 	say "and key it is fetched from the active store. A signed one is never"
 	say "written to: its draft goes to <model>.json, <username>.json or"
 	say "<name>-<sequence>.json here, or to -o. From stdin (-) nothing is asked."
+	echo >&2
+	say "--set and --add also reach a key of an entry, by the path idiot"
+	say "assertion check names it with: 'snaps[hello].modes=run,recover',"
+	say "'snaps[hello].components[extra].presence=optional',"
+	say "'validation-sets[<account-id>/<name>].mode=enforce' (made when the"
+	say "model hasn't got it) and 'groups[0].operators=<id>' (confdb-control;"
+	say "the next number makes a group). A snap is added with --snap, never by"
+	say "a path. Quote them: the shell reads brackets."
 }
 
 _cleanup() {
@@ -192,6 +202,7 @@ main() {
 		done <"${work}/names"
 	fi
 
+	as_apply_paths
 	if [ "${as_ui}" = sheet ]; then
 		as_sheet
 	else

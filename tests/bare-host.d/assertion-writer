@@ -11,8 +11,9 @@
 # --from it), one fetched from the store, and signing with a throwaway key
 # made in a private SNAP_GNUPG_HOME. These run in plain mode
 # (IDIOT_UI=plain); the draft sheet is driven under script with keys: a
-# model written, w refused with errors, Escape writing nothing, and edit
-# raising the revision.
+# model written, a snap unfolded and its modes set, w refused with errors,
+# Escape writing nothing, and edit raising the revision; a key of an entry
+# by its path (--set 'snaps[hello].modes=…').
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
 . "$(dirname "$0")/lib"
@@ -176,6 +177,18 @@ idiot assertion new model --set model=bh-opt --set brand-id=abcDEF123 --set base
 	[ "$(snapf bh-opt-model.json hello default-channel)" = latest/stable ] &&
 	ok "assertion new model: an app snap at a channel, optional" ||
 	fail "assertion new model --snap hello=latest/stable,optional: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+# a key of an entry by its path: a snap's modes, a validation set
+idiot assertion new model --set model=bh-paths --set brand-id=abcDEF123 --set base=core24 --arch amd64 \
+	--snap hello=latest/stable --set 'snaps[hello].modes=run,recover' \
+	--set 'validation-sets[abcDEF123/bh-set].mode=prefer-enforce' \
+	--set 'validation-sets[abcDEF123/bh-set].sequence=2' --no-edit -o bh-paths.json 2>"${work}/err" </dev/null
+tr -d ' \n' <bh-paths.json | grep -q '"name":"hello"[^}]*"modes":\["run","recover"\]' &&
+	tr -d ' \n' <bh-paths.json | grep -q '{"account-id":"abcDEF123","name":"bh-set","sequence":"2","mode":"prefer-enforce"}' &&
+	idiot assertion check bh-paths.json 2>>"${work}/err" &&
+	ok "assertion new model: a snap's modes and a validation set by their paths, passes check" ||
+	fail "assertion new model, paths: $(head -n 3 "${work}/err" | tr '\n' ' ')"
+fails "new model: a path to a snap the model hasn't got" 'the assertion has no snap nosuch' \
+	new model --set model=k --set brand-id=a --set base=core24 --set 'snaps[nosuch].modes=run' --arch amd64 --no-edit -o -
 fails "new model: an essential snap can't be given a presence" 'pc is an essential snap' \
 	new model --set model=k --set brand-id=a --set base=core24 --snap pc=24/stable,optional --arch amd64 --no-edit -o -
 
@@ -275,12 +288,23 @@ drive "${work}/base26.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o b
 	[ "$(grep -c '"id": ' base26.json)" -eq 5 ] && grep -q '"grade": "signed"' base26.json &&
 	ok "assertion new (sheet): core18 and back to core26 brings the snaps back, looked up" ||
 	fail "assertion new (sheet) core18 and back: rc ${sheet_rc:-none}, $(screen_text "${work}/base26.tty" | tail -c 300)"
-# p on the proposed console-conf (the last row, G) makes it required
+# p on the proposed console-conf (the last snap: five rows up from the
+# last row, G, past the authority rows and two headings) makes it required
 drive "${work}/presence.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o presence.json" \
-	'\r' 'kiosk-p' '\t' 'G' 'p' 'w'
+	'\r' 'kiosk-p' '\t' 'G' 'kkkkk' 'p' 'w'
 [ "${sheet_rc}" = 0 ] && [ "$(snapf presence.json console-conf presence)" = required ] &&
 	ok "assertion new (sheet): p on console-conf writes it required" ||
 	fail "assertion new (sheet) p: rc ${sheet_rc:-none}, presence '$(snapf presence.json console-conf presence 2>/dev/null)'"
+# Enter on a snap unfolds its keys: hello (the last snap of bh-opt-model),
+# its modes the fifth key down, typed and written
+drive "${work}/unfold.tty" "edit bh-opt-model.json -o unfold.json" \
+	'G' 'kkkkk' '\r' 'jjjjj' '\r' 'run,recover' '\r' 'w'
+[ "${sheet_rc}" = 0 ] &&
+	tr -d ' \n' <unfold.json | grep -q '"name":"hello"[^}]*"modes":\["run","recover"\]' &&
+	[ "$(snapf unfold.json hello presence)" = optional ] &&
+	idiot assertion check unfold.json 2>/dev/null &&
+	ok "assertion edit (sheet): Enter unfolds a snap, its modes typed and written, passes check" ||
+	fail "assertion edit (sheet) unfold: rc ${sheet_rc:-none}, $(screen_text "${work}/unfold.tty" | tail -c 300)"
 drive "${work}/refused.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o refused.json" \
 	'w' '\033'
 [ "${sheet_rc}" = 0 ] && [ ! -e refused.json ] &&

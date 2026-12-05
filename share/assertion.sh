@@ -149,6 +149,15 @@ as_option() {
     [ -n "${_ao_h}" ] || die "${1} takes <header>=<value>, not '${2}'"
     case "${_ao_h}" in
     type | snaps) die "${_ao_h} can't be set with ${1}" ;;
+    # a key of an entry (snaps[hello].modes): applied once the entries
+    # are there (as_apply_paths)
+    *\[*)
+        case "${_ao_v}" in
+        *"${AS_TAB}"*) die "${1} ${_ao_h}: a value can't hold a tab" ;;
+        esac
+        printf '%s\t%s\t%s\n' "${1#--}" "${_ao_h}" "${_ao_v}" >>"${work}/paths"
+        return 0
+        ;;
     esac
     if [ "${1}" = --set ]; then
         as_set "${_ao_h}" "${_ao_v}"
@@ -156,6 +165,28 @@ as_option() {
         as_add "${_ao_h}" "${_ao_v}"
     fi
     as_mark_given "${_ao_h}"
+}
+
+# Apply the --set/--add options that name a key of an entry
+# (snaps[<name>].<key>, snaps[<name>].components[<component>].<key>,
+# validation-sets[<account-id>/<name>].<key>, groups[<n>].<key>), in the
+# order given, to the records: after the headers and snaps are in them,
+# before the sheet or the editor. Dies on a path that leads nowhere (a
+# snap the assertion hasn't got, a key the entry hasn't got).
+as_apply_paths() {
+    [ -s "${work}/paths" ] || return 0
+    _aap_h="$(helper idiot-helper)" || exit 1
+    while IFS="${AS_TAB}" read -r _aap_o _aap_p _aap_v; do
+        if [ "${_aap_o}" = add ]; then
+            set -- --add
+        else
+            set --
+        fi
+        "${_aap_h}" draft set "${as_type}" "$@" "${_aap_p}" "${_aap_v}" \
+            <"${as_rec}" >"${work}/paths.out" 2>"${work}/write.err" ||
+            die "--${_aap_o} ${_aap_p}: $(sed 's/^idiot-helper draft: //' "${work}/write.err")"
+        sed '/^[to]\t/d' "${work}/paths.out" >"${as_rec}"
+    done <"${work}/paths"
 }
 
 # Ask on the terminal for $1 with default $2 (shown in brackets; Enter
@@ -497,8 +528,8 @@ as_model_snap() {
 }
 
 # Add snap $1 to a validation set, at the ${as_arch} revision in channel
-# $2 (empty: pick on a terminal, else latest/stable), with no revision
-# ($2 = "-"), or as invalid ($2 = invalid). Its presence is $3 (default
+# $2 (empty: pick on a terminal, else latest/stable), at revision <n>
+# ($2 = "=<n>"), with no revision ($2 = "-"), or as invalid ($2 = invalid). Its presence is $3 (default
 # required). Warns when another architecture has another revision there.
 # Fails (as_fail) on a store problem, leaving the records as they were.
 as_vs_snap() {
@@ -510,6 +541,17 @@ as_vs_snap() {
         return 1
     fi
     _avs_id="$(awk -F '\t' '$1 == "snap" { print $3; exit }' "${work}/info.${1}")"
+    case "${2:-}" in
+    =*)
+        # a revision given as it is (typed in the sheet): no channel
+        as_drop_snap "${1}"
+        as_put s "${1}"
+        as_put f id "${_avs_id}"
+        as_put f presence "${3:-required}"
+        as_put f revision "${2#=}"
+        return 0
+        ;;
+    esac
     if [ "${2:-}" = invalid ]; then
         as_drop_snap "${1}"
         as_put s "${1}"
@@ -2202,12 +2244,20 @@ as_sheet_fill() {
             _asf_c=invalid
             _asf_p=''
         }
+        # what the sheet gave the snap beyond the store's fields (modes,
+        # components) is kept through a lookup that writes it afresh
+        awk -F '\t' -v n="${_asf_n}" '$1 == "x" && index($2, "snaps[" n "].") == 1' \
+            "${as_rec}" >"${work}/fill.x"
         if [ "${_asf_k}" = changed ]; then
             as_refresh_snap "${_asf_n}" "${_asf_c}" "${_asf_p}" || _asf_rc=1
         elif [ "${as_type}" = model ]; then
             as_model_snap "${_asf_n}" "${_asf_c}" "$(as_snap_field "${_asf_n}" type)" "${_asf_p}" || _asf_rc=1
         else
             as_vs_snap "${_asf_n}" "${_asf_c}" "${_asf_p}" || _asf_rc=1
+        fi
+        if [ -s "${work}/fill.x" ] && as_snap_names | grep -qx -- "${_asf_n}" &&
+            ! awk -F '\t' -v n="${_asf_n}" '$1 == "x" && index($2, "snaps[" n "].") == 1 { f = 1 } END { exit !f }' "${as_rec}"; then
+            cat "${work}/fill.x" >>"${as_rec}"
         fi
         [ "${_asf_rc}" -eq 0 ] || printf '%s\t%s\n' "${_asf_n}" "${_asf_c}" >>"${work}/pending"
     done <"${work}/fill"

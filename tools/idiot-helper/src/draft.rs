@@ -51,6 +51,7 @@ use std::io::{Read, Write};
 const USAGE: &str =
     "usage: idiot-helper draft write <model|system-user|validation-set|confdb-schema|confdb-control>
        idiot-helper draft read <file|->
+       idiot-helper draft set <type> [--add] <path> <value>
        idiot-helper draft check <file|->
        idiot-helper draft triples <file|->
        idiot-helper draft time <since|now> <length|date|time>";
@@ -396,6 +397,13 @@ pub fn run(args: &[String]) -> u8 {
             write(ty, &text)
         }),
         ["read", path] => read_input(path).and_then(|b| read(&b)),
+        ["set", ty, path, value] | ["set", ty, "--add", path, value] => {
+            let add = args.len() == 5;
+            read_input("-").and_then(|b| {
+                let text = String::from_utf8(b).map_err(|_| (1, "records aren't UTF-8".into()))?;
+                set_at(ty, &text, path, value, add)
+            })
+        }
         ["triples", path] => read_input(path).and_then(|b| triples(&b)),
         ["time", since, v] => time_cmd(since, v),
         ["check", path] => {
@@ -632,6 +640,196 @@ pub fn write(ty: &str, records: &str) -> Res<String> {
     Ok(render(ty, headers))
 }
 
+/// The keys `--set`/`--add` can reach inside an entry, and whether each
+/// holds a list: by the type and the list the entry is in.
+fn entry_keys(ty: &str, list: &str) -> &'static [(&'static str, bool)] {
+    match (ty, list) {
+        ("model", "snaps") => &[
+            ("default-channel", false),
+            ("presence", false),
+            ("type", false),
+            ("id", false),
+            ("modes", true),
+            ("classic", false),
+        ],
+        ("model", "components") => &[("presence", false), ("modes", true)],
+        ("validation-set", "snaps") => &[("presence", false), ("revision", false), ("id", false)],
+        ("validation-set", "components") => &[("presence", false), ("revision", false)],
+        ("model", "validation-sets") => &[
+            ("account-id", false),
+            ("name", false),
+            ("sequence", false),
+            ("mode", false),
+        ],
+        ("confdb-control", "groups") => &[
+            ("operators", true),
+            ("authentications", true),
+            ("views", true),
+        ],
+        _ => &[],
+    }
+}
+
+/// `--set`/`--add <path>=<value>` on a draft's records: a key of an entry,
+/// spelled as the check spells it (`snaps[<name>].<key>`,
+/// `snaps[<name>].components[<component>].<key>`,
+/// `validation-sets[<account-id>/<name>].<key>`, `groups[<n>].<key>`). A
+/// validation set or a group that isn't there is made; a snap is not
+/// (`--snap` adds one). The records again, changed.
+pub fn set_at(ty: &str, records: &str, path: &str, value: &str, add: bool) -> Res<String> {
+    let bad = |m: String| (1, m);
+    let json = write(ty, records)?;
+    let mut o: Map<String, Value> =
+        serde_json::from_str(&json).map_err(|e| bad(format!("the draft: {e}")))?;
+    let usage = || {
+        bad(format!(
+            "'{path}' isn't a path: snaps[<name>].<key>, snaps[<name>].components[<component>].<key>, validation-sets[<account-id>/<name>].<key> or groups[<n>].<key>"
+        ))
+    };
+    let (list, rest) = path.split_once('[').ok_or_else(usage)?;
+    let (sel, rest) = rest.split_once(']').ok_or_else(usage)?;
+    if sel.is_empty() {
+        return Err(usage());
+    }
+    // a component of a snap, or the entry itself
+    let (comp, key) = match rest.strip_prefix(".components[") {
+        Some(r) if list == "snaps" => {
+            let (c, k) = r.split_once("].").ok_or_else(usage)?;
+            (Some(c), k)
+        }
+        _ => (None, rest.strip_prefix('.').ok_or_else(usage)?),
+    };
+    let table = entry_keys(ty, if comp.is_some() { "components" } else { list });
+    if table.is_empty() {
+        return Err(bad(format!("a {ty} has no {list} to set a key of")));
+    }
+    let Some((_, is_list)) = table.iter().find(|(k, _)| *k == key) else {
+        let mut keys: Vec<&str> = table.iter().map(|(k, _)| *k).collect();
+        if list == "snaps" && comp.is_none() {
+            keys.push("components[<component>].<key>");
+        }
+        return Err(bad(format!(
+            "no key '{key}' there — one of: {}",
+            keys.join(", ")
+        )));
+    };
+    let entries = o
+        .entry(list)
+        .or_insert_with(|| Value::Array(Vec::new()))
+        .as_array_mut()
+        .ok_or_else(|| bad(format!("{list} isn't a list in this draft")))?;
+    let entry = match list {
+        "snaps" => entries
+            .iter_mut()
+            .find(|e| e.get("name").and_then(Value::as_str) == Some(sel))
+            .ok_or_else(|| {
+                bad(format!(
+                    "the assertion has no snap {sel} — add it with --snap {sel}"
+                ))
+            })?,
+        "validation-sets" => {
+            let (acct, name) = match sel.split_once('/') {
+                Some((a, n)) => (Some(a), n),
+                None => (None, sel),
+            };
+            let found = entries.iter().position(|e| {
+                e.get("name").and_then(Value::as_str) == Some(name)
+                    && (acct.is_none() || e.get("account-id").and_then(Value::as_str) == acct)
+            });
+            let i = found.unwrap_or_else(|| {
+                let mut e = Map::new();
+                if let Some(a) = acct {
+                    e.insert("account-id".into(), Value::String(a.into()));
+                }
+                e.insert("name".into(), Value::String(name.into()));
+                entries.push(Value::Object(e));
+                entries.len() - 1
+            });
+            &mut entries[i]
+        }
+        _ => {
+            let n: usize = sel.parse().map_err(|_| {
+                bad(format!(
+                    "{path}: '{sel}' isn't a group's number (0 is the first)"
+                ))
+            })?;
+            if n == entries.len() {
+                entries.push(Value::Object(Map::new()));
+            }
+            let have = entries.len();
+            entries.get_mut(n).ok_or_else(|| {
+                bad(format!(
+                    "there {} only {have} group{} (the next is groups[{have}])",
+                    if have == 1 { "is" } else { "are" },
+                    if have == 1 { "" } else { "s" }
+                ))
+            })?
+        }
+    };
+    let entry = entry
+        .as_object_mut()
+        .ok_or_else(|| bad(format!("{list}[{sel}] isn't an entry in this draft")))?;
+    let words = || -> Vec<Value> {
+        value
+            .split(',')
+            .map(str::trim)
+            .filter(|w| !w.is_empty())
+            .map(|w| Value::String(w.into()))
+            .collect()
+    };
+    // the new value of a key, given what it holds now
+    let next = |old: Option<&Value>| -> Res<Value> {
+        match (is_list, add) {
+            (true, true) => {
+                let mut l = old.and_then(Value::as_array).cloned().unwrap_or_default();
+                for w in words() {
+                    if !l.contains(&w) {
+                        l.push(w);
+                    }
+                }
+                Ok(Value::Array(l))
+            }
+            (true, false) => Ok(Value::Array(words())),
+            (false, true) => Err(bad(format!("{key} holds one value — use --set"))),
+            (false, false) => Ok(Value::String(value.into())),
+        }
+    };
+    match comp {
+        None => {
+            let v = next(entry.get(key))?;
+            entry.insert(key.into(), v);
+        }
+        Some(c) => {
+            let comps = entry
+                .entry("components")
+                .or_insert_with(|| Value::Object(Map::new()))
+                .as_object_mut()
+                .ok_or_else(|| bad(format!("snaps[{sel}].components isn't a map in this draft")))?;
+            // a component written as its presence alone stays so until
+            // it is given another key
+            match (comps.get_mut(c), key) {
+                (None | Some(Value::String(_)), "presence") => {
+                    comps.insert(c.into(), next(None)?);
+                }
+                (Some(Value::Object(m)), _) => {
+                    let v = next(m.get(key))?;
+                    m.insert(key.into(), v);
+                }
+                (old, _) => {
+                    let mut m = Map::new();
+                    if let Some(Value::String(p)) = old {
+                        m.insert("presence".into(), Value::String(p.clone()));
+                    }
+                    m.insert(key.into(), next(None)?);
+                    comps.insert(c.into(), Value::Object(m));
+                }
+            }
+        }
+    }
+    let bytes = serde_json::to_vec(&Value::Object(o)).map_err(|e| bad(e.to_string()))?;
+    read(&bytes)
+}
+
 fn set_path(headers: &mut Vec<(String, Node)>, path: &str, v: Value) -> Result<(), String> {
     for list in ["snaps", "validation-sets"] {
         let Some(rest) = path.strip_prefix(&format!("{list}[")) else {
@@ -652,6 +850,33 @@ fn set_path(headers: &mut Vec<(String, Node)>, path: &str, v: Value) -> Result<(
     }
     if path.is_empty() || path == "type" {
         return Err(format!("bad path {path}"));
+    }
+    // a model's validation sets given whole (the sheet's): entries like
+    // the v records make, so their keys are written in the same order
+    if path == "validation-sets" {
+        if let Value::Array(items) = &v {
+            if !items.is_empty() && items.iter().all(Value::is_object) {
+                let l = items
+                    .iter()
+                    .filter_map(Value::as_object)
+                    .map(|o| {
+                        Node::Obj(
+                            o.iter()
+                                .map(|(k, v)| {
+                                    let n = match v {
+                                        Value::String(s) => Node::Str(s.clone()),
+                                        other => Node::Raw(other.clone()),
+                                    };
+                                    (k.clone(), n)
+                                })
+                                .collect(),
+                        )
+                    })
+                    .collect();
+                set(headers, path, Node::List(l));
+                return Ok(());
+            }
+        }
     }
     // an empty list kept from the draft: not over entries added since
     let filled = headers
@@ -3292,6 +3517,127 @@ mod tests {
         let mut m = old;
         m["distribution"] = json!("ubuntu");
         assert!(has(&errors(m), "distribution", "only for a classic model"));
+    }
+
+    #[test]
+    fn paths_into_entries() {
+        let recs = "h\tmodel\tkiosk\ns\thello\nf\ttype\tapp\n";
+        let set = |recs: &str, p: &str, v: &str, add: bool| set_at("model", recs, p, v, add);
+        let json =
+            |recs: &str| -> Value { serde_json::from_str(&write("model", recs).unwrap()).unwrap() };
+        // a snap's modes, a list from commas; --add adds to it
+        let r = set(recs, "snaps[hello].modes", "run,recover", false).unwrap();
+        assert_eq!(json(&r)["snaps"][0]["modes"], json!(["run", "recover"]));
+        let r = set(&r, "snaps[hello].modes", "install", true).unwrap();
+        assert_eq!(
+            json(&r)["snaps"][0]["modes"],
+            json!(["run", "recover", "install"])
+        );
+        // a component: its presence alone, then a map
+        let r = set(
+            &r,
+            "snaps[hello].components[extra].presence",
+            "optional",
+            false,
+        )
+        .unwrap();
+        assert_eq!(
+            json(&r)["snaps"][0]["components"]["extra"],
+            json!("optional")
+        );
+        let r = set(&r, "snaps[hello].components[extra].modes", "run", false).unwrap();
+        assert_eq!(
+            json(&r)["snaps"][0]["components"]["extra"],
+            json!({"presence": "optional", "modes": ["run"]})
+        );
+        // a validation set is made by its first key
+        let r = set(
+            &r,
+            "validation-sets[acme/base].mode",
+            "prefer-enforce",
+            false,
+        )
+        .unwrap();
+        let r = set(&r, "validation-sets[acme/base].sequence", "3", false).unwrap();
+        assert_eq!(
+            json(&r)["validation-sets"],
+            json!([{"account-id": "acme", "name": "base", "sequence": "3", "mode": "prefer-enforce"}])
+        );
+        // a snap is not
+        let e = set(recs, "snaps[nosuch].modes", "run", false).unwrap_err();
+        assert!(e.1.contains("the assertion has no snap nosuch"), "{}", e.1);
+        // a key the entry hasn't got, a path that isn't one, --add on a scalar
+        let e = set(recs, "snaps[hello].colour", "red", false).unwrap_err();
+        assert!(
+            e.1.contains("no key 'colour'") && e.1.contains("modes"),
+            "{}",
+            e.1
+        );
+        assert!(set(recs, "snaps[hello]", "x", false)
+            .unwrap_err()
+            .1
+            .contains("isn't a path"));
+        assert!(set(recs, "snaps[hello].type", "app", true)
+            .unwrap_err()
+            .1
+            .contains("use --set"));
+        // a control's groups, by number
+        let c = "h\tbrand-id\tacme\n";
+        let r = set_at(
+            "confdb-control",
+            c,
+            "groups[0].operators",
+            "alice, bob",
+            false,
+        )
+        .unwrap();
+        let r = set_at(
+            "confdb-control",
+            &r,
+            "groups[0].views",
+            "acme/network/wifi",
+            true,
+        )
+        .unwrap();
+        let v: Value = serde_json::from_str(&write("confdb-control", &r).unwrap()).unwrap();
+        assert_eq!(
+            v["groups"],
+            json!([{"operators": ["alice", "bob"], "views": ["acme/network/wifi"]}])
+        );
+        let e = set_at("confdb-control", c, "groups[2].views", "x", false).unwrap_err();
+        assert!(e.1.contains("only 0 groups"), "{}", e.1);
+    }
+
+    #[test]
+    fn nested_keys_round_trip() {
+        // every nested key of a model, a validation set and a control
+        // survives read and write as it was
+        for (ty, text) in [
+            (
+                "model",
+                r#"{"type":"model","authority-id":"a","brand-id":"a","model":"m","series":"16",
+                "validation-sets":[{"account-id":"a","name":"s","sequence":"2","mode":"enforce"}],
+                "snaps":[{"name":"hello","id":"X","type":"app","default-channel":"latest/stable","presence":"optional",
+                  "modes":["run","recover"],"classic":"true",
+                  "components":{"one":"optional","two":{"presence":"required","modes":["run"]}}}]}"#,
+            ),
+            (
+                "validation-set",
+                r#"{"type":"validation-set","authority-id":"a","account-id":"a","name":"s","series":"16","sequence":"1",
+                "snaps":[{"name":"hello","id":"X","presence":"required","revision":"7",
+                  "components":{"one":"invalid","two":{"presence":"required","revision":"3"}}}]}"#,
+            ),
+            (
+                "confdb-control",
+                r#"{"type":"confdb-control","brand-id":"a","model":"m","serial":"1",
+                "groups":[{"operators":["alice"],"authentications":["operator-key","store"],"views":["a/network/wifi"]}]}"#,
+            ),
+        ] {
+            let was: Value = serde_json::from_str(text).unwrap();
+            let recs = read(text.as_bytes()).unwrap();
+            let now: Value = serde_json::from_str(&write(ty, &recs).unwrap()).unwrap();
+            assert_eq!(was, now, "{ty}");
+        }
     }
 
     #[test]

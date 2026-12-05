@@ -6,7 +6,8 @@
 # changes only what it is asked to: no snapd, base snap or grade the
 # model lacked, an empty list stays, a number header is read (revision 3
 # gives 4), a classic model with no snaps and no base goes through, and a
-# confdb-control is taken. Needs an idiot-helper (make install, or cargo
+# confdb-control is taken; --set and --add reach a key of an entry by its
+# path (snaps[<name>].<key>…). Needs an idiot-helper (make install, or cargo
 # build --release in tools/); skipped without one.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -142,3 +143,66 @@ rc=$?
     printf '%s' "${out}" | grep -q '"views":\["acme/network/wifi-setup"\]' &&
     ok "assertion edit: a confdb-control's serial edited, its groups kept" ||
     fail "assertion edit: control: rc ${rc}: ${out} $(tail -n 3 "${err}")"
+
+# paths: a key of an entry, from the command line
+cat >"${w}/app.json" <<'JSON'
+{
+  "type": "model",
+  "authority-id": "acme",
+  "series": "16",
+  "brand-id": "acme",
+  "model": "kiosk",
+  "architecture": "amd64",
+  "base": "core24",
+  "grade": "dangerous",
+  "snaps": [
+    {"name": "pc", "id": "UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH", "type": "gadget", "default-channel": "24/stable"},
+    {"name": "pc-kernel", "id": "pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza", "type": "kernel", "default-channel": "24/stable"},
+    {"name": "hello", "id": "mVyGrEwiqSi5PugCwyH7WgpoQLemtTd6", "type": "app", "default-channel": "latest/stable"}
+  ],
+  "timestamp": "2024-01-01T00:00:00+00:00"
+}
+JSON
+out="$(edit app.json --set 'snaps[hello].modes=run,recover' | flat)"
+rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${out}" | grep -q '"name":"hello"[^}]*"modes":\["run","recover"\]' &&
+    ! printf '%s' "${out}" | grep -q '"name":"pc"[^}]*"modes"' &&
+    ok "assertion edit: --set snaps[hello].modes sets that snap's modes" ||
+    fail "assertion edit: snap modes path: rc ${rc}: ${out} $(tail -n 2 "${err}")"
+
+out="$(edit app.json --set 'snaps[hello].components[extra].presence=optional' --add 'snaps[hello].modes=run' \
+    --add 'snaps[hello].modes=install' | flat)"
+rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${out}" | grep -q '"modes":\["run","install"\]' &&
+    printf '%s' "${out}" | grep -q '"components":{"extra":"optional"}' &&
+    ok "assertion edit: a component's presence by its path, --add to a snap's modes" ||
+    fail "assertion edit: component path: rc ${rc}: ${out} $(tail -n 2 "${err}")"
+
+out="$(edit app.json --set 'validation-sets[acme/base].mode=prefer-enforce' \
+    --set 'validation-sets[acme/base].sequence=3' | flat)"
+rc=$?
+[ "${rc}" -eq 0 ] &&
+    printf '%s' "${out}" | grep -q '"validation-sets":\[{"account-id":"acme","name":"base","sequence":"3","mode":"prefer-enforce"}\]' &&
+    ok "assertion edit: a validation set made and set by its path" ||
+    fail "assertion edit: validation-set path: rc ${rc}: ${out} $(tail -n 2 "${err}")"
+
+out="$(edit app.json --set 'snaps[nosuch].modes=run')"
+rc=$?
+[ "${rc}" -ne 0 ] && [ -z "${out}" ] && grep -q 'the assertion has no snap nosuch' "${err}" &&
+    grep -q -- '--snap nosuch' "${err}" &&
+    ok "assertion edit: a path to a snap the model hasn't got is refused" ||
+    fail "assertion edit: path to no snap: rc ${rc}: ${out} $(tail -n 2 "${err}")"
+
+out="$(edit app.json --set 'snaps[hello].colour=red')"
+rc=$?
+[ "${rc}" -ne 0 ] && grep -q "no key 'colour' there" "${err}" && grep -q 'modes' "${err}" &&
+    ok "assertion edit: a path to a key the entry hasn't got names the keys" ||
+    fail "assertion edit: path to no key: rc ${rc}: $(tail -n 2 "${err}")"
+
+out="$(edit control.json --add 'groups[0].operators=second-op' --set 'groups[1].operators=third-op' \
+    --set 'groups[1].authentications=store' --set 'groups[1].views=acme/network/wifi-state' | flat)"
+rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${out}" | grep -q '"operators":\["bare-op","second-op"\]' &&
+    printf '%s' "${out}" | grep -q '"operators":\["third-op"\]' &&
+    ok "assertion edit: a confdb-control's groups by number, the next one made" ||
+    fail "assertion edit: group paths: rc ${rc}: ${out} $(tail -n 2 "${err}")"

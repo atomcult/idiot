@@ -29,12 +29,12 @@
 
 ## 5. Nested entries
 
-- [ ] 5.1 Records for a model's validation sets, a snap's components and a control's groups (`draft read`/`write`, the sh helpers that copy records). Verify with a unit test round-tripping a model, a validation set and a control holding every nested key, comparing JSON
-- [ ] 5.2 Fold and unfold entries in `ui/sheet.rs` (`→`/`l`, `←`/`h`), used by the draft sheet. Verify with a screen test unfolding a model snap
-- [ ] 5.3 Entry rows and `a`/`d` for: a model's validation sets; a model snap's `modes`, `classic`, `components`, `id`, `type`; a validation set snap's `revision` and `components`; a control's groups; a schema's views and rules, with storage and a rule's `content` opened in the editor on that value. Verify with screen tests for the four scenarios of "Nested entries in the draft sheet" and one for a view's rule
-- [ ] 5.4 `--set`/`--add` paths into entries in `share/assertion.sh`, `cmd/assertion/new` and `edit`; document them in both commands' help, README and the skill. Verify with unit cases for the three scenarios of "Paths on the command line"
-- [ ] 5.5 Add to `tests/bare-host.d/assertion-writer`: a model with a validation set and a snap's modes from the command line passes `assertion check`; the sheet unfolds a snap through `script`. Verify `make test-sh` passes
-- [ ] 5.6 Run `make check` and `make test`; commit: `feat(assertion): nested entries in the sheet and on the command line`
+- [x] 5.1 Records for a model's validation sets, a snap's components and a control's groups (`draft read`/`write`, the sh helpers that copy records). Verify with a unit test round-tripping a model, a validation set and a control holding every nested key, comparing JSON
+- [x] 5.2 Fold and unfold entries in `ui/sheet.rs` (`→`/`l`, `←`/`h`), used by the draft sheet. Verify with a screen test unfolding a model snap
+- [x] 5.3 Entry rows and `a`/`d` for: a model's validation sets; a model snap's `modes`, `classic`, `components`, `id`, `type`; a validation set snap's `revision` and `components`; a control's groups; a schema's views and rules, with storage and a rule's `content` opened in the editor on that value. Verify with screen tests for the four scenarios of "Nested entries in the draft sheet" and one for a view's rule
+- [x] 5.4 `--set`/`--add` paths into entries in `share/assertion.sh`, `cmd/assertion/new` and `edit`; document them in both commands' help, README and the skill. Verify with unit cases for the three scenarios of "Paths on the command line"
+- [x] 5.5 Add to `tests/bare-host.d/assertion-writer`: a model with a validation set and a snap's modes from the command line passes `assertion check`; the sheet unfolds a snap through `script`. Verify `make test-sh` passes
+- [x] 5.6 Run `make check` and `make test`; commit: `feat(assertion): nested entries in the sheet and on the command line`
 
 ## 6. Integration
 

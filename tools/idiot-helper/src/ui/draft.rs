@@ -51,7 +51,7 @@
 //! It never sees a password (only whether to ask for one) and makes no
 //! network calls of its own.
 
-use super::sheet::Load;
+use super::sheet::{Fold, Load};
 use super::theme::Theme;
 use super::widgets::{self, Chrome, Input};
 use super::{Flow, Screen};
@@ -62,6 +62,7 @@ use ratatui::style::Style;
 use ratatui::text::{Line, Span, Text};
 use ratatui::widgets::{Clear, List, ListItem, ListState, Paragraph, Wrap};
 use ratatui::Frame;
+use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::process::{Command, Stdio};
 
@@ -107,8 +108,6 @@ struct Draft {
     ty: String,
     headers: Vec<(String, HVal)>,
     snaps: Vec<Snap>,
-    /// A model's validation-sets entries and their values, as records.
-    other: Vec<String>,
 }
 
 impl Draft {
@@ -122,9 +121,10 @@ impl Draft {
             ty: String::new(),
             headers: Vec::new(),
             snaps: Vec::new(),
-            other: Vec::new(),
         };
-        // where f records go: a snap, or `other` (a v entry)
+        // a model's validation sets: one value, as the nested rows take it
+        let mut vsets: Vec<Value> = Vec::new();
+        // where f records go: a snap, or a validation set (a v entry)
         let mut in_other = false;
         for line in recs.lines() {
             let mut p = line.splitn(3, '\t');
@@ -150,9 +150,13 @@ impl Draft {
                 }
                 "v" => {
                     in_other = true;
-                    dr.other.push(line.into());
+                    vsets.push(serde_json::json!({ "name": a }));
                 }
-                "f" if in_other => dr.other.push(line.into()),
+                "f" if in_other => {
+                    if let Some(e) = vsets.last_mut() {
+                        e[a] = Value::String(b.into());
+                    }
+                }
                 "f" => {
                     if let Some(s) = dr.snaps.last_mut() {
                         s.fields.push((a.into(), b.into()));
@@ -167,8 +171,14 @@ impl Draft {
                             continue;
                         }
                     }
-                    if a.starts_with("validation-sets[") {
-                        dr.other.push(line.into());
+                    if let Some((name, field)) = a
+                        .strip_prefix("validation-sets[")
+                        .and_then(|r| r.split_once("]."))
+                    {
+                        let v = serde_json::from_str(b).unwrap_or(Value::Null);
+                        if let Some(e) = vsets.iter_mut().rev().find(|e| e["name"] == name) {
+                            e[field] = v;
+                        }
                     } else if b == "[]" && is_list(&dr.ty, a) {
                         // a list the draft has with nothing in it
                         dr.set(a, Some(HVal::L(Vec::new())));
@@ -178,6 +188,12 @@ impl Draft {
                 }
                 _ => {}
             }
+        }
+        if !vsets.is_empty() {
+            dr.set(
+                "validation-sets",
+                Some(HVal::X(Value::Array(vsets).to_string())),
+            );
         }
         dr
     }
@@ -207,10 +223,6 @@ impl Draft {
             for (f, j) in &s.raw {
                 out += &format!("x\tsnaps[{}].{f}\t{j}\n", s.name);
             }
-        }
-        for l in &self.other {
-            out += l;
-            out.push('\n');
         }
         out
     }
@@ -267,6 +279,7 @@ const UNLISTED: &[&str] = &[
     "system-user-authority",
     "preseed-authority",
     "validation-sets",
+    "groups",
     "snaps",
     "views",
     "storage",
@@ -362,6 +375,13 @@ enum Row {
     Header(String),
     /// A heading over the rows that follow it.
     Section(&'static str),
+    /// A list of entries, by its path (`validation-sets`,
+    /// `snaps.hello.components`): its heading.
+    List(String),
+    /// An entry of a list, by its path (`validation-sets.0`).
+    Entry(String),
+    /// A key of an entry, by its path (`validation-sets.0.mode`).
+    Field(String),
     SnapsHead,
     Snap(String),
     /// A confdb schema's view, by name.
@@ -431,6 +451,23 @@ fn row_for(at: &str, rows: &[Row]) -> usize {
             return i;
         }
     }
+    for list in ["validation-sets", "groups"] {
+        let Some(rest) = at.strip_prefix(list) else {
+            continue;
+        };
+        // the entry, when the path names it by its place
+        let entry = rest
+            .strip_prefix('[')
+            .and_then(|r| r.split(']').next())
+            .filter(|i| i.parse::<usize>().is_ok())
+            .and_then(|i| {
+                rows.iter()
+                    .position(|r| *r == Row::Entry(format!("{list}.{i}")))
+            });
+        if let Some(i) = entry.or_else(|| rows.iter().position(|r| *r == Row::List(list.into()))) {
+            return i;
+        }
+    }
     if at == "snaps" || at.starts_with("snaps[") {
         if let Some(i) = rows.iter().position(|r| *r == Row::SnapsHead) {
             return i;
@@ -478,6 +515,8 @@ enum Purpose {
     Authorities(String),
     /// A header by name, for `a` on a header row.
     AddHeader,
+    /// An entry for the list at this path, from what is typed.
+    AddEntry(String),
 }
 
 type Menu = super::sheet::Menu<Purpose>;
@@ -545,6 +584,11 @@ pub struct Sheet {
     out: Option<String>,
     /// `s`: sign the draft after writing it (the shell does).
     sign: bool,
+    /// The entries unfolded into their keys.
+    fold: Fold,
+    /// The document Enter asked the editor for (its path), until the
+    /// screen is suspended for it.
+    doc_edit: Option<String>,
 }
 
 const USER_KEYS: [(&str, &str); 6] = [
@@ -585,8 +629,30 @@ const KEYS: [(&str, &str); 7] = [
     ("?", "keys"),
 ];
 
+const ENTRY_KEYS: [(&str, &str); 8] = [
+    ("Enter", "keys / edit"),
+    ("← →", "fold"),
+    ("a", "add"),
+    ("d", "remove"),
+    ("e", "editor"),
+    ("w/s", "write/sign"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
+const CONTROL_ENTRY_KEYS: [(&str, &str); 8] = [
+    ("Enter", "keys / edit"),
+    ("← →", "fold"),
+    ("a", "add"),
+    ("d", "remove"),
+    ("e", "editor"),
+    ("w", "write"),
+    ("Esc", "cancel"),
+    ("?", "keys"),
+];
+
 const SNAP_KEYS: [(&str, &str); 8] = [
-    ("Enter", "channel"),
+    ("Enter", "its keys"),
     ("p", "presence"),
     ("d", "remove"),
     ("a", "add snap"),
@@ -612,7 +678,21 @@ fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
             "a on the snaps",
             "add a snap (the store's, or a typed name)",
         ));
-        k.push(("Enter on a snap", "pick its channel"));
+        k.push((
+            "Enter on a snap",
+            "its keys as rows: the channel first, then the rest",
+        ));
+    }
+    if ty != "system-user" {
+        k.push((
+            "Enter / → ←",
+            "on an entry: show its keys as rows / the same, and fold them",
+        ));
+        k.push(("a in a list", "add an entry to it"));
+        k.push((
+            "d on an entry",
+            "remove it; on one of its keys: clear the key",
+        ));
     }
     k.push(("a on a header", "add a header by name"));
     if ty == "model" {
@@ -705,6 +785,8 @@ impl Sheet {
             work: std::env::temp_dir(),
             out: None,
             sign: false,
+            fold: Fold::default(),
+            doc_edit: None,
         };
         s.refresh();
         s.state.select(Some(0));
@@ -803,24 +885,36 @@ impl Sheet {
                 !(template(&ty).contains(&k.as_str())
                     || matches!(k.as_str(), "classic" | "password" | "snaps")
                     || (ty == "model" && AUTHORITIES.contains(&k.as_str()))
+                    || root_list(&ty, k).is_some()
                     || confdb_part)
             })
             .collect();
         extra.sort();
         rows.extend(extra.into_iter().map(Row::Header));
         if ty == "confdb-schema" {
-            rows.extend(
-                confdb_views(&self.draft)
-                    .into_iter()
-                    .map(|(n, _, _)| Row::View(n)),
-            );
+            rows.push(Row::List("views".into()));
+            for (n, _, _) in confdb_views(&self.draft) {
+                let p = format!("views.{n}");
+                rows.push(Row::View(n));
+                self.entry_rows(&p, &SCHEMA_VIEW, &mut rows);
+            }
             rows.push(Row::Storage);
         } else if self.has_snaps() && !old {
+            let entry = if ty == "model" { &MODEL_SNAP } else { &VS_SNAP };
             rows.push(Row::SnapsHead);
-            rows.extend(self.draft.snaps.iter().map(|s| Row::Snap(s.name.clone())));
+            for s in &self.draft.snaps {
+                rows.push(Row::Snap(s.name.clone()));
+                self.entry_rows(&format!("snaps.{}", s.name), entry, &mut rows);
+            }
+        }
+        if ty == "confdb-control" {
+            rows.push(Row::List("groups".into()));
+            self.list_rows("groups", &CONTROL_GROUP, &mut rows);
         }
         // after the snaps, which are what a model is mostly edited for
         if ty == "model" {
+            rows.push(Row::List("validation-sets".into()));
+            self.list_rows("validation-sets", &MODEL_VSET, &mut rows);
             rows.push(Row::Section("Authority delegation"));
             rows.extend(AUTHORITIES.iter().map(|h| Row::Header(h.to_string())));
         }
@@ -1648,13 +1742,17 @@ impl Sheet {
             Row::Section(name) => {
                 spans.extend(widgets::section(name, "", width.saturating_sub(3), t));
             }
+            row @ (Row::List(_) | Row::Entry(_) | Row::Field(_)) => {
+                self.nested_line(row, &mut spans, width);
+            }
             Row::View(name) => {
                 let (rules, summary) = confdb_views(&self.draft)
                     .into_iter()
                     .find(|(n, _, _)| n == name)
                     .map(|(_, r, s)| (r, s))
                     .unwrap_or_default();
-                spans.push(Span::styled(format!("view {name:<18} "), t.accent()));
+                spans.push(self.fold_mark(&format!("views.{name}")));
+                spans.push(Span::styled(format!("{name:<21} "), t.accent()));
                 spans.push(Span::raw(format!(
                     "{rules} rule{}  ",
                     if rules == 1 { "" } else { "s" }
@@ -1693,7 +1791,8 @@ impl Sheet {
                 if self.ty() == "model" {
                     // required is the default: * marks an optional snap
                     let star = s.get("presence") == Some("optional");
-                    spans.push(Span::styled(format!("  {name}"), t.accent()));
+                    spans.push(self.fold_mark(&format!("snaps.{name}")));
+                    spans.push(Span::styled(name.to_string(), t.accent()));
                     let mut used = name.chars().count();
                     if star {
                         spans.push(Span::styled(" *", t.dim()));
@@ -1711,7 +1810,8 @@ impl Sheet {
                         _ => {}
                     }
                 } else {
-                    spans.push(Span::styled(format!("  {name:<20} "), t.accent()));
+                    spans.push(self.fold_mark(&format!("snaps.{name}")));
+                    spans.push(Span::styled(format!("{name:<20} "), t.accent()));
                     let presence = s.get("presence").unwrap_or("required");
                     spans.push(Span::raw(format!("{presence:<10} ")));
                     match self.pending.get(name) {
@@ -1789,6 +1889,9 @@ impl Sheet {
             }
             Row::SnapsHead => {
                 title = "snaps".into();
+            }
+            row @ (Row::List(_) | Row::Entry(_) | Row::Field(_)) => {
+                title = self.nested_detail(row, &mut lines);
             }
             Row::Section(name) => {
                 title = name.to_lowercase();
@@ -2144,6 +2247,11 @@ impl Sheet {
     fn add(&mut self) {
         match self.selected_row() {
             Some(Row::SnapsHead | Row::Snap(_)) => self.add_snap(),
+            Some(Row::List(_) | Row::Entry(_) | Row::Field(_) | Row::View(_)) => {
+                if let Some(list) = self.list_here() {
+                    self.add_entry(&list);
+                }
+            }
             Some(Row::Header(_) | Row::Section(_)) => {
                 let mut m = Menu::new(
                     "add a header (type its name)",
@@ -2164,10 +2272,12 @@ impl Sheet {
         match row {
             Row::SnapsHead => self.add_snap(),
             Row::Section(_) => {}
-            Row::Snap(n) => self.channel_menu(&n),
-            Row::View(_) | Row::Storage => {
-                self.say("views and storage are JSON — edit them with e", false)
-            }
+            Row::Snap(n) => self.toggle(&format!("snaps.{n}")),
+            Row::View(n) => self.toggle(&format!("views.{n}")),
+            Row::Storage => self.doc_edit = Some("storage".into()),
+            Row::List(p) => self.add_entry(&p),
+            Row::Entry(p) => self.toggle(&p),
+            Row::Field(p) => self.open_field(&p),
             Row::Header(h) => {
                 if h == "series" && self.read_only(&h) {
                     self.say("series is always 16: the only series there is", false);
@@ -2211,6 +2321,9 @@ impl Sheet {
     }
 
     fn commit_edit(&mut self, h: &str, v: &str) {
+        if let Some(p) = h.strip_prefix('/') {
+            return self.commit_field(p, v);
+        }
         if is_list(self.ty(), h) || matches!(self.draft.get(h), Some(HVal::L(_))) {
             let l: Vec<String> = v
                 .split(',')
@@ -2415,6 +2528,12 @@ impl Sheet {
     /// state from then on: it holds whatever the header holds, also
     /// nothing, and is never written empty.
     fn link_authority(&mut self) {
+        // a confdb-control has no authority: its device signs it
+        if self.ty() == "confdb-control" {
+            self.auth_linked = false;
+            self.refresh();
+            return;
+        }
         let a = self.account_header();
         let auth = self.draft.scalar("authority-id").filter(|v| !v.is_empty());
         self.auth_linked = !self.given.contains("authority-id")
@@ -2585,6 +2704,11 @@ impl Sheet {
                 }
                 self.clear_store(&h);
             }
+            Purpose::AddEntry(list) => {
+                let typed = m.list.filter.trim().to_string();
+                self.make_entry(&list, &typed);
+                return;
+            }
             Purpose::AddHeader => {
                 let name = m.list.filter.trim().to_string();
                 if name.is_empty() {
@@ -2656,8 +2780,16 @@ impl Sheet {
             }
             Purpose::Pick(h) => {
                 let k = key.unwrap_or_default();
-                self.draft.set_str(&h, &k);
-                self.clear_store(&h);
+                match h.strip_prefix('/') {
+                    Some(p) => {
+                        self.nset(p, Some(Value::String(k)));
+                        self.touched(p);
+                    }
+                    None => {
+                        self.draft.set_str(&h, &k);
+                        self.clear_store(&h);
+                    }
+                }
             }
             Purpose::Account(h) => {
                 let k = key.unwrap_or_default();
@@ -2858,6 +2990,7 @@ impl Sheet {
 
     fn remove(&mut self) {
         match self.selected_row() {
+            Some(row @ (Row::Entry(_) | Row::Field(_))) => self.remove_nested(&row),
             Some(Row::View(n)) => {
                 let Some(HVal::X(j)) = self.draft.get("views") else {
                     return;
@@ -2868,6 +3001,7 @@ impl Sheet {
                     return;
                 };
                 views.remove(&n);
+                self.fold.close(&format!("views.{n}"));
                 self.draft.set(
                     "views",
                     Some(HVal::X(serde_json::Value::Object(views).to_string())),
@@ -2878,6 +3012,7 @@ impl Sheet {
             Some(Row::Snap(n)) => {
                 self.draft.snaps.retain(|s| s.name != n);
                 self.pending.remove(&n);
+                self.fold.close(&format!("snaps.{n}"));
                 self.clear_store(&format!("snaps[{n}]"));
                 self.refresh();
                 self.say(format!("removed {n}"), false);
@@ -2957,7 +3092,8 @@ impl Sheet {
             let ch = match (self.ty(), self.pending.get(&s.name)) {
                 ("model", _) => s.get("default-channel").unwrap_or("").to_string(),
                 (_, Some(c)) => c.clone(),
-                _ => String::new(),
+                // a revision typed in the sheet: kept, no channel looked up
+                _ => s.get("revision").map_or(String::new(), |r| format!("={r}")),
             };
             out += &format!(
                 "snap\t{}\t{ch}\t{}\n",
@@ -3032,13 +3168,11 @@ impl Sheet {
         }
     }
 
-    /// Run the editor on a private copy of the draft, then take it back.
-    fn run_editor(&mut self) {
-        let Ok(json) = self.output() else {
-            self.say("the draft can't be written out for the editor", true);
-            return;
-        };
-        let path = self.work.join("sheet-edit.json");
+    /// Open `text` in the editor as the private file `name` (0600, in the
+    /// sheet's work directory, removed after): what it holds afterwards,
+    /// or None, with a message, when it couldn't be edited.
+    fn edit_file(&mut self, name: &str, text: &str) -> Option<Vec<u8>> {
+        let path = self.work.join(name);
         let wrote = {
             use std::io::Write;
             use std::os::unix::fs::OpenOptionsExt;
@@ -3048,11 +3182,11 @@ impl Sheet {
                 .truncate(true)
                 .mode(0o600)
                 .open(&path)
-                .and_then(|mut f| f.write_all(json.as_bytes()))
+                .and_then(|mut f| f.write_all(text.as_bytes()))
         };
         if let Err(e) = wrote {
             self.say(format!("can't write {}: {e}", path.display()), true);
-            return;
+            return None;
         }
         let tty = |r: bool| -> Stdio {
             std::fs::OpenOptions::new()
@@ -3077,12 +3211,27 @@ impl Sheet {
                 "the editor exited with an error — the draft is as it was",
                 true,
             );
-            return;
+            return None;
         }
-        match back
-            .map_err(|e| e.to_string())
-            .and_then(|b| Draft::parse(&b))
-        {
+        match back {
+            Ok(b) => Some(b),
+            Err(e) => {
+                self.say(format!("{e} — kept as it was (e to edit again)"), true);
+                None
+            }
+        }
+    }
+
+    /// Run the editor on a private copy of the draft, then take it back.
+    fn run_editor(&mut self) {
+        let Ok(json) = self.output() else {
+            self.say("the draft can't be written out for the editor", true);
+            return;
+        };
+        let Some(back) = self.edit_file("sheet-edit.json", &json) else {
+            return;
+        };
+        match Draft::parse(&back) {
             Ok(dr) if dr.ty == self.draft.ty => {
                 if let Some(HVal::S(_)) = dr.get("password") {
                     if self.draft.get("password") != dr.get("password") {
@@ -3105,6 +3254,7 @@ impl Sheet {
                     }
                 }
                 self.draft = dr;
+                self.fold.clear();
                 self.link_authority();
                 self.refresh();
                 self.say("back from the editor: checked again", false);
@@ -3162,6 +3312,21 @@ impl Screen for Sheet {
             active: 0,
             crumbs: &[],
             keys: match self.ty() {
+                "confdb-control"
+                    if matches!(
+                        self.selected_row(),
+                        Some(Row::List(_) | Row::Entry(_) | Row::Field(_))
+                    ) =>
+                {
+                    &CONTROL_ENTRY_KEYS
+                }
+                _ if matches!(
+                    self.selected_row(),
+                    Some(Row::List(_) | Row::Entry(_) | Row::Field(_) | Row::View(_))
+                ) =>
+                {
+                    &ENTRY_KEYS
+                }
                 "confdb-control" => &CONTROL_KEYS,
                 "system-user" => &USER_KEYS,
                 "confdb-schema" => &CONFDB_KEYS,
@@ -3306,7 +3471,14 @@ impl Screen for Sheet {
             KeyCode::PageDown => self.move_by(10),
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
-            KeyCode::Enter => self.open_row(),
+            KeyCode::Enter => {
+                self.open_row();
+                if self.doc_edit.is_some() {
+                    return Flow::Suspend;
+                }
+            }
+            KeyCode::Right | KeyCode::Char('l') => self.unfold(),
+            KeyCode::Left | KeyCode::Char('h') => self.fold_up(),
             KeyCode::Char('a') => self.add(),
             KeyCode::Char('d') | KeyCode::Delete => self.remove(),
             KeyCode::Char('p') if self.has_snaps() => self.presence(),
@@ -3339,7 +3511,1067 @@ impl Screen for Sheet {
     }
 
     fn suspended(&mut self) {
-        self.run_editor();
+        match self.doc_edit.take() {
+            Some(p) => self.run_doc_editor(&p),
+            None => self.run_editor(),
+        }
+    }
+}
+
+// ---- nested entries -----------------------------------------------------------
+//
+// Lists of entries (a model's validation sets, a snap's components, a
+// control's groups, a schema's views and their rules) are rows too. Each
+// is addressed by a path of its own: the list's header, then an entry's
+// index or name, then a key, joined by dots (`validation-sets.0.mode`,
+// `snaps.hello.components.extra.presence`, `views.wifi.rules.0.request`).
+
+/// What a key of an entry holds.
+#[derive(Clone, Copy)]
+enum NK {
+    Str,
+    /// A whole number, written as a string.
+    Int,
+    Choice(&'static [&'static str]),
+    /// A list of strings, typed with commas between them.
+    Words,
+    /// Any JSON: the editor, on that value alone.
+    Doc,
+    /// A snap's channel: the store's menu.
+    Channel,
+    /// A list of entries.
+    Seq(&'static Entry),
+    /// Entries by name.
+    Map(&'static Entry),
+}
+
+struct NField {
+    key: &'static str,
+    kind: NK,
+    about: &'static str,
+}
+
+struct Entry {
+    /// What one is called: "validation set", "component".
+    what: &'static str,
+    fields: &'static [NField],
+    /// A bare string stands for the entry's presence (a component).
+    short: bool,
+    /// What `a` asks for, to make one.
+    ask: &'static str,
+}
+
+const fn nf(key: &'static str, kind: NK, about: &'static str) -> NField {
+    NField { key, kind, about }
+}
+
+const PRESENCES: &[&str] = &["required", "optional"];
+const VS_PRESENCES: &[&str] = &["required", "optional", "invalid"];
+const TRUTH: &[&str] = &["true", "false"];
+const SNAP_TYPES: &[&str] = &["app", "base", "gadget", "kernel", "core", "snapd"];
+
+const MODEL_COMPONENT: Entry = Entry {
+    what: "component",
+    fields: &[
+        nf("presence", NK::Choice(PRESENCES), "Whether a device must have the component."),
+        nf("modes", NK::Words, "The modes the component is in: some of the snap's own (run, ephemeral, recover…). None: all of the snap's."),
+    ],
+    short: true,
+    ask: "its name",
+};
+
+const MODEL_SNAP: Entry = Entry {
+    what: "snap",
+    fields: &[
+        nf("default-channel", NK::Channel, "The channel the snap is installed from and follows."),
+        nf("presence", NK::Choice(PRESENCES), "Whether a device must have the snap. Not for an essential snap."),
+        nf("type", NK::Choice(SNAP_TYPES), "The snap's type, from the store when writing."),
+        nf("id", NK::Str, "The snap's ID, from the store when writing. Only a dangerous model may leave it out."),
+        nf("modes", NK::Words, "The modes the snap is in (run, ephemeral, recover, install, factory-reset…). None: run alone. Not for an essential snap."),
+        nf("classic", NK::Choice(TRUTH), "Installed with classic confinement: an app snap in a classic model."),
+        nf("components", NK::Map(&MODEL_COMPONENT), "The snap's components the model names."),
+    ],
+    short: false,
+    ask: "",
+};
+
+const VS_COMPONENT: Entry = Entry {
+    what: "component",
+    fields: &[
+        nf(
+            "presence",
+            NK::Choice(VS_PRESENCES),
+            "Whether the component must, may or must not be installed.",
+        ),
+        nf(
+            "revision",
+            NK::Int,
+            "The component's revision: needed when the snap has one.",
+        ),
+    ],
+    short: true,
+    ask: "its name",
+};
+
+const VS_SNAP: Entry = Entry {
+    what: "snap",
+    fields: &[
+        nf(
+            "@channel",
+            NK::Channel,
+            "Take the revision a channel has now, looked up when writing.",
+        ),
+        nf(
+            "revision",
+            NK::Int,
+            "The revision the set holds the snap at. None: any revision.",
+        ),
+        nf(
+            "presence",
+            NK::Choice(VS_PRESENCES),
+            "Whether the snap must, may or must not be installed.",
+        ),
+        nf("id", NK::Str, "The snap's ID, from the store when writing."),
+        nf(
+            "components",
+            NK::Map(&VS_COMPONENT),
+            "The snap's components the set constrains.",
+        ),
+    ],
+    short: false,
+    ask: "",
+};
+
+const MODEL_VSET: Entry = Entry {
+    what: "validation set",
+    fields: &[
+        nf("account-id", NK::Str, "The account the set belongs to. None: the brand's own."),
+        nf("name", NK::Str, "The validation set's name."),
+        nf("sequence", NK::Int, "Pin the set at this sequence. None: follow the latest."),
+        nf("mode", NK::Choice(&["enforce", "prefer-enforce"]), "enforce: the device must satisfy the set. prefer-enforce: it is enforced when the device can satisfy it."),
+    ],
+    short: false,
+    ask: "<account-id>/<name>, or a name alone for the brand's own",
+};
+
+const CONTROL_GROUP: Entry = Entry {
+    what: "group",
+    fields: &[
+        nf(
+            "operators",
+            NK::Words,
+            "The accounts allowed to manage the views (account IDs).",
+        ),
+        nf(
+            "authentications",
+            NK::Words,
+            "How an operator proves who they are: operator-key, store.",
+        ),
+        nf(
+            "views",
+            NK::Words,
+            "The views they may manage: <account-id>/<confdb>/<view>.",
+        ),
+    ],
+    short: false,
+    ask: "its operators (account IDs, with commas between them)",
+};
+
+const VIEW_RULE: Entry = Entry {
+    what: "rule",
+    fields: &[
+        nf(
+            "request",
+            NK::Str,
+            "The path a snap asks for. None: the storage path.",
+        ),
+        nf(
+            "storage",
+            NK::Str,
+            "The path in the storage the request maps to.",
+        ),
+        nf(
+            "access",
+            NK::Choice(&["read", "write", "read-write"]),
+            "What the rule allows. None: read-write.",
+        ),
+        nf(
+            "content",
+            NK::Doc,
+            "Rules nested under this one, for paths below it.",
+        ),
+    ],
+    short: false,
+    ask: "its storage path",
+};
+
+const SCHEMA_VIEW: Entry = Entry {
+    what: "view",
+    fields: &[
+        nf("summary", NK::Str, "What the view is for, in a line."),
+        nf(
+            "rules",
+            NK::Seq(&VIEW_RULE),
+            "The view's rules: which requests reach which storage.",
+        ),
+    ],
+    short: false,
+    ask: "its name",
+};
+
+/// Where a path leads in a type's lists.
+enum At {
+    List(NK, &'static Entry),
+    Entry(&'static Entry),
+    Field(&'static NField),
+}
+
+/// The lists of entries a type has, by header.
+fn root_list(ty: &str, root: &str) -> Option<NK> {
+    Some(match (ty, root) {
+        ("model", "validation-sets") => NK::Seq(&MODEL_VSET),
+        ("model", "snaps") => NK::Map(&MODEL_SNAP),
+        ("validation-set", "snaps") => NK::Map(&VS_SNAP),
+        ("confdb-control", "groups") => NK::Seq(&CONTROL_GROUP),
+        ("confdb-schema", "views") => NK::Map(&SCHEMA_VIEW),
+        _ => return None,
+    })
+}
+
+/// What the path names: a list, an entry or a key of one.
+fn at(ty: &str, path: &str) -> Option<At> {
+    let mut segs = path.split('.');
+    let mut cur = match root_list(ty, segs.next()?)? {
+        k @ (NK::Seq(e) | NK::Map(e)) => At::List(k, e),
+        _ => return None,
+    };
+    for seg in segs {
+        cur = match cur {
+            At::List(_, e) => At::Entry(e),
+            At::Entry(e) => {
+                let f = e.fields.iter().find(|f| f.key == seg)?;
+                match f.kind {
+                    k @ (NK::Seq(e2) | NK::Map(e2)) => At::List(k, e2),
+                    _ => At::Field(f),
+                }
+            }
+            At::Field(_) => return None,
+        };
+    }
+    Some(cur)
+}
+
+/// The path above this one.
+fn parent(path: &str) -> &str {
+    path.rsplit_once('.').map_or("", |(p, _)| p)
+}
+
+/// The last part of a path: a key, a name or an index.
+fn leaf(path: &str) -> &str {
+    path.rsplit_once('.').map_or(path, |(_, l)| l)
+}
+
+fn jget<'a>(v: &'a Value, segs: &[&str]) -> Option<&'a Value> {
+    let mut cur = v;
+    for s in segs {
+        cur = match cur {
+            Value::Array(a) => a.get(s.parse::<usize>().ok()?)?,
+            Value::Object(o) => o.get(*s)?,
+            _ => return None,
+        };
+    }
+    Some(cur)
+}
+
+/// Set (or with `None` remove) what `segs` names inside `v`, making the
+/// maps on the way; a list takes a new entry at its end.
+fn jset(v: &mut Value, segs: &[&str], new: Option<Value>) {
+    let Some((last, head)) = segs.split_last() else {
+        if let Some(n) = new {
+            *v = n;
+        }
+        return;
+    };
+    let mut cur = v;
+    for s in head {
+        if cur.is_null() {
+            *cur = Value::Object(Default::default());
+        }
+        cur = match cur {
+            Value::Array(a) => match s.parse::<usize>() {
+                Ok(i) if i < a.len() => &mut a[i],
+                _ => return,
+            },
+            Value::Object(o) => o.entry(s.to_string()).or_insert(Value::Null),
+            _ => return,
+        };
+    }
+    if cur.is_null() {
+        *cur = Value::Object(Default::default());
+    }
+    match (cur, new) {
+        (Value::Array(a), Some(n)) => match last.parse::<usize>() {
+            Ok(i) if i < a.len() => a[i] = n,
+            _ => a.push(n),
+        },
+        (Value::Array(a), None) => {
+            if let Some(i) = last.parse::<usize>().ok().filter(|i| *i < a.len()) {
+                a.remove(i);
+            }
+        }
+        (Value::Object(o), Some(n)) => {
+            o.insert(last.to_string(), n);
+        }
+        (Value::Object(o), None) => {
+            o.remove(*last);
+        }
+        _ => {}
+    }
+}
+
+fn empty(v: &Value) -> bool {
+    match v {
+        Value::Null => true,
+        Value::Array(a) => a.is_empty(),
+        Value::Object(o) => o.is_empty(),
+        _ => false,
+    }
+}
+
+impl Sheet {
+    /// The value at a nested path, as the draft holds it.
+    fn nget_raw(&self, path: &str) -> Option<Value> {
+        let segs: Vec<&str> = path.split('.').collect();
+        if segs[0] == "snaps" {
+            let s = self.draft.snap(segs.get(1)?)?;
+            let Some(field) = segs.get(2) else {
+                return Some(Value::Object(Default::default()));
+            };
+            let v = match s.get(field) {
+                Some(v) => Value::String(v.into()),
+                None => {
+                    let (_, j) = s.raw.iter().find(|(k, _)| k == field)?;
+                    serde_json::from_str(j).ok()?
+                }
+            };
+            return jget(&v, &segs[3..]).cloned();
+        }
+        let Some(HVal::X(j)) = self.draft.get(segs[0]) else {
+            return None;
+        };
+        let v: Value = serde_json::from_str(j).ok()?;
+        jget(&v, &segs[1..]).cloned()
+    }
+
+    fn nset_raw(&mut self, path: &str, new: Option<Value>) {
+        let segs: Vec<&str> = path.split('.').collect();
+        if segs[0] == "snaps" {
+            let (Some(name), Some(field)) = (segs.get(1), segs.get(2)) else {
+                return;
+            };
+            let Some(s) = self.draft.snap_mut(name) else {
+                return;
+            };
+            let mut v = match s.get(field) {
+                Some(v) => Value::String(v.into()),
+                None => s
+                    .raw
+                    .iter()
+                    .find(|(k, _)| k == field)
+                    .and_then(|(_, j)| serde_json::from_str(j).ok())
+                    .unwrap_or(Value::Null),
+            };
+            if segs.len() == 3 {
+                v = new.unwrap_or(Value::Null);
+            } else {
+                jset(&mut v, &segs[3..], new);
+            }
+            s.unset(field);
+            s.raw.retain(|(k, _)| k != field);
+            match v {
+                Value::String(t) => s.set(field, &t),
+                v if empty(&v) => {}
+                v => s.raw.push((field.to_string(), v.to_string())),
+            }
+            return;
+        }
+        let mut v = match self.draft.get(segs[0]) {
+            Some(HVal::X(j)) => serde_json::from_str(j).unwrap_or(Value::Null),
+            _ => Value::Null,
+        };
+        if v.is_null() {
+            v = match root_list(&self.draft.ty, segs[0]) {
+                Some(NK::Seq(_)) => Value::Array(Vec::new()),
+                _ => Value::Object(Default::default()),
+            };
+        }
+        if segs.len() == 1 {
+            v = new.unwrap_or(Value::Null);
+        } else {
+            jset(&mut v, &segs[1..], new);
+        }
+        // emptied: the header goes, unless the draft came with it empty
+        let kept = matches!(self.orig.get(segs[0]), Some(HVal::X(j)) if j == "[]" || j == "{}");
+        if empty(&v) && !kept {
+            self.draft.set(segs[0], None);
+        } else {
+            self.draft.set(segs[0], Some(HVal::X(v.to_string())));
+        }
+    }
+
+    /// Whether the entry at `path` may be a bare string for its presence.
+    fn short_at(&self, path: &str) -> bool {
+        matches!(at(self.ty(), path), Some(At::Entry(e)) if e.short)
+    }
+
+    /// The value at a nested path. A component written as its presence
+    /// alone has that presence.
+    fn nget(&self, path: &str) -> Option<Value> {
+        let up = parent(path);
+        if leaf(path) == "presence" && self.short_at(up) {
+            if let Some(Value::String(p)) = self.nget_raw(up) {
+                return Some(Value::String(p));
+            }
+        }
+        self.nget_raw(path)
+    }
+
+    /// Set, or with `None` remove, the value at a nested path. A component
+    /// stays its presence alone until it is given another key.
+    fn nset(&mut self, path: &str, new: Option<Value>) {
+        let (up, key) = (parent(path).to_string(), leaf(path).to_string());
+        if self.short_at(&up) {
+            match (self.nget_raw(&up), key.as_str(), &new) {
+                (Some(Value::String(_)) | None, "presence", Some(p)) => {
+                    return self.nset_raw(&up, Some(p.clone()));
+                }
+                (Some(Value::String(p)), _, Some(n)) => {
+                    let mut o = serde_json::Map::new();
+                    o.insert("presence".into(), Value::String(p));
+                    o.insert(key, n.clone());
+                    return self.nset_raw(&up, Some(Value::Object(o)));
+                }
+                (Some(Value::String(_)), _, None) => return,
+                _ => {}
+            }
+        }
+        self.nset_raw(path, new);
+    }
+
+    /// The entries of the list at `path`: indexes, or names.
+    fn entry_keys(&self, path: &str) -> Vec<String> {
+        if path == "snaps" {
+            return self.draft.snaps.iter().map(|s| s.name.clone()).collect();
+        }
+        match self.nget_raw(path) {
+            Some(Value::Array(a)) => (0..a.len()).map(|i| i.to_string()).collect(),
+            Some(Value::Object(o)) => o.keys().cloned().collect(),
+            _ => Vec::new(),
+        }
+    }
+
+    /// Whether a key of an entry is one this draft can have.
+    fn key_applies(&self, path: &str, key: &str) -> bool {
+        match (parent(path), key) {
+            // a classic snap: only in a classic model
+            ("snaps", "classic") => {
+                self.draft.scalar("classic") == Some("true")
+                    || self.nget(&format!("{path}.classic")).is_some()
+            }
+            _ => true,
+        }
+    }
+
+    /// The rows of the entry at `path`, when it is unfolded: its keys,
+    /// and under a key that is a list, that list's entries.
+    fn entry_rows(&self, path: &str, e: &'static Entry, rows: &mut Vec<Row>) {
+        if !self.fold.is_open(path) {
+            return;
+        }
+        for f in e.fields {
+            if !self.key_applies(path, f.key) {
+                continue;
+            }
+            let p = format!("{path}.{}", f.key);
+            match f.kind {
+                NK::Seq(e2) | NK::Map(e2) => {
+                    rows.push(Row::List(p.clone()));
+                    self.list_rows(&p, e2, rows);
+                }
+                _ => rows.push(Row::Field(p)),
+            }
+        }
+    }
+
+    /// The entries of the list at `path`, each with its rows.
+    fn list_rows(&self, path: &str, e: &'static Entry, rows: &mut Vec<Row>) {
+        for k in self.entry_keys(path) {
+            let p = format!("{path}.{k}");
+            rows.push(Row::Entry(p.clone()));
+            self.entry_rows(&p, e, rows);
+        }
+    }
+
+    /// The path a row's fold is kept under, for a row that has one.
+    fn fold_path(row: &Row) -> Option<String> {
+        match row {
+            Row::Snap(n) => Some(format!("snaps.{n}")),
+            Row::View(n) => Some(format!("views.{n}")),
+            Row::Entry(p) => Some(p.clone()),
+            _ => None,
+        }
+    }
+
+    fn row_of(path: &str) -> Row {
+        match path.split_once('.') {
+            Some(("snaps", n)) if !n.contains('.') => Row::Snap(n.into()),
+            Some(("views", n)) if !n.contains('.') => Row::View(n.into()),
+            _ => Row::Entry(path.into()),
+        }
+    }
+
+    fn select_row(&mut self, row: &Row) {
+        if let Some(i) = self.rows.iter().position(|r| r == row) {
+            self.state.select(Some(i));
+        }
+    }
+
+    /// `→`: the entry's keys as rows.
+    fn unfold(&mut self) {
+        if let Some(p) = self.selected_row().as_ref().and_then(Self::fold_path) {
+            self.fold.open(&p);
+            self.refresh();
+        }
+    }
+
+    /// `←`: fold the entry, from its row or from one of its keys.
+    fn fold_up(&mut self) {
+        let Some(row) = self.selected_row() else {
+            return;
+        };
+        let mut p = match (&row, Self::fold_path(&row)) {
+            (_, Some(p)) if self.fold.is_open(&p) => p,
+            (Row::Entry(p) | Row::Field(p) | Row::List(p), _) => parent(p).to_string(),
+            _ => return,
+        };
+        // from a key or a list under an entry: up to that entry
+        while !p.is_empty() && !matches!(at(self.ty(), &p), Some(At::Entry(_))) {
+            p = parent(&p).to_string();
+        }
+        if p.is_empty() {
+            return;
+        }
+        self.fold.close(&p);
+        self.refresh();
+        self.select_row(&Self::row_of(&p));
+    }
+
+    fn toggle(&mut self, path: &str) {
+        if self.fold.is_open(path) {
+            self.fold.close(path);
+        } else {
+            self.fold.open(path);
+        }
+        self.refresh();
+    }
+
+    /// An entry's row: what names it, and what else it says.
+    fn entry_label(&self, path: &str) -> (String, String) {
+        let v = self.nget_raw(path).unwrap_or(Value::Null);
+        let text = |k: &str| v.get(k).and_then(Value::as_str).unwrap_or("").to_string();
+        let words = |k: &str| {
+            v.get(k)
+                .and_then(Value::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_default()
+        };
+        match at(self.ty(), path) {
+            Some(At::Entry(e)) if e.what == "validation set" => {
+                let acct = match text("account-id") {
+                    a if a.is_empty() => "(the brand)".to_string(),
+                    a => a,
+                };
+                let seq = match text("sequence") {
+                    s if s.is_empty() => String::new(),
+                    s => format!(", sequence {s}"),
+                };
+                (
+                    format!("{acct}/{}", text("name")),
+                    format!("{}{seq}", text("mode")),
+                )
+            }
+            Some(At::Entry(e)) if e.what == "group" => {
+                let n = leaf(path).parse::<usize>().map_or(0, |i| i + 1);
+                let views = v.get("views").and_then(Value::as_array).map_or(0, Vec::len);
+                (
+                    format!("group {n}"),
+                    format!(
+                        "{}  ·  {views} view{}",
+                        words("operators"),
+                        if views == 1 { "" } else { "s" }
+                    ),
+                )
+            }
+            Some(At::Entry(e)) if e.what == "rule" => {
+                let storage = text("storage");
+                let request = match text("request") {
+                    r if r.is_empty() => storage.clone(),
+                    r => r,
+                };
+                let access = match text("access") {
+                    a if a.is_empty() => "read-write".to_string(),
+                    a => a,
+                };
+                (request, format!("→ {storage}  {access}"))
+            }
+            Some(At::Entry(e)) if e.short => {
+                let presence = self
+                    .nget(&format!("{path}.presence"))
+                    .and_then(|p| p.as_str().map(str::to_string))
+                    .unwrap_or_default();
+                (leaf(path).to_string(), presence)
+            }
+            _ => (leaf(path).to_string(), String::new()),
+        }
+    }
+
+    /// A key's value as its row shows it.
+    fn field_shown(&self, path: &str) -> Option<String> {
+        if leaf(path) == "@channel" {
+            let name = leaf(parent(path));
+            return self.pending.get(name).map(|ch| {
+                format!(
+                    "{} (its revision when writing)",
+                    if ch.is_empty() { "latest/stable" } else { ch }
+                )
+            });
+        }
+        match self.nget(path)? {
+            Value::String(s) => Some(s),
+            Value::Array(a) if a.iter().all(Value::is_string) => Some(
+                a.iter()
+                    .filter_map(Value::as_str)
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            Value::Array(a) => Some(format!(
+                "{} entr{}",
+                a.len(),
+                if a.len() == 1 { "y" } else { "ies" }
+            )),
+            Value::Object(o) => Some(format!(
+                "{} key{}",
+                o.len(),
+                if o.len() == 1 { "" } else { "s" }
+            )),
+            other => Some(other.to_string()),
+        }
+    }
+
+    /// The title of the list at `path`, with how many it holds.
+    fn list_title(&self, path: &str) -> String {
+        let n = self.entry_keys(path).len();
+        let name = match leaf(path) {
+            "validation-sets" => "Validation sets",
+            "groups" => "Groups",
+            "views" => "Views",
+            other => other,
+        };
+        format!("{name} ({n})")
+    }
+
+    fn nested_line(&self, row: &Row, spans: &mut Vec<Span<'static>>, width: usize) {
+        let t = self.t;
+        match row {
+            Row::List(p) if !p.contains('.') => {
+                spans.extend(widgets::section(
+                    &self.list_title(p),
+                    "a adds one",
+                    width.saturating_sub(3),
+                    t,
+                ));
+            }
+            Row::List(p) => {
+                let indent = 2 * p.matches('.').count();
+                spans.push(Span::raw(" ".repeat(indent)));
+                spans.push(Span::styled(self.list_title(p), t.heading()));
+                if self.entry_keys(p).is_empty() {
+                    spans.push(Span::styled("  a adds one", t.dim()));
+                }
+            }
+            Row::Entry(p) => {
+                let indent = 2 * p.matches('.').count();
+                spans.push(Span::raw(" ".repeat(indent.saturating_sub(2))));
+                spans.push(self.fold_mark(p));
+                let (name, rest) = self.entry_label(p);
+                let w = name.chars().count();
+                spans.push(Span::styled(name, t.accent()));
+                spans.push(Span::raw(
+                    " ".repeat(22usize.saturating_sub(indent + w) + 1),
+                ));
+                spans.push(Span::styled(rest, t.dim()));
+            }
+            Row::Field(p) => {
+                let indent = 2 * p.matches('.').count();
+                let key = leaf(p).trim_start_matches('@');
+                spans.push(Span::raw(" ".repeat(indent)));
+                spans.push(Span::styled(key.to_string(), t.accent()));
+                spans.push(Span::raw(
+                    " ".repeat(22usize.saturating_sub(indent + key.chars().count()) + 1),
+                ));
+                if let Mode::Edit(eh, input) = &self.mode {
+                    if eh.strip_prefix('/') == Some(p.as_str()) {
+                        spans.extend(input.spans(t));
+                        return;
+                    }
+                }
+                match self.field_shown(p) {
+                    Some(v) if !v.is_empty() => {
+                        let room = width.saturating_sub(indent + 26).max(8);
+                        let mut v: String = v.chars().take(room).collect();
+                        if v.chars().count() >= room {
+                            v.pop();
+                            v.push('…');
+                        }
+                        spans.push(Span::raw(v));
+                    }
+                    _ => spans.push(Span::styled(widgets::UNSET, t.dim())),
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn fold_mark(&self, path: &str) -> Span<'static> {
+        Span::styled(
+            if self.fold.is_open(path) {
+                "▾ "
+            } else {
+                "▸ "
+            },
+            self.t.dim(),
+        )
+    }
+
+    /// The pane's words for a nested row.
+    fn nested_detail(&self, row: &Row, lines: &mut Vec<Line<'static>>) -> String {
+        let t = self.t;
+        match row {
+            Row::List(p) => {
+                if let Some(At::List(_, e)) = at(self.ty(), p) {
+                    lines.push(Line::raw(format!(
+                        "a adds a {}: {}. Enter on one shows its keys; d removes it.",
+                        e.what, e.ask
+                    )));
+                }
+                leaf(p).to_string()
+            }
+            Row::Entry(p) => {
+                let what = match at(self.ty(), p) {
+                    Some(At::Entry(e)) => e.what,
+                    _ => "entry",
+                };
+                lines.push(Line::styled(
+                    "Enter (or →) shows its keys, ← folds them; d removes it.",
+                    t.dim(),
+                ));
+                format!("{what} {}", self.entry_label(p).0)
+            }
+            Row::Field(p) => {
+                if let Some(At::Field(f)) = at(self.ty(), p) {
+                    if let Some(v) = self.field_shown(p) {
+                        lines.push(Line::from(v));
+                        lines.push(Line::raw(""));
+                    }
+                    lines.push(Line::raw(f.about));
+                    let hint = match f.kind {
+                        NK::Words => "A comma-separated list.",
+                        NK::Doc => "Enter opens it in the editor, alone.",
+                        _ => "",
+                    };
+                    if !hint.is_empty() {
+                        lines.push(Line::styled(hint, t.dim()));
+                    }
+                }
+                leaf(p).trim_start_matches('@').to_string()
+            }
+            _ => String::new(),
+        }
+    }
+
+    /// Enter on a key of an entry.
+    fn open_field(&mut self, p: &str) {
+        let Some(At::Field(f)) = at(self.ty(), p) else {
+            return;
+        };
+        let key = format!("/{p}");
+        match f.kind {
+            NK::Channel => {
+                let name = leaf(parent(p)).to_string();
+                self.channel_menu(&name);
+            }
+            NK::Choice(values) => {
+                let mut m = Menu::new(
+                    f.key,
+                    Purpose::Pick(key),
+                    values
+                        .iter()
+                        .map(|v| (v.to_string(), v.to_string()))
+                        .collect(),
+                );
+                if let Some(Value::String(cur)) = self.nget(p) {
+                    m.select(&cur);
+                }
+                self.mode = Mode::Menu(Box::new(m));
+            }
+            NK::Doc => self.doc_edit = Some(p.to_string()),
+            _ => {
+                let cur = match self.nget(p) {
+                    Some(Value::String(s)) => s,
+                    Some(Value::Array(a)) => a
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .collect::<Vec<_>>()
+                        .join(", "),
+                    _ => String::new(),
+                };
+                self.mode = Mode::Edit(key, Input::new(&cur));
+            }
+        }
+    }
+
+    /// What follows a change under `p`: the store's remarks on it are
+    /// stale, and a validation set's snap given a revision isn't looked
+    /// up in a channel any more.
+    fn touched(&mut self, p: &str) {
+        let segs: Vec<&str> = p.split('.').collect();
+        if segs[0] == "snaps" {
+            if let Some(n) = segs.get(1) {
+                self.clear_store(&format!("snaps[{n}]"));
+                if self.ty() == "validation-set"
+                    && segs.get(2) == Some(&"revision")
+                    && segs.len() == 3
+                    && self.nget(p).is_some()
+                {
+                    self.pending.remove(*n);
+                }
+            }
+        } else {
+            self.clear_store(segs[0]);
+        }
+    }
+
+    /// A typed value for a key of an entry.
+    fn commit_field(&mut self, p: &str, v: &str) {
+        let Some(At::Field(f)) = at(self.ty(), p) else {
+            return;
+        };
+        let v = v.trim();
+        let new = match f.kind {
+            NK::Words => {
+                let l: Vec<Value> = v
+                    .split(',')
+                    .map(str::trim)
+                    .filter(|s| !s.is_empty())
+                    .map(|s| Value::String(s.into()))
+                    .collect();
+                (!l.is_empty()).then_some(Value::Array(l))
+            }
+            NK::Int if !v.is_empty() && !v.bytes().all(|b| b.is_ascii_digit()) => {
+                self.say(format!("{} takes a whole number, not '{v}'", f.key), true);
+                return;
+            }
+            _ => (!v.is_empty()).then(|| Value::String(v.into())),
+        };
+        self.nset(p, new);
+        self.touched(p);
+    }
+
+    /// The list `a` adds to from where the cursor is: the list itself,
+    /// or the one the entry or key under the cursor is in.
+    fn list_here(&self) -> Option<String> {
+        let mut p = match self.selected_row()? {
+            Row::List(p) => return Some(p),
+            Row::Entry(p) | Row::Field(p) => p,
+            Row::View(_) => return Some("views".into()),
+            _ => return None,
+        };
+        loop {
+            p = parent(&p).to_string();
+            if p.is_empty() {
+                return None;
+            }
+            if matches!(at(self.ty(), &p), Some(At::List(..))) {
+                return Some(p);
+            }
+        }
+    }
+
+    /// `a` in a list: ask what makes an entry of it.
+    fn add_entry(&mut self, list: &str) {
+        if list == "snaps" {
+            return self.add_snap();
+        }
+        let Some(At::List(_, e)) = at(self.ty(), list) else {
+            return;
+        };
+        let mut m = Menu::new(
+            &format!("add a {}: {}", e.what, e.ask),
+            Purpose::AddEntry(list.to_string()),
+            Vec::new(),
+        );
+        m.typed = true;
+        self.mode = Mode::Menu(Box::new(m));
+    }
+
+    /// The entry typed for the list at `list`: made, unfolded, selected.
+    fn make_entry(&mut self, list: &str, typed: &str) {
+        let Some(At::List(kind, e)) = at(self.ty(), list) else {
+            return;
+        };
+        let typed = typed.trim();
+        if typed.is_empty() {
+            return;
+        }
+        let words = |s: &str| -> Value {
+            Value::Array(
+                s.split(',')
+                    .map(str::trim)
+                    .filter(|w| !w.is_empty())
+                    .map(|w| Value::String(w.into()))
+                    .collect(),
+            )
+        };
+        let path = match kind {
+            NK::Map(_) => {
+                if !d::valid_snap_name(typed) {
+                    self.say(
+                        format!(
+                            "'{typed}' isn't a {} name: lowercase letters, digits and '-'",
+                            e.what
+                        ),
+                        true,
+                    );
+                    return;
+                }
+                let p = format!("{list}.{typed}");
+                if self.nget_raw(&p).is_some() {
+                    self.say(format!("there is a {} {typed} already", e.what), false);
+                } else if e.short {
+                    self.nset_raw(&p, Some(Value::String("required".into())));
+                } else {
+                    let mut o = serde_json::Map::new();
+                    if e.what == "view" {
+                        o.insert("rules".into(), Value::Array(Vec::new()));
+                    }
+                    self.nset_raw(&p, Some(Value::Object(o)));
+                }
+                p
+            }
+            _ => {
+                let mut o = serde_json::Map::new();
+                match e.what {
+                    "validation set" => {
+                        match typed.split_once('/') {
+                            Some((a, n)) => {
+                                o.insert("account-id".into(), Value::String(a.trim().into()));
+                                o.insert("name".into(), Value::String(n.trim().into()));
+                            }
+                            None => {
+                                o.insert("name".into(), Value::String(typed.into()));
+                            }
+                        }
+                        o.insert("mode".into(), Value::String("enforce".into()));
+                    }
+                    "group" => {
+                        o.insert("operators".into(), words(typed));
+                        o.insert("authentications".into(), words("operator-key"));
+                    }
+                    _ => {
+                        o.insert("storage".into(), Value::String(typed.into()));
+                    }
+                }
+                let i = self.entry_keys(list).len();
+                self.nset_raw(&format!("{list}.{i}"), Some(Value::Object(o)));
+                format!("{list}.{i}")
+            }
+        };
+        self.touched(&path);
+        self.fold.open(&path);
+        // a list under a folded entry: that entry shows it
+        self.fold.open(parent(list));
+        self.refresh();
+        self.select_row(&Self::row_of(&path));
+        // a validation set's mode is the one thing to choose
+        if e.what == "validation set" {
+            let mode = format!("{path}.mode");
+            self.select_row(&Row::Field(mode.clone()));
+            self.open_field(&mode);
+        }
+    }
+
+    /// `d` on a nested row: the entry, or the key's value.
+    fn remove_nested(&mut self, row: &Row) {
+        match row {
+            Row::Entry(p) => {
+                let (name, _) = self.entry_label(p);
+                self.nset_raw(p, None);
+                self.fold.removed(p);
+                self.touched(p);
+                self.refresh();
+                self.say(format!("removed {name}"), false);
+            }
+            Row::Field(p) if leaf(p) == "@channel" => {
+                let name = leaf(parent(p)).to_string();
+                self.pending.remove(&name);
+                self.refresh();
+            }
+            Row::Field(p) => {
+                if leaf(p) == "presence" && self.short_at(parent(p)) {
+                    self.say(
+                        "a component has a presence: d on the component removes it",
+                        false,
+                    );
+                    return;
+                }
+                self.nset(p, None);
+                self.touched(p);
+                self.refresh();
+            }
+            _ => {}
+        }
+    }
+
+    /// The editor on one value: a document (a schema's storage, a rule's
+    /// content) as JSON, taken back when it still is JSON.
+    fn run_doc_editor(&mut self, p: &str) {
+        let v = self
+            .nget_raw(p)
+            .unwrap_or_else(|| Value::Object(Default::default()));
+        let text = serde_json::to_string_pretty(&v).unwrap_or_default() + "\n";
+        let Some(back) = self.edit_file("sheet-edit-value.json", &text) else {
+            return;
+        };
+        match serde_json::from_slice::<Value>(&back) {
+            Ok(v) => {
+                self.nset_raw(p, (!empty(&v)).then_some(v));
+                self.touched(p);
+                self.refresh();
+                self.say(
+                    format!("{}: back from the editor, checked again", leaf(p)),
+                    false,
+                );
+            }
+            Err(e) => self.say(
+                format!("{}: not JSON ({e}) — kept as it was", leaf(p)),
+                true,
+            ),
+        }
     }
 }
 
@@ -3777,7 +5009,10 @@ mod tests {
         s.channels_cmd = Some(
             r#"f() { [ "$1 $2 $3" = "--arch arm64 pc" ] || exit 1; printf 'latest/stable\tarm64\t10\t1.0\t-\n26/edge\tarm64\t12\t2.0\t-\n'; }; f"#.into(),
         );
+        // Enter on the snap shows its keys; Enter on its channel picks
         select(&mut s, Row::Snap("pc".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(&mut s, Row::Field("snaps.pc.default-channel".into()));
         send(&mut s, &[key(KeyCode::Enter)]);
         wait_load(&mut s);
         let Mode::Menu(m) = &s.mode else {
@@ -5090,12 +6325,12 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
         assert!(!s.rows.contains(&Row::Header("views".into())));
         assert_eq!(s.blocking(), 0, "{:?}", s.problems);
         let out = screen(&mut s, 120, 30);
-        let setup = out.lines().find(|l| l.contains("view wifi-setup")).unwrap();
+        let setup = out.lines().find(|l| l.contains("wifi-setup")).unwrap();
         assert!(
             setup.contains("3 rules") && setup.contains("Set up Wi-Fi"),
             "{setup}"
         );
-        let state = out.lines().find(|l| l.contains("view wifi-state")).unwrap();
+        let state = out.lines().find(|l| l.contains("wifi-state")).unwrap();
         assert!(state.contains("1 rule"), "{state}");
         let storage = out
             .lines()
@@ -5103,6 +6338,358 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
             .unwrap();
         assert!(storage.contains("aliases, schema"), "{storage}");
         assert!(out.contains("remove view"), "the keys line: {out}");
+    }
+
+    const HELLO: &str = r#", {"name": "hello", "type": "app", "default-channel": "latest/stable", "id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ"}
+  ]"#;
+
+    /// MODEL with an app snap, hello.
+    fn with_hello() -> Sheet {
+        let i = MODEL.rfind("\n  ]").unwrap();
+        let j = format!("{}{HELLO}{}", &MODEL[..i], &MODEL[i + 4..]);
+        let mut s = sheet(&j);
+        s.draft.set_str("model", "kiosk");
+        s.refresh();
+        s
+    }
+
+    fn out(s: &Sheet) -> serde_json::Value {
+        serde_json::from_str(&s.output().unwrap()).unwrap()
+    }
+
+    #[test]
+    fn a_snap_unfolds_into_its_keys() {
+        let mut s = with_hello();
+        select(&mut s, Row::Snap("hello".into()));
+        assert!(!s.rows.contains(&Row::Field("snaps.hello.modes".into())));
+        send(&mut s, &[key(KeyCode::Right)]);
+        for k in ["default-channel", "presence", "type", "id", "modes"] {
+            assert!(
+                s.rows.contains(&Row::Field(format!("snaps.hello.{k}"))),
+                "{k}"
+            );
+        }
+        assert!(s.rows.contains(&Row::List("snaps.hello.components".into())));
+        // classic: only in a classic model
+        assert!(!s.rows.contains(&Row::Field("snaps.hello.classic".into())));
+        let shown = screen(&mut s, 100, 60);
+        assert!(
+            shown.contains("▾ hello") && shown.contains("▸ pc"),
+            "{shown}"
+        );
+        // its modes, typed
+        select(&mut s, Row::Field("snaps.hello.modes".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("run, recover\n"));
+        assert_eq!(
+            out(&s)["snaps"][4]["modes"],
+            serde_json::json!(["run", "recover"])
+        );
+        // id and type are shown and can be changed
+        select(&mut s, Row::Field("snaps.hello.type".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(&s.mode, Mode::Menu(m) if m.choices.len() == 6));
+        send(&mut s, &[key(KeyCode::Esc)]);
+        // ← from a key folds the snap and goes back to it
+        send(&mut s, &[key(KeyCode::Left)]);
+        assert_eq!(s.selected_row(), Some(Row::Snap("hello".into())));
+        assert!(!s.rows.contains(&Row::Field("snaps.hello.modes".into())));
+        // d on a key clears it
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(&mut s, Row::Field("snaps.hello.modes".into()));
+        send(&mut s, &keys("d"));
+        assert!(out(&s)["snaps"][4].get("modes").is_none());
+    }
+
+    #[test]
+    fn a_snaps_components() {
+        let mut s = with_hello();
+        select(&mut s, Row::Snap("hello".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(&mut s, Row::List("snaps.hello.components".into()));
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("extra\n"));
+        // written as its presence alone until it has another key
+        assert_eq!(
+            out(&s)["snaps"][4]["components"],
+            serde_json::json!({"extra": "required"})
+        );
+        assert_eq!(
+            s.selected_row(),
+            Some(Row::Entry("snaps.hello.components.extra".into()))
+        );
+        select(
+            &mut s,
+            Row::Field("snaps.hello.components.extra.presence".into()),
+        );
+        send(
+            &mut s,
+            &[key(KeyCode::Enter), key(KeyCode::Down), key(KeyCode::Enter)],
+        );
+        assert_eq!(out(&s)["snaps"][4]["components"]["extra"], "optional");
+        select(
+            &mut s,
+            Row::Field("snaps.hello.components.extra.modes".into()),
+        );
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("run\n"));
+        assert_eq!(
+            out(&s)["snaps"][4]["components"]["extra"],
+            serde_json::json!({"presence": "optional", "modes": ["run"]})
+        );
+        assert_eq!(
+            s.blocking(),
+            0,
+            "{:?}",
+            s.problems
+                .iter()
+                .map(|p| (&p.at, &p.msg))
+                .collect::<Vec<_>>()
+        );
+        // d on the component removes it, and the map with its last one
+        select(&mut s, Row::Entry("snaps.hello.components.extra".into()));
+        send(&mut s, &keys("d"));
+        assert!(out(&s)["snaps"][4].get("components").is_none());
+    }
+
+    #[test]
+    fn a_validation_set_in_a_model() {
+        let mut s = with_hello();
+        // the list is there with nothing in it
+        select(&mut s, Row::List("validation-sets".into()));
+        let shown = screen(&mut s, 100, 60);
+        assert!(shown.contains("Validation sets (0)"), "{shown}");
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("acme/base-set\n"));
+        // the mode is asked at once
+        let Mode::Menu(m) = &s.mode else {
+            panic!("no mode menu")
+        };
+        let ks: Vec<&str> = m.choices.iter().map(|(k, _)| k.as_str()).collect();
+        assert_eq!(ks, ["enforce", "prefer-enforce"]);
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert_eq!(
+            out(&s)["validation-sets"],
+            serde_json::json!([{"account-id": "acme", "name": "base-set", "mode": "enforce"}])
+        );
+        assert_eq!(
+            s.blocking(),
+            0,
+            "{:?}",
+            s.problems
+                .iter()
+                .map(|p| (&p.at, &p.msg))
+                .collect::<Vec<_>>()
+        );
+        // its keys are rows; a sequence pins it
+        select(&mut s, Row::Field("validation-sets.0.sequence".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("x\n"));
+        assert!(s
+            .message
+            .as_ref()
+            .is_some_and(|(m, _)| m.contains("whole number")));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("3\n"));
+        assert_eq!(out(&s)["validation-sets"][0]["sequence"], "3");
+        // a second, the brand's own; then d removes the first
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("other\n"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert_eq!(
+            out(&s)["validation-sets"][1],
+            serde_json::json!({"name": "other", "mode": "prefer-enforce"})
+        );
+        select(&mut s, Row::Entry("validation-sets.0".into()));
+        send(&mut s, &keys("d"));
+        assert_eq!(out(&s)["validation-sets"].as_array().unwrap().len(), 1);
+        send(&mut s, &keys("d"));
+        assert!(out(&s).get("validation-sets").is_none());
+        // read back from a draft that has them, keys in the usual order
+        let j = out(&with_hello()).to_string().replacen(
+            "\"snaps\"",
+            "\"validation-sets\":[{\"mode\":\"enforce\",\"name\":\"n\",\"account-id\":\"a\",\"sequence\":\"2\"}],\"snaps\"",
+            1,
+        );
+        let again = sheet(&j);
+        assert!(again.rows.contains(&Row::Entry("validation-sets.0".into())));
+        let text = again.output().unwrap();
+        let (a, n) = (
+            text.find("\"account-id\": \"a\"").unwrap(),
+            text.find("\"name\": \"n\"").unwrap(),
+        );
+        assert!(a < n, "{text}");
+    }
+
+    #[test]
+    fn a_pinned_revision() {
+        let vs = r#"{"type": "validation-set", "authority-id": "abc", "account-id": "abc", "series": "16",
+            "name": "set", "sequence": "1", "timestamp": "2026-12-01T10:00:00Z",
+            "snaps": [{"name": "hello", "id": "buPKUD3TKqCOgLEjjHx5kSiCpIs5cMuQ", "presence": "required", "revision": "29"}]}"#;
+        let mut s = sheet(vs);
+        // a snap added, its channel not picked
+        s.draft.snaps.push(Snap {
+            name: "other".into(),
+            fields: Vec::new(),
+            raw: Vec::new(),
+        });
+        s.pending.insert("other".into(), String::new());
+        s.refresh();
+        select(&mut s, Row::Snap("other".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(&mut s, Row::Field("snaps.other.revision".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("42\n"));
+        assert_eq!(s.draft.snap("other").unwrap().get("revision"), Some("42"));
+        assert!(!s.pending.contains_key("other"));
+        // sh looks its ID up, and no channel
+        assert!(
+            s.result().contains("snap\tother\t=42\tnew"),
+            "{}",
+            s.result()
+        );
+        // none: any revision
+        send(&mut s, &keys("d"));
+        assert_eq!(s.draft.snap("other").unwrap().get("revision"), None);
+        // a component of the set's snap, with its revision
+        select(&mut s, Row::Snap("hello".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(&mut s, Row::List("snaps.hello.components".into()));
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("extra\n"));
+        select(
+            &mut s,
+            Row::Field("snaps.hello.components.extra.revision".into()),
+        );
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("7\n"));
+        assert_eq!(
+            out(&s)["snaps"][0]["components"]["extra"],
+            serde_json::json!({"presence": "required", "revision": "7"})
+        );
+    }
+
+    #[test]
+    fn a_confdb_control_group() {
+        let c =
+            r#"{"type": "confdb-control", "brand-id": "acme", "model": "kiosk", "serial": "0001"}"#;
+        let mut s = sheet(c);
+        assert!(s.rows.contains(&Row::List("groups".into())));
+        assert!(!s.rows.contains(&Row::Header("groups".into())));
+        // the device signs it: no authority-id follows the brand
+        assert!(s.draft.get("authority-id").is_none());
+        select(&mut s, Row::List("groups".into()));
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("alice\n"));
+        assert_eq!(s.selected_row(), Some(Row::Entry("groups.0".into())));
+        select(&mut s, Row::Field("groups.0.views".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("acme/network/wifi-setup\n"));
+        assert_eq!(
+            out(&s)["groups"],
+            serde_json::json!([{"operators": ["alice"], "authentications": ["operator-key"], "views": ["acme/network/wifi-setup"]}])
+        );
+        assert_eq!(
+            s.blocking(),
+            0,
+            "{:?}",
+            s.problems
+                .iter()
+                .map(|p| (&p.at, &p.msg))
+                .collect::<Vec<_>>()
+        );
+        let shown = screen(&mut s, 110, 40);
+        assert!(
+            shown.contains("Groups (1)") && shown.contains("group 1"),
+            "{shown}"
+        );
+        // a problem in a group is marked on the group
+        select(&mut s, Row::Field("groups.0.authentications".into()));
+        send(&mut s, &keys("d"));
+        assert!(s.blocking() > 0);
+        let i = s
+            .rows
+            .iter()
+            .position(|r| *r == Row::Entry("groups.0".into()))
+            .unwrap();
+        assert!(
+            !s.row_problems(i).is_empty(),
+            "{:?}",
+            s.problems.iter().map(|p| &p.at).collect::<Vec<_>>()
+        );
+    }
+
+    #[test]
+    fn a_views_rules() {
+        let mut s = sheet(CONFDB);
+        assert!(s.rows.contains(&Row::List("views".into())));
+        select(&mut s, Row::View("wifi-state".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(s
+            .rows
+            .contains(&Row::Field("views.wifi-state.summary".into())));
+        assert!(s
+            .rows
+            .contains(&Row::Entry("views.wifi-state.rules.0".into())));
+        // a rule's keys
+        select(&mut s, Row::Entry("views.wifi-state.rules.0".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        select(
+            &mut s,
+            Row::Field("views.wifi-state.rules.0.request".into()),
+        );
+        send(&mut s, &[key(KeyCode::Enter)]);
+        send(&mut s, &keys("status-state\n"));
+        assert_eq!(
+            out(&s)["views"]["wifi-state"]["rules"][0]["request"],
+            "status-state"
+        );
+        select(&mut s, Row::Field("views.wifi-state.rules.0.access".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(&s.mode, Mode::Menu(m) if m.choices.len() == 3));
+        send(&mut s, &[key(KeyCode::Esc)]);
+        // a adds a rule from its storage path
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("wifi.ssid\n"));
+        assert_eq!(
+            out(&s)["views"]["wifi-state"]["rules"][1],
+            serde_json::json!({"storage": "wifi.ssid"})
+        );
+        // its content is a document: the editor, on that value alone
+        select(
+            &mut s,
+            Row::Field("views.wifi-state.rules.1.content".into()),
+        );
+        assert_eq!(s.key(key(KeyCode::Enter)), Flow::Suspend);
+        assert_eq!(
+            s.doc_edit.as_deref(),
+            Some("views.wifi-state.rules.1.content")
+        );
+        s.editor = r#"printf '[{"storage": "wifi.ssid.x"}]' >"#.into();
+        s.work = std::env::temp_dir();
+        s.suspended();
+        assert_eq!(
+            out(&s)["views"]["wifi-state"]["rules"][1]["content"],
+            serde_json::json!([{"storage": "wifi.ssid.x"}])
+        );
+        // storage too
+        select(&mut s, Row::Storage);
+        assert_eq!(s.key(key(KeyCode::Enter)), Flow::Suspend);
+        s.editor = r#"printf '{"schema": {"wifi": "any"}}' >"#.into();
+        s.suspended();
+        assert_eq!(
+            out(&s)["storage"],
+            serde_json::json!({"schema": {"wifi": "any"}})
+        );
+        // a view added by name
+        select(&mut s, Row::List("views".into()));
+        send(&mut s, &keys("a"));
+        send(&mut s, &keys("wifi-admin\n"));
+        assert!(s.rows.contains(&Row::View("wifi-admin".into())));
+        assert_eq!(
+            out(&s)["views"]["wifi-admin"],
+            serde_json::json!({"rules": []})
+        );
     }
 
     #[test]

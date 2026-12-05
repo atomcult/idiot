@@ -49,8 +49,9 @@ usage() {
 	echo >&2
 	help_heading "Sheet keys:"
 	help_option "↑↓ / k j" "Move (Ctrl-N/P or Alt-J/K: also in a menu that takes text)"
-	help_option "Enter" "Edit the value, or pick from its choices"
-	help_option "a / d" "On the snaps: add one (Enter on one picks its channel) / remove"
+	help_option "Enter" "Edit the value, pick from its choices, or unfold an entry"
+	help_option "← → / h l" "Fold and unfold an entry (a snap, a validation set, a group, a view)"
+	help_option "a / d" "On the snaps: add one / remove; on a list or an entry: add / remove an entry"
 	help_option "a / d" "On a header: add a header by name / clear it"
 	help_option "e" "Open the draft in \$VISUAL/\$EDITOR, then back"
 	help_option "w" "Write (not while there are errors)"
@@ -68,6 +69,19 @@ usage() {
 	say "fixed values opens a menu. A model's Authority delegation rows say who"
 	say "else may sign for its devices (serial-, system-user-, preseed-authority):"
 	say "none is the brand alone, and any account (*) is for system users only."
+	say "Enter on a snap unfolds it into a row for each of its keys: its channel"
+	say "first (Enter there picks one; a validation set's takes a revision"
+	say "typed, too), its presence, modes and components. A model's validation"
+	say "sets, a confdb-control's groups and a confdb-schema's views and their"
+	say "rules unfold the same way."
+	echo >&2
+	say "--set and --add also reach a key of an entry, by the path idiot"
+	say "assertion check names it with: 'snaps[hello].modes=run,recover',"
+	say "'snaps[hello].components[extra].presence=optional',"
+	say "'validation-sets[<account-id>/<name>].mode=enforce' (made when the"
+	say "model hasn't got it) and 'groups[0].operators=<id>' (confdb-control;"
+	say "the next number makes a group). A snap is added with --snap, never by"
+	say "a path. Quote them: the shell reads brackets."
 	echo >&2
 	say "A validation set is a new sequence (the store's latest plus one), or, when"
 	say "you choose it (the sheet's next row, or plain mode's question), a new"
@@ -299,6 +313,7 @@ main() {
 		;;
 	esac
 
+	as_apply_paths
 	if [ "${as_ui}" = sheet ]; then
 		as_sheet
 	else
