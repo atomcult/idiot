@@ -23,8 +23,8 @@ Notes from applying group 2 (2026-12-05): plain mode asks for the name, then arc
 
 ## 3. Shared sheet pieces
 
-- [ ] 3.1 Move `Load` and `Menu` from `ui/draft.rs` to a shared module in `tools/idiot-helper/src/ui/`, with no behaviour change. Verify every existing `ui::draft` test passes unchanged and `make check` is clean
-- [ ] 3.2 Commit: `refactor(helper): share the sheet's loader and menu`
+- [x] 3.1 Move `Load` and `Menu` from `ui/draft.rs` to a shared module in `tools/idiot-helper/src/ui/`, with no behaviour change. Verify every existing `ui::draft` test passes unchanged and `make check` is clean
+- [x] 3.2 Commit: `refactor(helper): share the sheet's loader and menu`
 
 ## 4. The definition sheet
 

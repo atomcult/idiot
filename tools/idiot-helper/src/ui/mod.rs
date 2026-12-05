@@ -13,6 +13,7 @@
 //! SIGINT/SIGTERM.
 
 mod draft;
+mod sheet;
 mod state;
 
 #[cfg(test)]
