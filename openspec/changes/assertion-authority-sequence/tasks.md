@@ -2,8 +2,8 @@
 
 ## 1. The sheet checks after every change
 
-- [ ] 1.1 Make the sheet's menu commit re-check the draft on every path out (design decision 4). Verify with a new `cargo test -p idiot-helper ui::draft`: a draft with a problem on `authority-id`, the `same as` choice, and the problem list is empty afterwards (the test fails before the fix)
-- [ ] 1.2 Run `make check`; commit: `fix(ui): check the draft after every menu choice`
+- [x] 1.1 Make the sheet's menu commit re-check the draft on every path out (design decision 4). Verify with a new `cargo test -p idiot-helper ui::draft`: a draft with a problem on `authority-id`, the `same as` choice, and the problem list is empty afterwards (the test fails before the fix)
+- [x] 1.2 Run `make check`; commit: `fix(ui): check the draft after every menu choice`
 
 ## 2. authority-id follows
 

@@ -2797,6 +2797,9 @@ impl Sheet {
                     return;
                 };
                 self.choose(*m);
+                // every choice, also one that returns early: never show
+                // a problem the draft no longer has
+                self.refresh();
             }
             _ => {}
         }
@@ -3933,6 +3936,26 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
         let said: String = text.lines.iter().map(|l| l.to_string()).collect();
         assert!(said.contains("abc"), "the pane gives the ID: {said}");
         assert!(s.output().unwrap().contains(r#""authority-id": "abc""#));
+    }
+
+    #[test]
+    fn a_menu_choice_checks_again() {
+        let mut s = account_sheet();
+        s.draft.set_str("authority-id", "zzz");
+        s.auth_linked = false;
+        s.refresh();
+        assert!(s.problems.iter().any(|p| p.at == "authority-id"));
+        select(&mut s, Row::Header("authority-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        wait_load(&mut s);
+        send(&mut s, &keys("same"));
+        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert!(s.auth_linked);
+        assert!(
+            !s.problems.iter().any(|p| p.at == "authority-id"),
+            "{:?}",
+            s.problems.iter().map(|p| &p.msg).collect::<Vec<_>>()
+        );
     }
 
     #[test]
