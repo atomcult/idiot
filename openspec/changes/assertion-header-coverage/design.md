@@ -200,3 +200,17 @@ components the sheet had just set; they are put back after the lookup.
 **A confdb-control has no authority.** The sheet gave a control an
 `authority-id` following its brand, as for the other types. A device
 signs a control, so the sheet now leaves it alone.
+
+**Integration.** `openspec validate --all` passes, `make snap` passes
+(with check-components), and `make bare-host` on `local:` gives 845
+passed, 0 failed. The idiot-helper in the snap is 2,247,201 bytes against
+2,144,801 after image-definition-coverage: 102,400 more (4.8%), for the
+header table, the nested-entry schema and the sheet's fold and doc
+editor. Three older bare-host checks expected what groups 2 and 3
+changed: a signed fixture model with no kernel (snapd requires one,
+asserts/model.go:1135, and edit no longer adds it), a base that isn't
+Canonical's refused (now taken, asking for its gadget), and keys
+counted from the bottom of a model whose last snap depends on whether
+the store has console-conf in 24/stable; the new unfold check makes a
+model of its own with `--no-snap console-conf` so its rows are known.
+

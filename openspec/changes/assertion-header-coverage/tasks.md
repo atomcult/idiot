@@ -38,6 +38,6 @@
 
 ## 6. Integration
 
-- [ ] 6.1 Run `openspec validate --all`, `make snap` and `make bare-host`; record the helper's size change in design.md. Verify all three pass
+- [x] 6.1 Run `openspec validate --all`, `make snap` and `make bare-host`; record the helper's size change in design.md. Verify all three pass
 - [ ] 6.2 With Lauren: edit a real signed model that delegates authority and one on a non-core base in the sheet, sign both with `snap sign`, and record in design.md whether snapd accepted them
-- [ ] 6.3 Commit: `docs(openspec): assertion-header-coverage findings`
+- [x] 6.3 Commit: `docs(openspec): assertion-header-coverage findings`
