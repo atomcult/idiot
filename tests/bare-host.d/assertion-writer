@@ -79,8 +79,9 @@ grep -q '"default-channel": "26/stable"' back26.json && grep -q '"grade": "signe
 	grep -q '"name": "hello"' back26.json && idiot assertion check back26.json 2>/dev/null &&
 	ok "assertion edit: core18 to core26 brings back the snaps list, looked up" ||
 	fail "assertion edit: core18 to core26: $(head -n 3 "${work}/err" | tr '\n' ' ')"
-fails "new: not a Canonical base" 'core16, core18, core20' \
-	new model --set model=kiosk --set brand-id=abcDEF123 --set base=bare --no-edit -o -
+# another base snap is taken, but nothing proposes its gadget
+fails "new: a base that isn't Canonical's needs its gadget given" 'no default gadget for amd64' \
+	new model --set model=kiosk --set brand-id=abcDEF123 --set base=bare --arch amd64 --no-edit -o -
 
 # Ubuntu Core vs classic models, and validation-set components (offline)
 sed '/"type": "model",/a\  "classic": "true",' kiosk.json >classic-nodist.json
@@ -295,10 +296,10 @@ drive "${work}/presence.tty" "new model --set brand-id=abcDEF123 --arch amd64 -o
 [ "${sheet_rc}" = 0 ] && [ "$(snapf presence.json console-conf presence)" = required ] &&
 	ok "assertion new (sheet): p on console-conf writes it required" ||
 	fail "assertion new (sheet) p: rc ${sheet_rc:-none}, presence '$(snapf presence.json console-conf presence 2>/dev/null)'"
-# Enter on a snap unfolds its keys: hello (the last snap of bh-opt-model),
-# its modes the fifth key down, typed and written
+# Enter on a snap unfolds its keys: hello (the snap above console-conf,
+# the last of bh-opt-model), its modes the fifth key down, typed and written
 drive "${work}/unfold.tty" "edit bh-opt-model.json -o unfold.json" \
-	'G' 'kkkkk' '\r' 'jjjjj' '\r' 'run,recover' '\r' 'w'
+	'G' 'kkkkkk' '\r' 'jjjjj' '\r' 'run,recover' '\r' 'w'
 [ "${sheet_rc}" = 0 ] &&
 	tr -d ' \n' <unfold.json | grep -q '"name":"hello"[^}]*"modes":\["run","recover"\]' &&
 	[ "$(snapf unfold.json hello presence)" = optional ] &&
@@ -321,7 +322,7 @@ drive "${work}/edit.tty" "edit kiosk.json" 'w'
 	fail "assertion edit (sheet): rc ${sheet_rc:-none}, $(screen_text "${work}/edit.tty" | tail -c 300)"
 # a signed-looking model (headers, a blank line, a dummy signature): edit
 # reads the draft it was signed from and never writes to it
-printf 'type: model\nauthority-id: abc\nseries: 16\nbrand-id: abc\nmodel: gadget-x\narchitecture: amd64\nbase: core24\ngrade: signed\nrevision: 4\ntimestamp: 2026-01-01T00:00:00Z\nsnaps:\n  -\n    name: pc\n    id: UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH\n    type: gadget\n    default-channel: 24/stable\nsign-key-sha3-384: abc\n\nAcLBUgQAAQoABgUC\n' >gadget-x.model
+printf 'type: model\nauthority-id: abc\nseries: 16\nbrand-id: abc\nmodel: gadget-x\narchitecture: amd64\nbase: core24\ngrade: signed\nrevision: 4\ntimestamp: 2026-01-01T00:00:00Z\nsnaps:\n  -\n    name: pc\n    id: UqFziVZDHLSyO3TqSWgNBoAdHbLI4dAH\n    type: gadget\n    default-channel: 24/stable\n  -\n    name: pc-kernel\n    id: pYVQrBcKmBa0mZ4CCN7ExT6jH8rY1hza\n    type: kernel\n    default-channel: 24/stable\nsign-key-sha3-384: abc\n\nAcLBUgQAAQoABgUC\n' >gadget-x.model
 cp gadget-x.model gadget-x.orig
 idiot assertion edit gadget-x.model --no-edit 2>"${work}/err" </dev/null
 grep -q '"revision": "5"' gadget-x.json && ! grep -q sign-key gadget-x.json &&
