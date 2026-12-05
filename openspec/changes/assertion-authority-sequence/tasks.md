@@ -24,5 +24,5 @@
 
 ## 4. Integration
 
-- [ ] 4.1 Add to `tests/bare-host.d/` (the assertion checks): a new model with no credential and `--set brand-id` has that `authority-id`; a differing authority passes `assertion check` with a warning. Verify `make bare-host` passes
+- [x] 4.1 Add to `tests/bare-host.d/` (the assertion checks): a new model with no credential and `--set brand-id` has that `authority-id`; a differing authority passes `assertion check` with a warning. Verify `make bare-host` passes
 - [ ] 4.2 Run `openspec validate --all`; with Lauren, open `idiot assertion new model` and `new validation-set` on a terminal against the real store and confirm the authority row and the sequence row read right
