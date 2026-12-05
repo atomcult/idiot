@@ -64,6 +64,327 @@ const TYPES: &[&str] = &[
 ];
 const TYPES_TEXT: &str = "model, system-user, validation-set, confdb-schema or confdb-control";
 
+// ---- each type's headers ------------------------------------------------------
+
+/// How a header's value is written and edited.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum HKind {
+    Str,
+    /// A whole number (written, as every scalar, as a string).
+    Int,
+    /// A list of strings.
+    List,
+    /// `true` or `false`.
+    Bool,
+    /// One of these values.
+    Choice(&'static [&'static str]),
+    /// An account ID.
+    Account,
+    /// A list of account IDs; with `star`, or the one string `*`.
+    Accounts {
+        star: bool,
+    },
+    /// An RFC 3339 time.
+    Time,
+    /// Entries with keys of their own (`snaps`, `groups`, `views`).
+    Entries,
+    /// JSON kept as it is, edited as a document (a confdb schema's storage).
+    Doc,
+}
+
+/// When a header applies to a draft.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum When {
+    Always,
+    /// A classic model.
+    Classic,
+    /// A model in the old format (core16, core18: no `snaps`).
+    Old,
+    /// A model that lists its `snaps`.
+    New,
+}
+
+/// A header snapd reads for a type. Read from snapd's `asserts/`
+/// (model.go, system_user.go, validation_set.go, confdb.go) at 4a9ec98632.
+#[derive(Debug)]
+pub struct Header {
+    pub name: &'static str,
+    pub kind: HKind,
+    pub when: When,
+    /// snapd refuses the assertion without it (where it applies).
+    pub required: bool,
+    /// The lowest assertion format that has it.
+    pub format: u8,
+    /// idiot settles it when writing: not for the user to set.
+    pub filled: bool,
+    /// What it is for, for the sheet's pane.
+    pub about: &'static str,
+}
+
+const fn hd(name: &'static str, kind: HKind, required: bool, about: &'static str) -> Header {
+    Header {
+        name,
+        kind,
+        when: When::Always,
+        required,
+        format: 0,
+        filled: false,
+        about,
+    }
+}
+
+const fn hd_when(
+    name: &'static str,
+    kind: HKind,
+    when: When,
+    required: bool,
+    about: &'static str,
+) -> Header {
+    Header {
+        name,
+        kind,
+        when,
+        required,
+        format: 0,
+        filled: false,
+        about,
+    }
+}
+
+const fn hd_format(name: &'static str, kind: HKind, format: u8, about: &'static str) -> Header {
+    Header {
+        name,
+        kind,
+        when: When::Always,
+        required: false,
+        format,
+        filled: false,
+        about,
+    }
+}
+
+const fn hd_filled(name: &'static str, kind: HKind, about: &'static str) -> Header {
+    Header {
+        name,
+        kind,
+        when: When::Always,
+        required: false,
+        format: 0,
+        filled: true,
+        about,
+    }
+}
+
+pub const GRADES: &[&str] = &["dangerous", "signed", "secured"];
+pub const STORAGE_SAFETIES: &[&str] = &["encrypted", "prefer-encrypted", "prefer-unencrypted"];
+pub const USER_PRESENCES: &[&str] = &["until-expiration"];
+
+const AUTHORITY: &str = "The account that signs the assertion.";
+const REVISION: &str = "The assertion's revision: a higher one replaces what was signed before.";
+const SERIES: &str = "The assertion's series: always 16.";
+const TIMESTAMP: &str = "When the assertion is made: the key that signs it must be valid then.";
+
+use HKind::{Account, Accounts, Bool, Choice, Doc, Entries, Int, List, Str, Time};
+
+const MODEL: &[Header] = &[
+    hd("model", Str, true, "The model's name: with the brand, it says which kind of device this is."),
+    hd("display-name", Str, false, "The model's name for people."),
+    hd("brand-id", Account, true, "The account ID of the brand the model belongs to."),
+    hd("authority-id", Account, true, AUTHORITY),
+    hd("architecture", Str, true, "The architecture of the model's devices."),
+    hd("classic", Bool, false, "Ubuntu Core, or classic Ubuntu with a model."),
+    hd_when("distribution", Str, When::Classic, false, "The classic model's distribution, such as ubuntu."),
+    hd("base", Str, true, "The base snap the system runs on. From core20 on, a model lists its snaps."),
+    hd_when("gadget", Str, When::Old, true, "The gadget snap (a model before core20 names it here)."),
+    hd_when("kernel", Str, When::Old, true, "The kernel snap (a model before core20 names it here)."),
+    hd_when("required-snaps", List, When::Old, false, "Snaps the device must have (a model before core20 lists them here)."),
+    hd_when("grade", Choice(GRADES), When::New, true, "dangerous allows unsigned snaps; signed needs every snap signed; secured also needs secure boot and an encrypted disk."),
+    hd_when("storage-safety", Choice(STORAGE_SAFETIES), When::New, false, "Whether the device's disk is encrypted: always (encrypted), when the device can (prefer-encrypted), or not unless asked (prefer-unencrypted). A secured model takes encrypted only."),
+    hd("store", Str, false, "The ID of the brand store the devices use: the global store when left out."),
+    hd("serial-authority", Accounts { star: false }, false, "Accounts besides the brand whose serial assertions the model's devices accept."),
+    hd("system-user-authority", Accounts { star: true }, false, "Accounts besides the brand whose system-user assertions the model's devices accept, or any account (*)."),
+    hd("preseed-authority", Accounts { star: false }, false, "Accounts besides the brand that may sign the preseed of the model's images."),
+    hd("validation-sets", Entries, false, "Validation sets the model's devices follow."),
+    hd_when("snaps", Entries, When::New, false, "The snaps the model's devices have."),
+    hd("revision", Int, false, REVISION),
+    hd("series", Str, true, SERIES),
+    hd_filled("timestamp", Time, TIMESTAMP),
+];
+
+const SYSTEM_USER: &[Header] = &[
+    hd(
+        "email",
+        Str,
+        true,
+        "The user's email address: a device finds the assertion by it.",
+    ),
+    hd(
+        "username",
+        Str,
+        true,
+        "The login name of the account made on the device.",
+    ),
+    hd("name", Str, false, "The user's full name."),
+    hd(
+        "brand-id",
+        Account,
+        true,
+        "The account ID of the brand whose devices take this user.",
+    ),
+    hd("authority-id", Account, true, AUTHORITY),
+    hd(
+        "models",
+        List,
+        false,
+        "The brand's models whose devices take this user.",
+    ),
+    hd_format(
+        "serials",
+        List,
+        1,
+        "The serials of the devices that take this user: with exactly one model.",
+    ),
+    hd(
+        "ssh-keys",
+        List,
+        false,
+        "Public SSH keys the user may log in with.",
+    ),
+    hd(
+        "password",
+        Str,
+        false,
+        "A password for the user: only its hash is written.",
+    ),
+    hd(
+        "force-password-change",
+        Bool,
+        false,
+        "Whether the user must change the password at the first login: needs a password.",
+    ),
+    hd(
+        "since",
+        Time,
+        true,
+        "A device makes the user from this time on.",
+    ),
+    hd(
+        "until",
+        Time,
+        true,
+        "A device makes the user up to this time, and not after.",
+    ),
+    hd_format(
+        "user-presence",
+        Choice(USER_PRESENCES),
+        2,
+        "until-expiration: the user's account on the device expires at until.",
+    ),
+    hd("series", List, true, SERIES),
+    hd_filled(
+        "format",
+        Int,
+        "The assertion's format: the lowest that has what its headers need.",
+    ),
+    hd("revision", Int, false, REVISION),
+];
+
+const VALIDATION_SET: &[Header] = &[
+    hd(
+        "account-id",
+        Account,
+        true,
+        "The account the validation set belongs to.",
+    ),
+    hd("authority-id", Account, true, AUTHORITY),
+    hd(
+        "name",
+        Str,
+        true,
+        "The set's name: with the account, how it is referred to.",
+    ),
+    hd(
+        "sequence",
+        Int,
+        true,
+        "The set's sequence: a device may be pinned at one, and a higher one follows it.",
+    ),
+    hd("snaps", Entries, true, "The snaps the set is about."),
+    hd("revision", Int, false, REVISION),
+    hd("series", Str, true, SERIES),
+    hd_filled("timestamp", Time, TIMESTAMP),
+];
+
+const CONFDB_SCHEMA: &[Header] = &[
+    hd(
+        "account-id",
+        Account,
+        true,
+        "The account the schema belongs to.",
+    ),
+    hd("authority-id", Account, true, AUTHORITY),
+    hd(
+        "name",
+        Str,
+        true,
+        "The schema's name: with the account, how it is referred to.",
+    ),
+    hd(
+        "summary",
+        Str,
+        false,
+        "A line saying what the schema is for.",
+    ),
+    hd(
+        "views",
+        Entries,
+        true,
+        "The views: what each lets be read and written, and where in the storage.",
+    ),
+    hd(
+        "storage",
+        Doc,
+        true,
+        "The storage's schema: the shape of what the confdb holds.",
+    ),
+    hd("revision", Int, false, REVISION),
+    hd_filled("timestamp", Time, TIMESTAMP),
+];
+
+const CONFDB_CONTROL: &[Header] = &[
+    hd(
+        "brand-id",
+        Account,
+        true,
+        "The brand of the device that delegates.",
+    ),
+    hd("model", Str, true, "The device's model."),
+    hd("serial", Str, true, "The device's serial."),
+    hd(
+        "groups",
+        Entries,
+        false,
+        "Who may manage which views on the device, and how they prove who they are.",
+    ),
+    hd("revision", Int, false, REVISION),
+];
+
+/// The headers of a type, in the order the sheet shows them.
+pub fn headers(ty: &str) -> &'static [Header] {
+    match ty {
+        "model" => MODEL,
+        "system-user" => SYSTEM_USER,
+        "validation-set" => VALIDATION_SET,
+        "confdb-schema" => CONFDB_SCHEMA,
+        "confdb-control" => CONFDB_CONTROL,
+        _ => &[],
+    }
+}
+
+pub fn header(ty: &str, name: &str) -> Option<&'static Header> {
+    headers(ty).iter().find(|h| h.name == name)
+}
+
 pub fn run(args: &[String]) -> u8 {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     let res = match a.as_slice() {
@@ -1398,9 +1719,14 @@ fn check_system_user(o: &Map<String, Value>, r: &mut Report) {
     let format = s(o, "format")
         .and_then(|f| f.parse::<u32>().ok())
         .unwrap_or(0);
+    // the format a header needs, as the table has it
+    let needs = |h: &str| header("system-user", h).map_or(0, |h| u32::from(h.format));
     if !serials.is_empty() {
-        if format < 1 {
-            r.error("format", "must be at least 1 with serials");
+        if format < needs("serials") {
+            r.error(
+                "format",
+                format!("must be at least {} with serials", needs("serials")),
+            );
         }
         if models.len() != 1 {
             r.error("serials", "needs exactly one model in models");
@@ -1444,8 +1770,14 @@ fn check_system_user(o: &Map<String, Value>, r: &mut Report) {
         }
     }
     if let Some(p) = s(o, "user-presence") {
-        if format < 2 {
-            r.error("format", "must be at least 2 with user-presence");
+        if format < needs("user-presence") {
+            r.error(
+                "format",
+                format!(
+                    "must be at least {} with user-presence",
+                    needs("user-presence")
+                ),
+            );
         }
         if p != "until-expiration" {
             r.error(
@@ -1813,6 +2145,32 @@ mod tests {
 
     fn obj(v: Value) -> Map<String, Value> {
         v.as_object().unwrap().clone()
+    }
+
+    /// The headers of the audit's tables (snapd's asserts/ at
+    /// 4a9ec98632): every one has a row, described.
+    #[test]
+    fn every_audited_header_is_in_the_table() {
+        let audited = [
+            ("model", "model brand-id authority-id display-name architecture classic distribution base grade storage-safety store gadget kernel required-snaps serial-authority system-user-authority preseed-authority validation-sets snaps revision series timestamp"),
+            ("system-user", "brand-id authority-id email username name series models serials user-presence password force-password-change ssh-keys since until format revision"),
+            ("validation-set", "account-id authority-id name sequence snaps revision series timestamp"),
+            ("confdb-schema", "account-id authority-id name summary views storage revision timestamp"),
+            ("confdb-control", "brand-id model serial groups"),
+        ];
+        for (ty, names) in audited {
+            for n in names.split(' ') {
+                let h = header(ty, n).unwrap_or_else(|| panic!("{ty}: no {n}"));
+                assert!(!h.about.is_empty(), "{ty} {n}");
+            }
+        }
+        assert_eq!(header("system-user", "serials").map(|h| h.format), Some(1));
+        assert_eq!(
+            header("system-user", "user-presence").map(|h| h.format),
+            Some(2)
+        );
+        assert!(header("confdb-control", "authority-id").is_none());
+        assert!(header("model", "colour").is_none());
     }
 
     #[test]

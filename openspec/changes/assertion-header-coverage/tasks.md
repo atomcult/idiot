@@ -2,8 +2,8 @@
 
 ## 1. The header table
 
-- [ ] 1.1 Add the per-type header table to `tools/idiot-helper/src/draft.rs` (name, kind, when it applies, required, format needed, description) from snapd's `asserts/` at the audited commit, and make `template`, `required`, `is_list`, `read_only` and `describe` in `ui/draft.rs` read it. Verify with a unit test that every header in the audit's five tables has a row, and that the existing sheet tests pass unchanged
-- [ ] 1.2 Run `make check` and `make test`; commit: `refactor(assertion): one table for each type's headers`
+- [x] 1.1 Add the per-type header table to `tools/idiot-helper/src/draft.rs` (name, kind, when it applies, required, format needed, description) from snapd's `asserts/` at the audited commit, and make `template`, `required`, `is_list`, `read_only` and `describe` in `ui/draft.rs` read it. Verify with a unit test that every header in the audit's five tables has a row, and that the existing sheet tests pass unchanged
+- [x] 1.2 Run `make check` and `make test`; commit: `refactor(assertion): one table for each type's headers`
 
 ## 2. Kept as read
 

@@ -255,148 +255,71 @@ type Stash = (Vec<(String, HVal)>, Vec<Snap>);
 
 // ---- what each type shows ---------------------------------------------------
 
-/// The rows a type always shows, in order. `@kind`, `@password` and
-/// `@next` are the sheet's own (the model's kind, whether to set a
-/// password, a validation set's next revision or sequence).
-fn template(ty: &str) -> &'static [&'static str] {
-    match ty {
-        "model" => &[
-            "model",
-            "display-name",
-            "brand-id",
-            "authority-id",
-            "architecture",
-            "@kind",
-            "distribution",
-            "base",
-            "gadget",
-            "kernel",
-            "required-snaps",
-            "grade",
-            "store",
-            "revision",
-            "series",
-            "timestamp",
-        ],
-        "system-user" => &[
-            "email",
-            "username",
-            "name",
-            "brand-id",
-            "authority-id",
-            "models",
-            "ssh-keys",
-            "@password",
-            "since",
-            "until",
-            "series",
-            "format",
-            "revision",
-        ],
-        "confdb-control" => &["brand-id", "model", "serial", "groups"],
-        "confdb-schema" => &[
-            "account-id",
-            "authority-id",
-            "name",
-            "summary",
-            "revision",
-            "timestamp",
-        ],
-        _ => &[
-            "account-id",
-            "authority-id",
-            "name",
-            "@next",
-            "sequence",
-            "revision",
-            "series",
-            "timestamp",
-        ],
+/// Headers of the table the sheet gives a row only when the draft has
+/// them, or no header row at all (entries have rows of their own).
+const UNLISTED: &[&str] = &[
+    "storage-safety",
+    "serial-authority",
+    "system-user-authority",
+    "preseed-authority",
+    "serials",
+    "force-password-change",
+    "user-presence",
+    "validation-sets",
+    "snaps",
+    "views",
+    "storage",
+];
+
+/// The rows a type always shows, in order: its headers
+/// ([`d::headers`]), with `@kind`, `@password` and `@next` the sheet's
+/// own (the model's kind for `classic`, whether to set a password for
+/// `password`, a validation set's next revision or sequence before its
+/// `sequence`).
+fn template(ty: &str) -> Vec<&'static str> {
+    let mut rows = Vec::new();
+    for h in d::headers(ty) {
+        match h.name {
+            n if UNLISTED.contains(&n) => {}
+            // a confdb-control's revision: only when it has one
+            "revision" if ty == "confdb-control" => {}
+            "classic" => rows.push("@kind"),
+            "password" => rows.push("@password"),
+            "sequence" => rows.extend(["@next", "sequence"]),
+            n => rows.push(n),
+        }
     }
+    rows
 }
 
 /// What a header is for, in a line or two: the pane beside the rows says
 /// it. Empty for one the sheet has nothing to add to.
 fn describe(ty: &str, h: &str) -> &'static str {
-    match (ty, h) {
-        ("model", "model") => "The model's name: with the brand, it says which kind of device this is.",
-        ("model", "display-name") => "The model's name for people.",
-        ("model", "brand-id") => "The account ID of the brand the model belongs to.",
-        ("system-user", "brand-id") => "The account ID of the brand whose devices take this user.",
-        (_, "authority-id") => "The account that signs the assertion.",
-        ("model", "architecture") => "The architecture of the model's devices.",
-        ("model", "@kind") => "Ubuntu Core, or classic Ubuntu with a model.",
-        ("model", "distribution") => "The classic model's distribution, such as ubuntu.",
-        ("model", "base") => "The base snap the system runs on. From core20 on, a model lists its snaps.",
-        ("model", "gadget") => "The gadget snap (a model before core20 names it here).",
-        ("model", "kernel") => "The kernel snap (a model before core20 names it here).",
-        ("model", "required-snaps") => "Snaps the device must have (a model before core20 lists them here).",
-        ("model", "grade") => "dangerous allows unsigned snaps; signed needs every snap signed; secured also needs secure boot and an encrypted disk.",
-        ("model", "store") => "The ID of the brand store the devices use: the global store when left out.",
-        (_, "revision") => "The assertion's revision: a higher one replaces what was signed before.",
-        (_, "series") => "The assertion's series: always 16.",
-        (_, "timestamp") => "When the assertion is made: the key that signs it must be valid then.",
-        ("system-user", "email") => "The user's email address: a device finds the assertion by it.",
-        ("system-user", "username") => "The login name of the account made on the device.",
-        ("system-user", "name") => "The user's full name.",
-        ("system-user", "models") => "The brand's models whose devices take this user.",
-        ("system-user", "ssh-keys") => "Public SSH keys the user may log in with.",
-        ("system-user", "@password") => "A password for the user: only its hash is written.",
-        ("system-user", "since") => "A device makes the user from this time on.",
-        ("system-user", "until") => "A device makes the user up to this time, and not after.",
-        ("validation-set", "account-id") => "The account the validation set belongs to.",
-        ("validation-set", "name") => "The set's name: with the account, how it is referred to.",
-        ("validation-set", "sequence") => "The set's sequence: a device may be pinned at one, and a higher one follows it.",
-        ("confdb-schema", "account-id") => "The account the schema belongs to.",
-        ("confdb-schema", "name") => "The schema's name: with the account, how it is referred to.",
-        ("confdb-schema", "summary") => "A line saying what the schema is for.",
-        _ => "",
-    }
+    let name = match h {
+        "@kind" => "classic",
+        "@password" => "password",
+        n => n,
+    };
+    d::header(ty, name).map_or("", |h| h.about)
 }
 
+/// Whether the sheet marks the header as one the assertion can't be
+/// without (where it applies: `required_here`).
 fn required(ty: &str, h: &str) -> bool {
-    match ty {
-        "model" => matches!(
-            h,
-            "model"
-                | "brand-id"
-                | "authority-id"
-                | "architecture"
-                | "base"
-                | "gadget"
-                | "kernel"
-                | "grade"
-                | "series"
-        ),
-        "system-user" => matches!(
-            h,
-            "email" | "username" | "brand-id" | "authority-id" | "since" | "until" | "series"
-        ),
-        "confdb-schema" => matches!(h, "account-id" | "authority-id" | "name"),
-        "confdb-control" => matches!(h, "brand-id" | "model" | "serial"),
-        _ => matches!(
-            h,
-            "account-id" | "authority-id" | "name" | "sequence" | "series"
-        ),
-    }
+    d::header(ty, h)
+        .is_some_and(|h| h.required && !matches!(h.kind, d::HKind::Entries | d::HKind::Doc))
 }
 
 /// Headers holding a time, shown for a person (`Fri 4 Dec 2026, 09:00 UTC`).
-fn is_time(h: &str) -> bool {
-    matches!(h, "since" | "until" | "timestamp")
+fn is_time(ty: &str, h: &str) -> bool {
+    d::header(ty, h).is_some_and(|h| h.kind == d::HKind::Time)
 }
 
 /// Headers the sheet edits as a comma-separated list.
-fn is_list(h: &str) -> bool {
-    matches!(
-        h,
-        "models"
-            | "ssh-keys"
-            | "serials"
-            | "system-user-authority"
-            | "serial-authority"
-            | "required-snaps"
-    )
+fn is_list(ty: &str, h: &str) -> bool {
+    h != "series"
+        && d::header(ty, h)
+            .is_some_and(|h| matches!(h.kind, d::HKind::List | d::HKind::Accounts { .. }))
 }
 
 /// The bases a model can have (Canonical's), newest first.
@@ -774,13 +697,19 @@ impl Sheet {
         let mut rows: Vec<Row> = Vec::new();
         let classic = self.draft.scalar("classic") == Some("true");
         let old = self.old_format();
-        for h in template(&ty) {
+        for h in &template(&ty) {
+            // one that doesn't apply to the draft as it stands: only
+            // while the draft has it
+            let applies = match d::header(&ty, h).map(|h| h.when) {
+                Some(d::When::Classic) => classic,
+                Some(d::When::Old) => old,
+                Some(d::When::New) => !old,
+                _ => true,
+            };
+            if !applies && self.draft.get(h).is_none() {
+                continue;
+            }
             match *h {
-                "distribution" if !classic && self.draft.get(h).is_none() => continue,
-                "gadget" | "kernel" | "required-snaps" if !old && self.draft.get(h).is_none() => {
-                    continue
-                }
-                "grade" if old && self.draft.get(h).is_none() => continue,
                 "@next" if !self.choices.contains_key("next") => continue,
                 // shown when there is one (the global store has none)
                 "store" if self.draft.get(h).is_none() && !self.given.contains(*h) => continue,
@@ -913,7 +842,8 @@ impl Sheet {
     fn read_only(&self, h: &str) -> bool {
         let next = self.choices.contains_key("next");
         match h {
-            "timestamp" | "format" => true,
+            // what idiot settles when writing
+            _ if d::header(self.ty(), h).is_some_and(|h| h.filled) => true,
             // always 16: one that isn't can be put right
             "series" => self.series_is_16(),
             "sequence" if self.ty() == "validation-set" => {
@@ -1069,7 +999,7 @@ impl Sheet {
             // settled when writing: the draft's numbers are only for now
             "sequence" | "revision" if self.next_unsettled() => None,
             _ => match self.draft.get(h)? {
-                HVal::S(s) if is_time(h) => {
+                HVal::S(s) if is_time(self.ty(), h) => {
                     Some(d::parse_when(s).map_or_else(|| s.clone(), d::fmt_human))
                 }
                 HVal::S(s) => Some(s.clone()),
@@ -1572,7 +1502,7 @@ impl Sheet {
                     Some(v) if !v.is_empty() => {
                         // a time too long for the row: the short form
                         let v = match self.draft.scalar(h).and_then(d::parse_when) {
-                            Some(tm) if is_time(h) && v.chars().count() >= room => {
+                            Some(tm) if is_time(self.ty(), h) && v.chars().count() >= room => {
                                 d::fmt_human_short(tm)
                             }
                             _ => v,
@@ -1711,7 +1641,7 @@ impl Sheet {
                         if let Some(raw) = self.draft.scalar(h) {
                             lines.push(Line::from(raw.to_string()));
                         }
-                    } else if is_time(h) {
+                    } else if is_time(self.ty(), h) {
                         // a time's row is for a person: here, what is written
                         if let Some(raw) = self.draft.scalar(h).filter(|r| *r != v) {
                             lines.push(Line::from(raw.to_string()));
@@ -1724,7 +1654,7 @@ impl Sheet {
                 // what neither the row nor the footer's keys say
                 let hint = if self.read_only(h) || matches!(self.draft.get(h), Some(HVal::X(_))) {
                     None
-                } else if is_list(h) && self.menu_for(h).is_none() {
+                } else if is_list(self.ty(), h) && self.menu_for(h).is_none() {
                     Some("A comma-separated list.")
                 } else {
                     None
@@ -2055,7 +1985,7 @@ impl Sheet {
     }
 
     fn commit_edit(&mut self, h: &str, v: &str) {
-        if is_list(h) || matches!(self.draft.get(h), Some(HVal::L(_))) {
+        if is_list(self.ty(), h) || matches!(self.draft.get(h), Some(HVal::L(_))) {
             let l: Vec<String> = v
                 .split(',')
                 .map(|s| s.trim().to_string())
