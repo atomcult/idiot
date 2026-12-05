@@ -76,6 +76,51 @@ impl Load {
     }
 }
 
+/// The entries of a sheet's lists that are unfolded into their keys, by
+/// path (`customization.fstab.0`).
+#[derive(Default)]
+pub struct Fold(BTreeSet<String>);
+
+impl Fold {
+    pub fn is_open(&self, at: &str) -> bool {
+        self.0.contains(at)
+    }
+
+    pub fn open(&mut self, at: &str) {
+        self.0.insert(at.to_string());
+    }
+
+    pub fn close(&mut self, at: &str) {
+        self.0.remove(at);
+    }
+
+    pub fn clear(&mut self) {
+        self.0.clear();
+    }
+
+    /// The entry at `at` left its list: it is closed, and the entries
+    /// after it are each one place up.
+    pub fn removed(&mut self, at: &str) {
+        self.0.remove(at);
+        let Some((list, i)) = at
+            .rsplit_once('.')
+            .and_then(|(l, i)| Some((l, i.parse::<usize>().ok()?)))
+        else {
+            return;
+        };
+        for p in std::mem::take(&mut self.0) {
+            let index = p
+                .strip_prefix(list)
+                .and_then(|r| r.strip_prefix('.'))
+                .and_then(|r| r.parse::<usize>().ok());
+            match index {
+                Some(j) if j > i => self.0.insert(format!("{list}.{}", j - 1)),
+                _ => self.0.insert(p),
+            };
+        }
+    }
+}
+
 /// A filtered list of choices, opened for a purpose the screen names.
 pub struct Menu<P> {
     pub title: String,
@@ -157,5 +202,26 @@ impl<P> Menu<P> {
 
     pub fn select(&mut self, key: &str) {
         self.list.select_key(key);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_fold_follows_its_entry_when_one_before_it_leaves() {
+        let mut f = Fold::default();
+        f.open("fstab.0");
+        f.open("fstab.2");
+        f.open("artifacts.manifest");
+        f.removed("fstab.1");
+        assert!(f.is_open("fstab.0") && f.is_open("fstab.1") && !f.is_open("fstab.2"));
+        f.removed("fstab.0");
+        assert!(f.is_open("fstab.0") && !f.is_open("fstab.1"));
+        f.removed("artifacts.manifest");
+        assert!(!f.is_open("artifacts.manifest"));
+        f.close("fstab.0");
+        assert!(!f.is_open("fstab.0"));
     }
 }

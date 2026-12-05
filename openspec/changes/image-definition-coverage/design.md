@@ -146,3 +146,33 @@ compared without case: `Kiosk` was `kiosk`'s name.
 
 **Commits.** Groups 1 to 3 touch the same functions (the schema drives
 typing and checking at once), so they landed as one commit.
+
+**An entry is added with its first required key (groups 4 and 5).** The
+tree can't hold an empty entry (a removal takes what it leaves empty with
+it, and a new entry starts at its first value), so `a` on fstab or one of
+manual's lists asks for the entry's first required key (`label`, `path`,
+`source`, `name`) and nothing typed adds nothing. The entry then opens
+unfolded and the other required keys are errors until set. "A required
+field left empty" is reached by emptying one: the entry stays, marked,
+and `w` is refused; emptying its last value removes the entry.
+
+**Enter on an entry.** An entry with several keys unfolds on Enter (`→`
+too; `←` folds); its row shows its first two values. An entry with one
+key (a package, an `execute` or `touch-file` path, a manifest) is edited
+where it is. A snap's channel menu moved from the snap's row to its
+`channel` row, one Enter and two rows further than before.
+
+**Secrets.** Typed as a dot per character, starting empty (the value it
+has is never put in the input); Enter with nothing typed keeps what was
+there, `d` removes it.
+
+**Documents.** The editor's file is `sheet-edit-<key>.yaml` in the work
+directory, mode 0600, removed afterwards; the row says how many lines the
+document has and never draws them (user-data can hold a password).
+
+**The sheet is long.** About 50 rows before any entry: every key and ten
+lists, shown when empty as the spec asks. It scrolls; nothing is hidden.
+
+**No kernel on a board's behalf.** `settle` treats a missing kernel beside
+a board's gadget as the user's choice, when the sheet opens and after the
+editor.

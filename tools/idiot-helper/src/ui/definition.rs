@@ -1,11 +1,13 @@
 //! `ui definition <file.yaml> --result <file> [options]`: the definition
 //! sheet of `idiot image define`.
 //!
-//! One screen shows a classic image definition in sections (the image,
-//! the gadget, the model, the root filesystem, snaps, packages, PPAs,
-//! artifacts, and one row for each part it doesn't edit). The model is
-//! the YAML tree itself, edited by path, so what the sheet doesn't show
-//! is carried untouched. The structural rules of `idiot image check`
+//! One screen shows a classic image definition in sections: a row for
+//! every key of [`crate::schema`] (the image, the gadget, the model, the
+//! root filesystem, the customization), then its lists (snaps, packages,
+//! PPAs, fstab, manual's six, artifacts), whose entries unfold into a row
+//! for each of their keys, and one row for each key the schema doesn't
+//! have. The model is the YAML tree itself, edited by path, so what the
+//! sheet doesn't show is carried untouched. The structural rules of `idiot image check`
 //! ([`crate::definition::problems`]) run when it opens and after every
 //! change.
 //!
@@ -15,7 +17,9 @@
 //! `--given` names the paths set on the command line; a value that
 //! differs from what it would follow when the sheet opens is set too.
 //!
-//! A PPA's `auth` and a user's `password` are never drawn.
+//! A PPA's `auth` and a user's `password` are never drawn: not when set,
+//! not while typed. A document (cloud-init's files) is edited in
+//! `$VISUAL`/`$EDITOR`, on its own.
 //!
 //! Options: `--given p,…`, `--problems <file>` (`error|warning\tat\tmsg`
 //! lines from sh's check of the files and the model, shown until the value
@@ -28,11 +32,12 @@
 //! for each value the user set, to give back with `--given`). Exit status
 //! as the other screens: 0 written, 1 cancelled, 2 usage, 3 no terminal.
 
-use super::sheet::{Load, Menu as SheetMenu};
+use super::sheet::{Fold, Load, Menu as SheetMenu};
 use super::theme::Theme;
 use super::widgets::{self, Chrome, Input};
 use super::{Flow, Screen};
 use crate::definition::{self as def, Problem};
+use crate::schema::{self, Ty};
 use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
 use ratatui::layout::{Constraint, Layout, Rect};
 use ratatui::style::Style;
@@ -47,17 +52,22 @@ use yaml_rust2::Yaml;
 const PORTS: &str = "http://ports.ubuntu.com/";
 const SEEDS: &str = "git://git.launchpad.net/~ubuntu-core-dev/ubuntu-seeds/+git/";
 const SEED_NAMES: &[&str] = &["server", "minimal", "standard", "cloud-image"];
-const POCKETS: &[&str] = &["release", "security", "updates", "proposed"];
 const SNAPS: &str = "customization.extra-snaps";
 const PACKAGES: &str = "customization.extra-packages";
 const PPAS: &str = "customization.extra-ppas";
-/// The parts the sheet carries but doesn't edit.
-const PARTS: &[&str] = &[
-    "customization.manual",
-    "customization.cloud-init",
+/// The lists of entries with rows of their own kind (snaps, packages,
+/// PPAs and artifacts have theirs): each entry unfolds into its keys.
+const LISTS: &[&str] = &[
     "customization.fstab",
-    "customization.installer",
+    "customization.manual.make-dirs",
+    "customization.manual.copy-file",
+    "customization.manual.execute",
+    "customization.manual.touch-file",
+    "customization.manual.add-group",
+    "customization.manual.add-user",
 ];
+/// The message of the check's warning for a key the schema lacks.
+const UNKNOWN: &str = "idiot doesn't know this key";
 /// The gadget's keys a board gives.
 const BOARD_KEYS: &[&str] = &["gadget.url", "gadget.type", "gadget.branch"];
 
@@ -96,6 +106,8 @@ enum Kind {
     /// A list of words, edited as one line.
     Words,
     Choice,
+    /// Text of several lines: edited in the editor, on its own.
+    Doc,
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -113,8 +125,14 @@ enum Row {
     Ppa(usize),
     /// `artifacts.img.0` or `artifacts.manifest`.
     Artifact(String),
-    /// A part the sheet doesn't edit.
-    Part(&'static str),
+    /// A list of entries (a path in `LISTS`).
+    List(&'static str),
+    /// An entry of such a list: `customization.fstab.0`.
+    Entry(String),
+    /// A key of an unfolded entry: `customization.fstab.0.dump`.
+    Field(String),
+    /// A key the schema doesn't have: carried, edited with `e`.
+    Part(String),
 }
 
 /// A key row's label and how it is edited.
@@ -143,19 +161,106 @@ fn key_info(path: &str) -> (&'static str, Kind) {
         "rootfs.mirror" => ("mirror", Kind::Text),
         "rootfs.pocket" => ("pocket", Kind::Choice),
         "rootfs.components" => ("components", Kind::Words),
+        "rootfs.archive" => ("archive", Kind::Text),
+        "rootfs.flavor" => ("flavor", Kind::Text),
+        "rootfs.sources-list-deb822" => ("deb822 sources", Kind::Choice),
+        "rootfs.seed.vcs" => ("seed vcs", Kind::Choice),
+        "customization.components" => ("components", Kind::Words),
+        "customization.pocket" => ("pocket", Kind::Choice),
+        "customization.installer.preseeds" => ("preseeds", Kind::Words),
+        "customization.installer.layers" => ("layers", Kind::Words),
+        "customization.cloud-init.meta-data" => ("meta-data", Kind::Doc),
+        "customization.cloud-init.user-data" => ("user-data", Kind::Doc),
+        "customization.cloud-init.network-config" => ("network-config", Kind::Doc),
         _ => ("", Kind::Text),
     }
 }
 
 /// What a key is for, in a line or two: the pane beside the rows says it.
 fn describe(path: &str) -> &'static str {
-    crate::schema::key(path).map_or("", |(k, _)| k.about)
+    schema::key(path).map_or("", |(k, _)| k.about)
+}
+
+/// The schema's key at `path` (not one word of a list of words).
+fn schema_key(path: &str) -> Option<&'static schema::Key> {
+    schema::key(path).filter(|(_, word)| !word).map(|(k, _)| k)
+}
+
+/// Whether what is at `path` is never drawn.
+fn secret(path: &str) -> bool {
+    schema_key(path).is_some_and(|k| k.secret)
+}
+
+/// How the value at `path` is edited, by its key's type.
+fn kind(path: &str) -> Kind {
+    match schema_key(path) {
+        Some(k) if k.ty == Ty::Words => Kind::Words,
+        Some(k) if k.ty == Ty::Doc => Kind::Doc,
+        Some(k) if k.ty == Ty::Bool || !k.values.is_empty() => Kind::Choice,
+        _ => Kind::Text,
+    }
+}
+
+/// A path's last key.
+fn leaf(path: &str) -> &str {
+    path.rsplit('.').next().unwrap_or(path)
+}
+
+/// The path above `path`: a key's entry, an entry's list.
+fn above(path: &str) -> &str {
+    path.rsplit_once('.').map_or("", |(a, _)| a)
+}
+
+/// A row's label: the sheet's own for a key with a row of its own, else
+/// the key.
+fn label(path: &str) -> &str {
+    match key_info(path).0 {
+        "" => leaf(path),
+        l => l,
+    }
+}
+
+/// The paths of the keys of the entry at `at` (a list's entry, or an
+/// artifact that is one mapping), in the schema's order.
+fn entry_fields(at: &str) -> Vec<String> {
+    let prefix = format!("{}.", schema::pattern(at));
+    schema::KEYS
+        .iter()
+        .filter_map(|k| k.path.strip_prefix(prefix.as_str()))
+        .filter(|rest| !rest.contains('.'))
+        .map(|rest| format!("{at}.{rest}"))
+        .collect()
+}
+
+/// An entry with several keys unfolds; one with a single key is that key.
+fn foldable(at: &str) -> bool {
+    entry_fields(at).len() > 1
+}
+
+/// The list of `LISTS` the entry at `at` is in.
+fn listed(at: &str) -> Option<&'static str> {
+    LISTS.iter().copied().find(|l| above(at) == *l)
+}
+
+/// A list's title: `fstab`, `manual make-dirs`.
+fn list_title(list: &str) -> String {
+    list.strip_prefix("customization.")
+        .unwrap_or(list)
+        .replace('.', " ")
+}
+
+/// A value being typed that is never drawn: a dot for each character.
+fn masked(input: &Input, t: Theme) -> Vec<Span<'static>> {
+    vec![
+        Span::styled("•".repeat(input.text().chars().count()), t.bold()),
+        Span::styled(" ", t.selected()),
+    ]
 }
 
 #[derive(Clone, Debug, PartialEq)]
 enum Purpose {
     /// One of a key's fixed values (the key's path).
-    Pick(&'static str),
+    Pick(String),
     Board,
     Source,
     AddArtifact,
@@ -193,11 +298,15 @@ const LIST_KEYS: [(&str, &str); 7] = [
     ("Esc", "cancel"),
     ("?", "keys"),
 ];
-const HELP: [(&str, &str); 11] = [
+const HELP: [(&str, &str); 12] = [
     ("↑↓ / k j", "move (Ctrl-N/P or Alt-J/K: also in a menu)"),
     ("PgUp PgDn g G", "move further"),
-    ("Enter", "edit the value, or pick from its choices"),
-    ("a", "add a snap, package, PPA or artifact (in its list)"),
+    (
+        "Enter",
+        "edit the value or pick from its choices; on an entry, show its keys",
+    ),
+    ("← → / h l", "fold an entry's keys away, or show them"),
+    ("a", "add an entry (in its list)"),
     (
         "d",
         "remove the entry or value; a value that followed follows again",
@@ -249,6 +358,10 @@ struct Sheet {
     work: PathBuf,
     /// Text from the editor that wasn't a definition: `e` opens it again.
     bad_edit: Option<String>,
+    /// The entries unfolded into their keys.
+    fold: Fold,
+    /// The document Enter was pressed on: the editor opens on it alone.
+    doc_edit: Option<String>,
 }
 
 fn editor() -> String {
@@ -308,6 +421,8 @@ impl Sheet {
             editor: editor(),
             work: std::env::temp_dir(),
             bad_edit: None,
+            fold: Fold::default(),
+            doc_edit: None,
         };
         s.state.select(Some(1));
         s
@@ -479,8 +594,9 @@ impl Sheet {
             }
         }
         self.board = matched;
-        let kernel = self.get("kernel");
-        if kernel.is_some() && kernel != self.board().map(|b| b.kernel) {
+        // a kernel that isn't the board's is the user's; so is none at
+        // all beside a board's gadget: none is added on the board's behalf
+        if self.get("kernel") != self.board().map(|b| b.kernel) {
             self.set.insert("kernel".into());
         }
     }
@@ -599,6 +715,7 @@ impl Sheet {
                 r.push(Row::Key("rootfs.seed.urls"));
                 r.push(Row::Key("rootfs.seed.names"));
                 r.push(Row::Key("rootfs.seed.branch"));
+                r.push(Row::Key("rootfs.seed.vcs"));
             }
             Some("tarball") => {
                 r.push(Row::Key("rootfs.tarball.url"));
@@ -611,18 +728,45 @@ impl Sheet {
         r.push(Row::Key("rootfs.mirror"));
         r.push(Row::Key("rootfs.pocket"));
         r.push(Row::Key("rootfs.components"));
+        r.push(Row::Key("rootfs.archive"));
+        r.push(Row::Key("rootfs.flavor"));
+        r.push(Row::Key("rootfs.sources-list-deb822"));
+        r.push(Row::Head("Customization"));
+        r.push(Row::Key("customization.components"));
+        r.push(Row::Key("customization.pocket"));
+        r.push(Row::Key("customization.installer.preseeds"));
+        r.push(Row::Key("customization.installer.layers"));
+        r.push(Row::Key("customization.cloud-init.meta-data"));
+        r.push(Row::Key("customization.cloud-init.user-data"));
+        r.push(Row::Key("customization.cloud-init.network-config"));
+        // an entry, and under it its keys while it is unfolded
+        let entry = |r: &mut Vec<Row>, row: Row| {
+            let at = Self::entry_at(&row).unwrap_or_default();
+            r.push(row);
+            if self.fold.is_open(&at) {
+                r.extend(entry_fields(&at).into_iter().map(Row::Field));
+            }
+        };
         r.push(Row::ListHead("Snaps"));
-        r.extend((0..self.len(SNAPS)).map(Row::Snap));
+        (0..self.len(SNAPS)).for_each(|i| entry(&mut r, Row::Snap(i)));
         r.push(Row::ListHead("Packages"));
         r.extend((0..self.len(PACKAGES)).map(Row::Package));
         r.push(Row::ListHead("PPAs"));
-        r.extend((0..self.len(PPAS)).map(Row::Ppa));
+        (0..self.len(PPAS)).for_each(|i| entry(&mut r, Row::Ppa(i)));
+        for list in LISTS {
+            r.push(Row::List(list));
+            (0..self.len(list)).for_each(|i| entry(&mut r, Row::Entry(format!("{list}.{i}"))));
+        }
         r.push(Row::ListHead("Artifacts"));
-        r.extend(self.artifact_paths().into_iter().map(Row::Artifact));
-        let parts: Vec<Row> = PARTS
+        for at in self.artifact_paths() {
+            entry(&mut r, Row::Artifact(at));
+        }
+        // what the schema doesn't have: the check says where
+        let parts: Vec<Row> = self
+            .problems
             .iter()
-            .filter(|p| self.has(p))
-            .map(|p| Row::Part(p))
+            .filter(|p| p.msg.contains(UNKNOWN))
+            .map(|p| Row::Part(p.at.clone()))
             .collect();
         if !parts.is_empty() {
             r.push(Row::Head("Edited with e"));
@@ -631,10 +775,22 @@ impl Sheet {
         r
     }
 
+    /// The entry a row stands for.
+    fn entry_at(row: &Row) -> Option<String> {
+        Some(match row {
+            Row::Snap(i) => format!("{SNAPS}.{i}"),
+            Row::Package(i) => format!("{PACKAGES}.{i}"),
+            Row::Ppa(i) => format!("{PPAS}.{i}"),
+            Row::Artifact(at) | Row::Entry(at) => at.clone(),
+            _ => return None,
+        })
+    }
+
     /// The path a row's problems are reported at.
     fn row_path(row: &Row) -> Option<String> {
         Some(match row {
-            Row::Key(p) | Row::Part(p) => (*p).to_string(),
+            Row::Key(p) | Row::List(p) => (*p).to_string(),
+            Row::Entry(p) | Row::Field(p) | Row::Part(p) => p.clone(),
             Row::Board => "gadget".into(),
             Row::Source => "rootfs".into(),
             Row::ListHead("Artifacts") => "artifacts".into(),
@@ -694,8 +850,8 @@ impl Sheet {
     /// After any change: what follows, the rows, the check.
     fn refresh(&mut self) {
         self.follow();
-        self.rows = self.build_rows();
         self.problems = def::problems(&self.doc);
+        self.rows = self.build_rows();
         let doc = &self.doc;
         self.store
             .retain(|(p, was)| format!("{:?}", def::at(doc, &p.at)) == *was);
@@ -746,16 +902,76 @@ impl Sheet {
             | "rootfs.seed.urls"
             | "rootfs.seed.names"
             | "rootfs.archive-tasks" => true,
-            _ => false,
+            // an entry's keys, as the schema has them
+            p => {
+                (schema::pattern(p).contains("[]") || p.starts_with("artifacts."))
+                    && schema_key(p).is_some_and(|k| k.required)
+            }
         }
     }
 
-    /// A key row's value as the row shows it.
+    /// A row's value as the row shows it: never a secret, and of a
+    /// document only how long it is.
     fn shown(&self, path: &str) -> Option<String> {
-        match key_info(path).1 {
+        if secret(path) {
+            return self.has(path).then(|| "(set)".to_string());
+        }
+        match kind(path) {
             Kind::Words => Some(self.words(path).join(" ")).filter(|s| !s.is_empty()),
+            Kind::Doc => self.get(path).map(|t| plural(t.lines().count(), "line")),
             _ => self.get(path),
         }
+    }
+
+    /// The mark before an entry: whether its keys are shown.
+    fn fold_mark(&self, at: &str) -> Span<'static> {
+        Span::styled(
+            if !foldable(at) {
+                "  "
+            } else if self.fold.is_open(at) {
+                "▾ "
+            } else {
+                "▸ "
+            },
+            self.t.dim(),
+        )
+    }
+
+    /// The row of the entry at `at`.
+    fn entry_row(&self, at: &str) -> Option<Row> {
+        self.rows
+            .iter()
+            .find(|r| Self::entry_at(r).as_deref() == Some(at))
+            .cloned()
+    }
+
+    /// Show or hide the keys of the entry at `at`, and stay on its row.
+    fn unfold(&mut self, at: &str, open: bool) {
+        if !foldable(at) {
+            return;
+        }
+        if open {
+            self.fold.open(at);
+        } else {
+            self.fold.close(at);
+        }
+        self.rows = self.build_rows();
+        if let Some(r) = self.entry_row(at) {
+            self.select(&r);
+        }
+    }
+
+    /// `→` and `←`: the highlighted entry's keys, or the entry a key is of.
+    fn fold_here(&mut self, open: bool) {
+        let at = match self.selected_row() {
+            Some(Row::Field(p)) if !open => above(p).to_string(),
+            Some(r) => match Self::entry_at(r) {
+                Some(at) => at,
+                None => return,
+            },
+            None => return,
+        };
+        self.unfold(&at, open);
     }
 
     // ---- drawing ----------------------------------------------------------------
@@ -827,6 +1043,7 @@ impl Sheet {
         let mut spans = vec![self.mark(i)];
         let editing = |path: &str| -> Option<Vec<Span<'static>>> {
             match &self.mode {
+                Mode::Edit(p, input) if p == path && secret(path) => Some(masked(input, t)),
                 Mode::Edit(p, input) if p == path => Some(input.spans(t)),
                 _ => None,
             }
@@ -848,6 +1065,56 @@ impl Sheet {
                     width.saturating_sub(3),
                     t,
                 ));
+            }
+            Row::List(path) => {
+                let cols: Vec<&str> = schema::entry_keys(path)
+                    .iter()
+                    .take(2)
+                    .map(|k| leaf(k.path))
+                    .collect();
+                spans.extend(widgets::section(
+                    &format!("{} ({})", list_title(path), self.len(path)),
+                    &cols.join(" / "),
+                    width.saturating_sub(3),
+                    t,
+                ));
+            }
+            Row::Entry(at) => {
+                let fields = entry_fields(at);
+                spans.push(self.fold_mark(at));
+                let first = fields.first().cloned().unwrap_or_default();
+                match (editing(&first), fields.get(1)) {
+                    (Some(e), None) => spans.extend(e),
+                    (_, None) => {
+                        spans.extend(self.value_spans(self.shown(&first), None, room, true))
+                    }
+                    (_, Some(second)) => {
+                        match self.shown(&first) {
+                            Some(v) => spans.push(Span::styled(format!("{v:<20} "), t.accent())),
+                            None => {
+                                spans.push(Span::styled(format!("{:<20} ", "(required)"), t.dim()))
+                            }
+                        }
+                        // the second key too, unless it is never drawn
+                        if let Some(v) = self.shown(second).filter(|_| !secret(second)) {
+                            spans.push(Span::raw(v));
+                        }
+                    }
+                }
+            }
+            Row::Field(path) => {
+                let req = self.required(path);
+                spans.push(Span::raw("    "));
+                spans.extend(self.labelled(leaf(path), !req, false));
+                match editing(path) {
+                    Some(e) => spans.extend(e),
+                    None => spans.extend(self.value_spans(
+                        self.shown(path),
+                        self.follows(path),
+                        room.saturating_sub(4),
+                        req,
+                    )),
+                }
             }
             Row::Key(path) => {
                 let req = self.required(path);
@@ -883,7 +1150,8 @@ impl Sheet {
             }
             Row::Snap(n) => {
                 let name = self.get(&format!("{SNAPS}.{n}.name")).unwrap_or_default();
-                spans.push(Span::styled(format!("  {name:<20} "), t.accent()));
+                spans.push(self.fold_mark(&format!("{SNAPS}.{n}")));
+                spans.push(Span::styled(format!("{name:<20} "), t.accent()));
                 match self.get(&format!("{SNAPS}.{n}.channel")) {
                     Some(c) => spans.push(Span::raw(c)),
                     None => spans.push(Span::styled("(the default channel)", t.dim())),
@@ -901,25 +1169,21 @@ impl Sheet {
                 }
             }
             Row::Ppa(n) => {
-                let path = format!("{PPAS}.{n}.name");
-                spans.push(Span::raw("  "));
-                match editing(&path) {
-                    Some(e) => spans.extend(e),
-                    None => {
-                        let name = self.get(&path).unwrap_or_default();
-                        spans.push(Span::styled(format!("{name:<30} "), t.accent()));
-                        // never the value: only that there is one
-                        if self.has(&format!("{PPAS}.{n}.auth")) {
-                            spans.push(Span::styled("auth (set)", t.dim()));
-                        }
-                    }
+                let name = self.get(&format!("{PPAS}.{n}.name")).unwrap_or_default();
+                spans.push(self.fold_mark(&format!("{PPAS}.{n}")));
+                spans.push(Span::styled(format!("{name:<30} "), t.accent()));
+                // never the value: only that there is one
+                if self.has(&format!("{PPAS}.{n}.auth")) {
+                    spans.push(Span::styled("auth (set)", t.dim()));
                 }
             }
             Row::Artifact(at) => {
                 let path = format!("{at}.name");
                 let kind = at.split('.').nth(1).unwrap_or_default();
-                spans.push(Span::styled(format!("  {kind:<14} "), t.accent()));
-                match editing(&path) {
+                spans.push(self.fold_mark(at));
+                spans.push(Span::styled(format!("{kind:<14} "), t.accent()));
+                // an artifact with other keys is edited in its own rows
+                match editing(&path).filter(|_| !foldable(at)) {
                     Some(e) => spans.extend(e),
                     None => spans.extend(self.value_spans(
                         self.get(&path),
@@ -930,7 +1194,7 @@ impl Sheet {
                 }
             }
             Row::Part(path) => {
-                spans.push(Span::styled(format!("{path:<26} "), t.dim()));
+                spans.push(Span::styled(format!("{path:<30} "), t.dim()));
                 spans.push(Span::styled(
                     match self.part_entries(path) {
                         1 => "1 entry".to_string(),
@@ -982,7 +1246,7 @@ impl Sheet {
             }
             Row::Key(path) => {
                 if let Some(v) = self.shown(path) {
-                    if key_info(path).1 == Kind::Words {
+                    if kind(path) == Kind::Words {
                         for w in self.words(path) {
                             lines.push(Line::from(format!("• {w}")));
                         }
@@ -991,12 +1255,40 @@ impl Sheet {
                         lines.push(Line::from(v));
                     }
                 }
+                if kind(path) == Kind::Doc {
+                    hints.push(dim("Enter opens it in your editor, on its own."));
+                }
                 if let Some(f) = self.follows(path) {
                     hints.push(dim(&follow_hint(&f)));
                 } else if self.set.contains(*path) && Self::follower(path) {
                     hints.push(dim("Set here: d makes it follow again."));
                 }
                 (*path).to_string()
+            }
+            Row::List(path) => {
+                hints.push(dim("a adds an entry, d removes the highlighted one."));
+                list_title(path)
+            }
+            Row::Entry(at) => {
+                if foldable(at) {
+                    hints.push(dim("Enter shows its keys, or folds them away."));
+                }
+                at.clone()
+            }
+            Row::Field(path) => {
+                if secret(path) {
+                    hints.push(dim(
+                        "Enter types a new one (it isn't shown as you type); d removes it. The file is written for you only.",
+                    ));
+                } else if let Some(v) = self.shown(path) {
+                    if v.chars().count() + 6 > room {
+                        lines.push(Line::from(v));
+                    }
+                }
+                if let Some(f) = self.follows(path) {
+                    hints.push(dim(&follow_hint(&f)));
+                }
+                path.clone()
             }
             Row::Board => {
                 hints.push(dim(
@@ -1017,7 +1309,9 @@ impl Sheet {
                         lines.push(Line::from(format!("{k}: {v}")));
                     }
                 }
-                hints.push(dim("Enter picks its channel."));
+                hints.push(dim(
+                    "Enter shows its keys (channel, store, revision), or folds them away.",
+                ));
                 format!(
                     "snap {}",
                     self.get(&format!("{base}.name")).unwrap_or_default()
@@ -1038,6 +1332,7 @@ impl Sheet {
                         "auth: (set) — its credentials are never shown; the file is written for you only.",
                     ));
                 }
+                hints.push(dim("Enter shows its keys, or folds them away."));
                 format!(
                     "PPA {}",
                     self.get(&format!("{base}.name")).unwrap_or_default()
@@ -1047,6 +1342,9 @@ impl Sheet {
                 let path = format!("{at}.name");
                 if let Some(f) = self.follows(&path) {
                     hints.push(dim(&follow_hint(&f)));
+                }
+                if foldable(at) {
+                    hints.push(dim("Enter shows its keys, or folds them away."));
                 }
                 at.clone()
             }
@@ -1061,12 +1359,16 @@ impl Sheet {
                         lines.push(Line::from(format!("• {}: {n}", k.as_str().unwrap_or("?"))));
                     }
                 }
-                hints.push(dim("The sheet carries this part as it is: e edits it."));
-                (*path).to_string()
+                hints.push(dim(
+                    "Not a key idiot knows: the sheet carries it as it is, and e edits it.",
+                ));
+                path.clone()
             }
         };
         let about = match row {
-            Row::Key(path) => describe(path),
+            Row::Key(path) | Row::List(path) => describe(path),
+            Row::Field(path) => describe(path),
+            Row::Entry(at) => describe(above(at)),
             Row::Snap(_) => "A snap installed in the image, from the channel shown.",
             Row::Package(_) => "A package installed on top of the root filesystem's own.",
             Row::Ppa(_) => "A PPA the image's packages may come from.",
@@ -1160,45 +1462,9 @@ impl Sheet {
         match row {
             Row::Head(_) => {}
             Row::ListHead(_) => self.add(),
-            Row::Key(path) => match (path, key_info(path).1) {
-                ("architecture", _) => self.open_menu(
-                    Menu::new(
-                        "architecture",
-                        Purpose::Pick(path),
-                        Self::choices(def::ARCHES),
-                    ),
-                    self.get(path),
-                ),
-                ("class", _) => self.open_menu(
-                    Menu::new("class", Purpose::Pick(path), Self::choices(def::CLASSES)),
-                    self.get(path),
-                ),
-                ("gadget.type", _) => self.open_menu(
-                    Menu::new(
-                        "gadget type",
-                        Purpose::Pick(path),
-                        Self::choices(def::GADGET_TYPES),
-                    ),
-                    self.get(path),
-                ),
-                ("rootfs.pocket", _) => self.open_menu(
-                    Menu::new("pocket", Purpose::Pick(path), Self::choices(POCKETS)),
-                    self.get(path),
-                ),
-                ("series", _) => {
-                    let c = self.series.iter().map(|s| (s.clone(), s.clone())).collect();
-                    let mut m = Menu::new("series (or type another)", Purpose::Pick(path), c);
-                    m.typed = true;
-                    self.open_menu(m, self.get(path));
-                }
-                (_, Kind::Words) => {
-                    self.mode = Mode::Edit(path.into(), Input::new(&self.words(path).join(" ")));
-                }
-                _ => {
-                    self.mode =
-                        Mode::Edit(path.into(), Input::new(&self.get(path).unwrap_or_default()));
-                }
-            },
+            Row::List(_) => self.add(),
+            Row::Key(path) => self.open_value(path),
+            Row::Field(path) => self.open_value(&path),
             Row::Board => {
                 let arch = self.get("architecture").unwrap_or_default();
                 let c: Vec<(String, String)> = self
@@ -1242,41 +1508,80 @@ impl Sheet {
                 ),
                 self.source().map(str::to_string),
             ),
-            Row::Snap(n) => self.pick_channel(n),
-            Row::Package(n) => {
-                let path = format!("{PACKAGES}.{n}.name");
-                self.mode = Mode::Edit(
-                    path.clone(),
-                    Input::new(&self.get(&path).unwrap_or_default()),
-                );
+            Row::Snap(_) | Row::Package(_) | Row::Ppa(_) | Row::Artifact(_) | Row::Entry(_) => {
+                // several keys: its rows; one: that key
+                let at = Self::entry_at(&row).unwrap_or_default();
+                if foldable(&at) {
+                    let open = !self.fold.is_open(&at);
+                    self.unfold(&at, open);
+                } else if let Some(path) = entry_fields(&at).first() {
+                    self.open_value(path);
+                }
             }
-            Row::Ppa(n) => {
-                let path = format!("{PPAS}.{n}.name");
-                self.mode = Mode::Edit(
-                    path.clone(),
-                    Input::new(&self.get(&path).unwrap_or_default()),
-                );
-            }
-            Row::Artifact(at) => {
-                let path = format!("{at}.name");
-                self.mode = Mode::Edit(
-                    path.clone(),
-                    Input::new(&self.get(&path).unwrap_or_default()),
-                );
-            }
-            Row::Part(p) => self.say(format!("{p} is carried as it is: e edits it"), false),
+            Row::Part(p) => self.say(
+                format!("{p} isn't a key idiot knows: it is carried as it is, and e edits it"),
+                false,
+            ),
         }
     }
 
-    /// The list the highlighted row is in.
+    /// Enter on a value: a menu for a key with fixed values or a boolean,
+    /// the editor for a document, else the value edited in its row.
+    fn open_value(&mut self, path: &str) {
+        let key = schema_key(path);
+        let channel = path
+            .strip_prefix(SNAPS)
+            .and_then(|r| r.strip_suffix(".channel"))
+            .and_then(|r| r.trim_start_matches('.').parse::<usize>().ok());
+        if path == "series" {
+            let c = self.series.iter().map(|s| (s.clone(), s.clone())).collect();
+            let mut m = Menu::new("series (or type another)", Purpose::Pick(path.into()), c);
+            m.typed = true;
+            self.open_menu(m, self.get(path));
+        } else if let Some(n) = channel {
+            self.pick_channel(n);
+        } else if let Some(k) = key.filter(|k| !k.values.is_empty() || k.ty == Ty::Bool) {
+            let values: &[&str] = if k.ty == Ty::Bool {
+                &["true", "false"]
+            } else {
+                k.values
+            };
+            let m = Menu::new(
+                label(path),
+                Purpose::Pick(path.into()),
+                Self::choices(values),
+            );
+            self.open_menu(m, self.get(path));
+        } else if kind(path) == Kind::Doc {
+            self.doc_edit = Some(path.into());
+        } else if secret(path) {
+            // never the value it has: a new one, typed unseen
+            self.mode = Mode::Edit(path.into(), Input::new(""));
+        } else if kind(path) == Kind::Words {
+            self.mode = Mode::Edit(path.into(), Input::new(&self.words(path).join(" ")));
+        } else {
+            self.mode = Mode::Edit(path.into(), Input::new(&self.get(path).unwrap_or_default()));
+        }
+    }
+
+    /// The list the highlighted row is in: Snaps, Packages, PPAs or
+    /// Artifacts, or a path of `LISTS`.
     fn list_here(&self) -> Option<&'static str> {
-        match self.selected_row()? {
-            Row::ListHead(h) => Some(h),
-            Row::Snap(_) => Some("Snaps"),
-            Row::Package(_) => Some("Packages"),
-            Row::Ppa(_) => Some("PPAs"),
-            Row::Artifact(_) => Some("Artifacts"),
-            _ => None,
+        let row = self.selected_row()?;
+        let at = match row {
+            Row::ListHead(h) => return Some(h),
+            Row::List(l) => return Some(l),
+            Row::Field(p) => above(p).to_string(),
+            r => Self::entry_at(r)?,
+        };
+        if at.starts_with("artifacts.") {
+            return Some("Artifacts");
+        }
+        match above(&at) {
+            SNAPS => Some("Snaps"),
+            PACKAGES => Some("Packages"),
+            PPAS => Some("PPAs"),
+            _ => listed(&at),
         }
     }
 
@@ -1302,7 +1607,7 @@ impl Sheet {
                 let path = format!("{PPAS}.{}.name", self.len(PPAS));
                 self.mode = Mode::Ask("add a PPA (owner/name)".into(), path, Input::new(""));
             }
-            Some(_) => {
+            Some("Artifacts") => {
                 let m = Menu::new(
                     "add an artifact",
                     Purpose::AddArtifact,
@@ -1310,10 +1615,21 @@ impl Sheet {
                 );
                 self.mode = Mode::Menu(Box::new(m));
             }
-            None => self.say(
-                "a adds to a list: move to Snaps, Packages, PPAs or Artifacts",
-                false,
-            ),
+            Some(list) => {
+                // an entry starts with the first key it can't be without
+                let keys = schema::entry_keys(list);
+                let Some(first) = keys.iter().find(|k| k.required).or(keys.first()) else {
+                    return;
+                };
+                let key = leaf(first.path);
+                let path = format!("{list}.{}.{key}", self.len(list));
+                self.mode = Mode::Ask(
+                    format!("add to {}: its {key}", list_title(list)),
+                    path,
+                    Input::new(""),
+                );
+            }
+            None => self.say("a adds to a list: move to one (Snaps, fstab, …)", false),
         }
     }
 
@@ -1430,6 +1746,7 @@ impl Sheet {
         };
         match m.purpose {
             Purpose::Pick(path) => {
+                let path = path.as_str();
                 self.put(path, &key);
                 if Self::follower(path) {
                     self.set.insert(path.into());
@@ -1547,7 +1864,11 @@ impl Sheet {
             self.say("a value can't hold a tab", true);
             return;
         }
-        if key_info(path).1 == Kind::Words {
+        if secret(path) && v.is_empty() {
+            // nothing typed: the one it has stays
+            return;
+        }
+        if kind(path) == Kind::Words {
             let words: Vec<&str> = v.split_whitespace().collect();
             self.put_words(path, &words);
             return;
@@ -1557,18 +1878,7 @@ impl Sheet {
             return;
         }
         if v.is_empty() {
-            // an entry is its name: without one it goes
-            let entry = path
-                .strip_suffix(".name")
-                .filter(|e| e.starts_with(SNAPS) || e.starts_with(PACKAGES) || e.starts_with(PPAS));
-            match entry {
-                Some(e) => {
-                    self.remove(e);
-                }
-                None => {
-                    self.put(path, "");
-                }
-            }
+            self.clear(path);
         } else {
             self.put(path, v);
         }
@@ -1576,6 +1886,23 @@ impl Sheet {
             self.set.insert(path.into());
             self.suffix.remove(path);
         }
+    }
+
+    /// Remove the value at `path`. An entry is gone with its last value:
+    /// the entries after it move up, and so does what is unfolded.
+    fn clear(&mut self, path: &str) {
+        let entry = above(path).to_string();
+        let before = self.len(above(&entry));
+        self.remove(path);
+        if self.len(above(&entry)) < before {
+            self.fold.removed(&entry);
+        }
+    }
+
+    /// Remove the entry at `at`.
+    fn remove_entry(&mut self, at: &str) {
+        self.remove(at);
+        self.fold.removed(at);
     }
 
     /// `d`: remove the entry or the value; a value that was set and can
@@ -1614,14 +1941,25 @@ impl Sheet {
                 }
                 self.remove(path);
             }
-            Row::Snap(n) => {
-                self.remove(&format!("{SNAPS}.{n}"));
+            Row::Snap(_) | Row::Package(_) | Row::Ppa(_) | Row::Entry(_) => {
+                let at = Self::entry_at(&row).unwrap_or_default();
+                self.remove_entry(&at);
             }
-            Row::Package(n) => {
-                self.remove(&format!("{PACKAGES}.{n}"));
-            }
-            Row::Ppa(n) => {
-                self.remove(&format!("{PPAS}.{n}"));
+            Row::Field(path) => {
+                if Self::follower(&path)
+                    && self.set.contains(&path)
+                    && !self.suffix.contains_key(&path)
+                {
+                    // an artifact's name of your own: back to the definition's
+                    let kind = path.split('.').nth(1).unwrap_or_default().to_string();
+                    self.set.remove(&path);
+                    self.suffix.insert(path, format!(".{kind}"));
+                    self.say("the name follows the definition's again", false);
+                } else if self.follows(&path).is_some() {
+                    self.say("it follows another value: Enter sets it", false);
+                } else if self.has(&path) {
+                    self.clear(&path);
+                }
             }
             Row::Artifact(at) => {
                 let path = format!("{at}.name");
@@ -1636,7 +1974,7 @@ impl Sheet {
                     );
                 } else {
                     // lists renumber: what followed is settled again
-                    self.remove(&at);
+                    self.remove_entry(&at);
                     self.settle_artifacts();
                 }
             }
@@ -1649,7 +1987,7 @@ impl Sheet {
             }
             Row::Source => self.say("a root filesystem takes one source: Enter picks it", false),
             Row::Part(p) => self.say(format!("{p} is carried as it is: e edits it"), false),
-            Row::Head(_) | Row::ListHead(_) => {}
+            Row::Head(_) | Row::ListHead(_) | Row::List(_) => {}
         }
     }
 
@@ -1763,18 +2101,10 @@ impl Sheet {
         }
     }
 
-    fn run_editor(&mut self) {
-        let text = match self.bad_edit.take() {
-            Some(t) => t,
-            None => match def::emit(&self.doc) {
-                Ok(y) => y,
-                Err((_, e)) => {
-                    self.say(e, true);
-                    return;
-                }
-            },
-        };
-        let path = self.work.join("sheet-edit.yaml");
+    /// `text` in the user's editor, as a file of theirs alone in the work
+    /// directory: what they saved, or None (said) when it didn't work.
+    fn edit_file(&mut self, name: &str, text: &str) -> Option<Vec<u8>> {
+        let path = self.work.join(name);
         let wrote = {
             use std::io::Write;
             use std::os::unix::fs::OpenOptionsExt;
@@ -1788,7 +2118,7 @@ impl Sheet {
         };
         if let Err(e) = wrote {
             self.say(format!("can't write {}: {e}", path.display()), true);
-            return;
+            return None;
         }
         let tty = |r: bool| -> Stdio {
             std::fs::OpenOptions::new()
@@ -1813,18 +2143,63 @@ impl Sheet {
                 "the editor exited with an error — the definition is as it was",
                 true,
             );
-            return;
+            return None;
         }
-        let bytes = match back {
-            Ok(b) => b,
+        match back {
+            Ok(b) => Some(b),
             Err(e) => {
                 self.say(format!("can't read it back: {e}"), true);
-                return;
+                None
             }
+        }
+    }
+
+    /// The document at `path` in the editor, alone: what is saved becomes
+    /// the value, and nothing saved removes it.
+    fn run_doc_editor(&mut self, path: &str) {
+        let was = self.get(path).unwrap_or_default();
+        let name = format!("sheet-edit-{}.yaml", leaf(path));
+        let Some(bytes) = self.edit_file(&name, &was) else {
+            return;
+        };
+        let Ok(text) = String::from_utf8(bytes) else {
+            self.say("that isn't text (UTF-8) — the value is as it was", true);
+            return;
+        };
+        if text == was {
+            self.say(format!("{}: unchanged", leaf(path)), false);
+            return;
+        }
+        let done = if text.trim().is_empty() {
+            self.remove(path)
+        } else {
+            self.put(path, &text)
+        };
+        if done {
+            self.refresh();
+            self.say(format!("back from the editor: {} set", leaf(path)), false);
+        }
+    }
+
+    fn run_editor(&mut self) {
+        let text = match self.bad_edit.take() {
+            Some(t) => t,
+            None => match def::emit(&self.doc) {
+                Ok(y) => y,
+                Err((_, e)) => {
+                    self.say(e, true);
+                    return;
+                }
+            },
+        };
+        let Some(bytes) = self.edit_file("sheet-edit.yaml", &text) else {
+            return;
         };
         match def::parse(&bytes) {
             Ok(doc) => {
                 self.doc = doc;
+                // entries may have moved
+                self.fold.clear();
                 self.settle();
                 self.refresh();
                 self.say("back from the editor: checked again", false);
@@ -1987,17 +2362,19 @@ impl Screen for Sheet {
                         self.mode = Mode::Browse;
                         self.commit(&path, &v);
                         self.refresh();
-                        // the row it made: its own, else its entry's
-                        let rows = self.rows.clone();
-                        let at = |r: &Row| Self::row_path(r).unwrap_or_default();
-                        let row = rows.iter().find(|r| at(r) == path).or_else(|| {
-                            rows.iter().find(|r| {
-                                matches!(r, Row::Snap(_) | Row::Package(_) | Row::Ppa(_))
-                                    && path.starts_with(&format!("{}.", at(r)))
-                            })
+                        // the row it made: its entry's (a new entry of
+                        // fstab or manual shows its other keys), else
+                        // its own
+                        let entry = above(&path).to_string();
+                        if listed(&entry).is_some() && self.has(&entry) {
+                            self.unfold(&entry, true);
+                        }
+                        let row = self.entry_row(&entry).or_else(|| {
+                            let at = |r: &Row| Self::row_path(r).unwrap_or_default();
+                            self.rows.iter().find(|r| at(r) == path).cloned()
                         });
                         if let Some(r) = row {
-                            self.select(r);
+                            self.select(&r);
                         }
                     }
                     _ => input.key(&k),
@@ -2035,7 +2412,14 @@ impl Screen for Sheet {
             KeyCode::PageDown => self.move_by(10),
             KeyCode::Home | KeyCode::Char('g') => self.move_by(isize::MIN / 2),
             KeyCode::End | KeyCode::Char('G') => self.move_by(isize::MAX / 2),
-            KeyCode::Enter => self.open_row(),
+            KeyCode::Enter => {
+                self.open_row();
+                if self.doc_edit.is_some() {
+                    return Flow::Suspend;
+                }
+            }
+            KeyCode::Right | KeyCode::Char('l') => self.fold_here(true),
+            KeyCode::Left | KeyCode::Char('h') => self.fold_here(false),
             KeyCode::Char('a') => self.add(),
             KeyCode::Char('d') | KeyCode::Delete => {
                 self.delete();
@@ -2062,7 +2446,10 @@ impl Screen for Sheet {
     }
 
     fn suspended(&mut self) {
-        self.run_editor();
+        match self.doc_edit.take() {
+            Some(path) => self.run_doc_editor(&path),
+            None => self.run_editor(),
+        }
     }
 }
 
@@ -2314,7 +2701,14 @@ artifacts:
             Some("kiosk.manifest")
         );
         edit(&mut s, Row::Key("display-name"), "The Kiosk");
-        edit(&mut s, Row::Artifact("artifacts.img.0".into()), "disk.img");
+        // an img has a volume too: Enter shows its keys
+        on(&mut s, Row::Artifact("artifacts.img.0".into()));
+        send(&mut s, &keys("\n"));
+        edit(
+            &mut s,
+            Row::Field("artifacts.img.0.name".into()),
+            "disk.img",
+        );
         edit(&mut s, Row::Key("name"), "desk");
         assert_eq!(s.get("display-name").as_deref(), Some("The Kiosk"));
         assert_eq!(s.get("artifacts.img.0.name").as_deref(), Some("disk.img"));
@@ -2404,7 +2798,7 @@ artifacts:
     #[test]
     fn a_new_definition_on_the_screen() {
         let mut s = sheet(NEW);
-        let out = screen(&mut s, 110, 44);
+        let out = screen(&mut s, 110, 70);
         for want in [
             "idiot image define",
             "definition desk",
@@ -2423,11 +2817,25 @@ artifacts:
             "seed names         server minimal",
             "seed branch *      resolute  follows series",
             "mirror *           –",
+            "seed vcs *         –",
+            "archive *          –",
+            "flavor *           –",
+            "deb822 sources *   –",
+            "Customization",
+            "preseeds *         –",
+            "user-data *        –",
             "Snaps (0)",
             "Packages (0)",
             "PPAs (0)",
+            "fstab (0)",
+            "manual make-dirs (0)",
+            "manual copy-file (0)",
+            "manual execute (0)",
+            "manual touch-file (0)",
+            "manual add-group (0)",
+            "manual add-user (0)",
             "Artifacts (2)",
-            "img            desk.img  follows name",
+            "▸ img            desk.img  follows name",
             "manifest       desk.manifest  follows name",
         ] {
             assert!(out.contains(want), "missing {want:?} in:\n{out}");
@@ -2436,30 +2844,303 @@ artifacts:
     }
 
     #[test]
-    fn parts_it_does_not_edit_and_secrets_never_drawn() {
-        let mut s = sheet(BASE);
-        let out = screen(&mut s, 110, 50);
-        assert!(
-            out.contains("customization.manual       3 entries"),
-            "{out}"
-        );
+    fn what_it_carries_and_secrets_never_drawn() {
+        let mut s = sheet(&format!("{BASE}colour: blue\n"));
+        let out = screen(&mut s, 110, 70);
         assert!(out.contains("canonical/private"), "{out}");
         assert!(out.contains("auth (set)"), "{out}");
         assert!(out.contains("source             tarball"), "{out}");
-        // every row's detail pane too
-        for i in 0..s.rows.len() {
-            s.state.select(Some(i));
-            let out = screen(&mut s, 110, 50);
-            assert!(!out.contains("s3cr3t"), "a secret on row {i}:\n{out}");
-        }
-        on(&mut s, Row::Part("customization.manual"));
-        let out = screen(&mut s, 110, 50);
-        assert!(
-            out.contains("• execute: 2") && out.contains("• add-user: 1"),
-            "{out}"
+        assert!(out.contains("manual execute (2)"), "{out}");
+        assert!(out.contains("/usr/bin/setup-kiosk"), "{out}");
+        // only a key the schema lacks is carried
+        assert!(out.contains("Edited with e"), "{out}");
+        assert_eq!(
+            s.rows.iter().filter(|r| matches!(r, Row::Part(_))).count(),
+            1
         );
+        on(&mut s, Row::Part("colour".into()));
         send(&mut s, &keys("\n"));
         assert!(matches!(s.mode, Mode::Browse));
+        // every entry unfolded: no row or pane draws a secret
+        for at in [
+            "customization.extra-ppas.0",
+            "customization.manual.add-user.0",
+        ] {
+            s.unfold(at, true);
+        }
+        let out = screen(&mut s, 110, 90);
+        assert!(out.contains("auth *             (set)"), "{out}");
+        assert!(out.contains("password *         (set)"), "{out}");
+        for i in 0..s.rows.len() {
+            s.state.select(Some(i));
+            let out = screen(&mut s, 110, 90);
+            assert!(!out.contains("s3cr3t"), "a secret on row {i}:\n{out}");
+        }
+        // typed: a dot for each character, then only that it is set
+        let auth = Row::Field("customization.extra-ppas.0.auth".into());
+        on(&mut s, auth.clone());
+        send(&mut s, &keys("\nuser:n3wpass"));
+        let out = screen(&mut s, 110, 90);
+        assert!(out.contains("auth *             ••••••••••••"), "{out}");
+        assert!(!out.contains("n3wpass"), "{out}");
+        send(&mut s, &keys("\n"));
+        assert_eq!(
+            s.get("customization.extra-ppas.0.auth").as_deref(),
+            Some("user:n3wpass")
+        );
+        assert!(!screen(&mut s, 110, 90).contains("n3wpass"));
+        // Enter with nothing typed keeps it; d removes it
+        on(&mut s, auth.clone());
+        send(&mut s, &keys("\n\n"));
+        assert!(s.has("customization.extra-ppas.0.auth"));
+        on(&mut s, auth);
+        send(&mut s, &keys("d"));
+        assert!(!s.has("customization.extra-ppas.0.auth"));
+        assert!(screen(&mut s, 110, 90).contains("auth *             –"));
+    }
+
+    #[test]
+    fn a_key_that_had_no_row() {
+        let mut s = sheet(NEW);
+        edit(&mut s, Row::Key("rootfs.flavor"), "ubuntu");
+        edit(&mut s, Row::Key("rootfs.archive"), "ubuntu");
+        edit(
+            &mut s,
+            Row::Key("customization.components"),
+            "main universe",
+        );
+        edit(
+            &mut s,
+            Row::Key("customization.installer.layers"),
+            "minimal",
+        );
+        // a boolean: a menu, written as one
+        on(&mut s, Row::Key("rootfs.sources-list-deb822"));
+        send(&mut s, &keys("\n"));
+        assert_eq!(menu_keys(&s), ["true", "false"]);
+        send(&mut s, &keys("true\n"));
+        on(&mut s, Row::Key("rootfs.seed.vcs"));
+        send(&mut s, &keys("\nfalse\n"));
+        on(&mut s, Row::Key("customization.pocket"));
+        send(&mut s, &keys("\n"));
+        assert_eq!(menu_keys(&s), schema::POCKETS);
+        send(&mut s, &keys("security\n"));
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        for want in [
+            "  flavor: ubuntu\n",
+            "  archive: ubuntu\n",
+            "  sources-list-deb822: true\n",
+            "    vcs: false\n",
+            "  pocket: security\n",
+            "  components:\n    - main\n    - universe\n",
+            "    layers:\n      - minimal\n",
+        ] {
+            assert!(y.contains(want), "missing {want:?} in:\n{y}");
+        }
+        // and removed again
+        on(&mut s, Row::Key("rootfs.flavor"));
+        send(&mut s, &keys("d"));
+        assert!(!s.has("rootfs.flavor"));
+    }
+
+    #[test]
+    fn a_document_in_the_editor_alone() {
+        let d = tmp("doc");
+        let ed = d.join("ed");
+        std::fs::write(
+            &ed,
+            "#!/bin/sh\n[ \"$(stat -c %a \"$1\")\" = 600 ] || exit 1\n[ -s \"$1\" ] && exit 1\nprintf '#cloud-config\\nusers:\\n  - name: ada\\n' >\"$1\"\n",
+        )
+        .unwrap();
+        let mut s = sheet(NEW);
+        s.work.clone_from(&d);
+        s.editor = format!("sh {}", ed.display());
+        let row = Row::Key("customization.cloud-init.user-data");
+        on(&mut s, row.clone());
+        // Enter gives the terminal to the editor, on this value alone
+        send(&mut s, &keys("\n"));
+        assert_eq!(
+            s.doc_edit.as_deref(),
+            Some("customization.cloud-init.user-data")
+        );
+        s.suspended();
+        assert!(s.doc_edit.is_none());
+        assert_eq!(
+            s.get("customization.cloud-init.user-data").as_deref(),
+            Some("#cloud-config\nusers:\n  - name: ada\n")
+        );
+        assert!(std::fs::read_dir(&d).unwrap().count() == 1, "only ed left");
+        on(&mut s, row.clone());
+        let out = screen(&mut s, 110, 70);
+        assert!(out.contains("user-data *        3 lines"), "{out}");
+        assert!(!out.contains("name: ada"), "{out}");
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        let back = def::parse(y.as_bytes()).unwrap();
+        assert_eq!(
+            def::text_at(&back, "customization.cloud-init.user-data").as_deref(),
+            Some("#cloud-config\nusers:\n  - name: ada\n")
+        );
+        // saved empty: the key goes
+        std::fs::write(&ed, "#!/bin/sh\n: >\"$1\"\n").unwrap();
+        on(&mut s, row);
+        send(&mut s, &keys("\n"));
+        s.suspended();
+        assert!(!s.has("customization.cloud-init"));
+        let _ = std::fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn an_fstab_entry_from_nothing() {
+        let mut s = sheet(NEW);
+        let list = Row::List("customization.fstab");
+        on(&mut s, list);
+        send(&mut s, &keys("awritable\n"));
+        // the entry is there, unfolded, and says what it still needs
+        let at = "customization.fstab.0";
+        assert_eq!(s.selected_row(), Some(&Row::Entry(at.into())));
+        assert!(s.fold.is_open(at));
+        assert_eq!(s.errors(), 3);
+        let out = screen(&mut s, 110, 90);
+        assert!(out.contains("fstab (1)"), "{out}");
+        assert!(out.contains("✗     mountpoint         (required)"), "{out}");
+        assert_eq!(send(&mut s, &keys("w")), None);
+        edit(&mut s, Row::Field(format!("{at}.mountpoint")), "/");
+        edit(&mut s, Row::Field(format!("{at}.filesystem-type")), "ext4");
+        // a number is one: text is refused, and says what the key takes
+        edit(&mut s, Row::Field(format!("{at}.fsck-order")), "first");
+        assert!(s
+            .message
+            .as_ref()
+            .is_some_and(|(m, w)| *w && m.contains("takes a whole number")));
+        edit(&mut s, Row::Field(format!("{at}.fsck-order")), "1");
+        on(&mut s, Row::Field(format!("{at}.dump")));
+        send(&mut s, &keys("\n"));
+        assert_eq!(menu_keys(&s), ["true", "false"]);
+        send(&mut s, &keys("true\n"));
+        assert_eq!(s.errors(), 0);
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        assert!(
+            y.contains("  fstab:\n    - label: writable\n      mountpoint: /\n      filesystem-type: ext4\n      fsck-order: 1\n      dump: true\n"),
+            "{y}"
+        );
+    }
+
+    #[test]
+    fn manual_entries_added_folded_and_removed() {
+        let mut s = sheet(BASE);
+        // one key: Enter edits it where it is
+        let exec = "customization.manual.execute";
+        edit(&mut s, Row::Entry(format!("{exec}.0")), "/usr/bin/first");
+        assert_eq!(
+            s.get(&format!("{exec}.0.path")).as_deref(),
+            Some("/usr/bin/first")
+        );
+        on(&mut s, Row::List("customization.manual.execute"));
+        send(&mut s, &keys("a/usr/bin/third\n"));
+        assert_eq!(s.len(exec), 3);
+        assert_eq!(s.selected_row(), Some(&Row::Entry(format!("{exec}.2"))));
+        // several keys: a, then the entry's rows
+        let dirs = "customization.manual.make-dirs";
+        on(&mut s, Row::List("customization.manual.make-dirs"));
+        send(&mut s, &keys("a/srv/a\n"));
+        send(&mut s, &keys("a/srv/b\n"));
+        assert!(s.fold.is_open(&format!("{dirs}.0")) && s.fold.is_open(&format!("{dirs}.1")));
+        edit(&mut s, Row::Field(format!("{dirs}.1.permissions")), "0750");
+        assert_eq!(s.errors(), 0);
+        // ← on a key folds its entry and stays on it; → shows them again
+        on(&mut s, Row::Field(format!("{dirs}.1.permissions")));
+        send(&mut s, &[key(KeyCode::Left)]);
+        assert_eq!(s.selected_row(), Some(&Row::Entry(format!("{dirs}.1"))));
+        assert!(!s.rows.contains(&Row::Field(format!("{dirs}.1.path"))));
+        assert!(screen(&mut s, 110, 90).contains("▸ /srv/b               0750"));
+        send(&mut s, &keys("l"));
+        assert!(s.rows.contains(&Row::Field(format!("{dirs}.1.path"))));
+        // the first one removed: the second is the first, still unfolded
+        on(&mut s, Row::Entry(format!("{dirs}.0")));
+        send(&mut s, &keys("d"));
+        assert_eq!(s.get(&format!("{dirs}.0.path")).as_deref(), Some("/srv/b"));
+        assert!(s.fold.is_open(&format!("{dirs}.0")) && !s.fold.is_open(&format!("{dirs}.1")));
+        // a key it can't be without, emptied: an error, and w is refused
+        on(&mut s, Row::Field(format!("{dirs}.0.path")));
+        send(&mut s, &keys("d"));
+        assert!(s.has(&format!("{dirs}.0")));
+        assert_eq!(s.errors(), 1);
+        send(&mut s, &[key(KeyCode::Left)]);
+        let out = screen(&mut s, 110, 90);
+        assert!(out.contains("✗ ▸ (required)           0750"), "{out}");
+        assert_eq!(send(&mut s, &keys("w")), None);
+        // its last value gone: so is the entry
+        send(&mut s, &keys("l"));
+        on(&mut s, Row::Field(format!("{dirs}.0.permissions")));
+        send(&mut s, &keys("d"));
+        assert_eq!(s.len(dirs), 0);
+        assert_eq!(s.errors(), 0);
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        assert!(y.contains("      - path: /usr/bin/third\n"), "{y}");
+        assert!(y.contains("password: pw-s3cr3t"), "{y}");
+    }
+
+    #[test]
+    fn the_keys_of_snaps_ppas_and_artifacts() {
+        let mut s = sheet(BASE);
+        on(&mut s, Row::Snap(0));
+        send(&mut s, &keys("\n"));
+        let snap = "customization.extra-snaps.0";
+        edit(&mut s, Row::Field(format!("{snap}.revision")), "42");
+        edit(&mut s, Row::Field(format!("{snap}.store")), "kiosk-store");
+        on(&mut s, Row::Ppa(0));
+        send(&mut s, &[key(KeyCode::Right)]);
+        let ppa = "customization.extra-ppas.0";
+        on(&mut s, Row::Field(format!("{ppa}.keep-enabled")));
+        send(&mut s, &keys("\nfalse\n"));
+        on(&mut s, Row::Artifact("artifacts.img.0".into()));
+        send(&mut s, &keys("\n"));
+        edit(&mut s, Row::Field("artifacts.img.0.volume".into()), "pc");
+        on(&mut s, Row::ListHead("Artifacts"));
+        send(&mut s, &keys("arootfs-tarball\n"));
+        send(&mut s, &keys("\n"));
+        on(
+            &mut s,
+            Row::Field("artifacts.rootfs-tarball.compression".into()),
+        );
+        send(&mut s, &keys("\n"));
+        assert_eq!(menu_keys(&s), schema::COMPRESSIONS);
+        send(&mut s, &keys("zstd\n"));
+        assert_eq!(s.errors(), 0, "{:?}", s.problems);
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        for want in [
+            "      revision: 42\n",
+            "      store: kiosk-store\n",
+            "      keep-enabled: false\n",
+            "      volume: pc\n",
+            "    compression: zstd\n",
+        ] {
+            assert!(y.contains(want), "missing {want:?} in:\n{y}");
+        }
+        // the artifact's names were the base's: they stay
+        assert!(y.contains("    - name: desk.img\n"), "{y}");
+    }
+
+    #[test]
+    fn a_base_is_written_as_it_was() {
+        // a board's gadget and no kernel: none is added on its behalf
+        let base = NEW
+            .replace("kernel: linux-image-generic\n", "")
+            .replace("desk.img", "disk-of-mine.img");
+        let mut s = sheet(&base);
+        assert_eq!(s.board.as_deref(), Some("pc"));
+        assert!(!s.has("kernel"));
+        assert!(!s.changed());
+        assert_eq!(send(&mut s, &keys("w")), Some(0));
+        let y = s.out.clone().unwrap();
+        assert!(!y.contains("kernel"), "{y}");
+        assert!(y.contains("    - name: disk-of-mine.img\n"), "{y}");
+        assert!(y.contains("    name: desk.manifest\n"), "{y}");
     }
 
     #[test]
@@ -2508,7 +3189,7 @@ artifacts:
 
         on(&mut s, Row::Key("architecture"));
         send(&mut s, &keys("\n"));
-        assert_eq!(menu_keys(&s), def::ARCHES);
+        assert_eq!(menu_keys(&s), schema::ARCHES);
         send(&mut s, &keys("\x1b"));
 
         on(&mut s, Row::Key("series"));
@@ -2520,13 +3201,13 @@ artifacts:
 
         on(&mut s, Row::Key("rootfs.pocket"));
         send(&mut s, &keys("\n"));
-        assert_eq!(menu_keys(&s), POCKETS);
+        assert_eq!(menu_keys(&s), schema::POCKETS);
         send(&mut s, &keys("updates\n"));
         assert_eq!(s.get("rootfs.pocket").as_deref(), Some("updates"));
 
         on(&mut s, Row::Key("gadget.type"));
         send(&mut s, &keys("\n"));
-        assert_eq!(menu_keys(&s), def::GADGET_TYPES);
+        assert_eq!(menu_keys(&s), schema::GADGET_TYPES);
         send(&mut s, &keys("directory\n"));
         assert_eq!(s.get("gadget.type").as_deref(), Some("directory"));
         assert!(!s.has("gadget.branch"), "a directory has no branch");
@@ -2695,7 +3376,13 @@ artifacts:
             s.get("customization.extra-snaps.0.name").as_deref(),
             Some("chromium")
         );
-        // Enter on the snap: its channels for arm64
+        // Enter on the snap shows its keys; on its channel, the channels
+        // for arm64
+        send(&mut s, &keys("\n"));
+        on(
+            &mut s,
+            Row::Field("customization.extra-snaps.0.channel".into()),
+        );
         send(&mut s, &keys("\n"));
         wait_load(&mut s);
         assert_eq!(menu_keys(&s), ["latest/stable", "latest/edge"]);

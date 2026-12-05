@@ -51,7 +51,6 @@ const USAGE: &str = "usage: idiot-helper definition read <file>
 
 type Res<T> = Result<T, (u8, String)>;
 
-pub use crate::schema::{ARCHES, CLASSES, GADGET_TYPES};
 pub const ROOTFS_SOURCES: &[&str] = &["seed", "tarball", "archive-tasks"];
 /// Artifacts that are disks: they need a gadget.
 pub const DISK_ARTIFACTS: &[&str] = &["img", "iso", "qcow2"];
@@ -1167,7 +1166,7 @@ customization:
             errors(&GOOD.replace("type: prebuilt", "type: tarball")),
             ["gadget.type"]
         );
-        for arch in ARCHES {
+        for arch in schema::ARCHES {
             assert!(errors(&GOOD.replace("amd64", arch)).is_empty(), "{arch}");
         }
     }

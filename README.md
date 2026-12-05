@@ -317,15 +317,24 @@ no definition has. A document comes from a file:
 
 On a terminal the whole definition opens in a sheet, as `assertion new`
 does for a draft: every value on one screen, checked with `image check`'s
-rules as you edit, ✗ and ! on the rows with a problem. Enter edits a
-value or picks from its choices (architecture, series, class, board,
-gadget type, the root filesystem's source, pocket); `a` and `d` add and
-remove snaps, packages, PPAs and artifacts (the snap and channel menus
-come from the active store, and a typed name is always accepted). A
-value that follows another says so, and stops following once you set it;
-`d` on it makes it follow again. `e` opens the YAML in `$VISUAL` or
-`$EDITOR` for the parts the sheet has no rows for (`customization.manual`,
-cloud-init, fstab, installer), `w` writes, Esc cancels. With `--no-edit`,
+rules as you edit, ✗ and ! on the rows with a problem. Every key a
+definition can have has a row, set or not. Enter edits a value or picks
+from its choices (architecture, series, class, board, gadget type, the
+root filesystem's source, a pocket, true or false); on a cloud-init
+document it opens `$VISUAL` or `$EDITOR` on that document alone. Every
+list is there too, empty or not: snaps, packages, PPAs, `fstab`,
+`manual`'s `make-dirs`, `copy-file`, `execute`, `touch-file`, `add-group`
+and `add-user`, and the artifacts. `a` adds an entry and `d` removes it
+(the snap and channel menus come from the active store, and a typed name
+is always accepted); Enter on an entry unfolds it into a row for each of
+its keys (a snap's `store` and `revision`, a PPA's `fingerprint`, an
+fstab line's six), and ← folds them away. An entry missing a key it
+can't be without is an error until it has one. A PPA's `auth` and a
+user's `password` can be typed, as dots, and are never shown. A value
+that follows another says so, and stops following once you set it; `d`
+on it makes it follow again. `e` opens the whole YAML in the editor (the
+only way to edit a key idiot doesn't know, which the sheet lists and
+carries as it is), `w` writes, Esc cancels. With `--no-edit`,
 `IDIOT_UI=plain` or a terminal smaller than 60×16 it asks for the name,
 architecture, series and class line by line instead; without a terminal
 it takes the options and defaults and asks nothing. The definition is checked as `image check` does before it

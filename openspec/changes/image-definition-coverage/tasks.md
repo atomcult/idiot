@@ -29,18 +29,23 @@ kernel proposed) is checked with the sheet in group 4.
 
 ## 4. The sheet: single keys
 
-- [ ] 4.1 Build the sheet's rows from the schema: add `archive`, `flavor`, `sources-list-deb822`, seed `vcs`, and a Customization section with `components`, `pocket`, installer `preseeds` and `layers`; booleans and fixed values open a menu. Verify with screen tests for each new row and the written YAML
-- [ ] 4.2 Document rows (cloud-init) open the editor on the one value; secrets can be typed and are never drawn (extend the existing never-drawn test to typed values). Verify with tests using a scripted `EDITOR`
-- [ ] 4.3 Update the sheet's `?` keys, the command's "Sheet keys" help, README and the skill. Verify `tests/unit/help.sh` passes
-- [ ] 4.4 Run `make check` and `make test`; commit: `feat(image): a row for every key of a definition`
+- [x] 4.1 Build the sheet's rows from the schema: add `archive`, `flavor`, `sources-list-deb822`, seed `vcs`, and a Customization section with `components`, `pocket`, installer `preseeds` and `layers`; booleans and fixed values open a menu. Verify with screen tests for each new row and the written YAML
+- [x] 4.2 Document rows (cloud-init) open the editor on the one value; secrets can be typed and are never drawn (extend the existing never-drawn test to typed values). Verify with tests using a scripted `EDITOR`
+- [x] 4.3 Update the sheet's `?` keys, the command's "Sheet keys" help, README and the skill. Verify `tests/unit/help.sh` passes
+- [x] 4.4 Run `make check` and `make test`; commit: `feat(image): a row for every key of a definition`
 
 ## 5. The sheet: list entries
 
-- [ ] 5.1 Fold and unfold entries (in `ui/sheet.rs` if `assertion-header-coverage` has put it there, else add it there): Enter on an entry shows its fields as rows. Verify with a screen test on a snap's `store` and `revision`
-- [ ] 5.2 Lists for fstab and the six manual lists, shown when empty, with `a` and `d`; entry fields for PPAs (`fingerprint`, `auth`, `keep-enabled`) and artifacts (`volume`, `xorriso-command`, `compression`); an entry with an empty required field is an error. Verify with screen tests for each scenario of "List entries in the sheet"
-- [ ] 5.3 Keep "Edited with e" only for keys the schema lacks; remove `PARTS`. Verify with a test that an unknown top-level key is listed and survives
-- [ ] 5.4 Update `tests/bare-host.d/image` for one added fstab entry through `script`; update the docs touched in 4.3 for lists. Verify `make test-sh` passes
-- [ ] 5.5 Run `make check` and `make test`; commit: `feat(image): list entries in the definition sheet`
+- [x] 5.1 Fold and unfold entries (in `ui/sheet.rs` if `assertion-header-coverage` has put it there, else add it there): Enter on an entry shows its fields as rows. Verify with a screen test on a snap's `store` and `revision`
+- [x] 5.2 Lists for fstab and the six manual lists, shown when empty, with `a` and `d`; entry fields for PPAs (`fingerprint`, `auth`, `keep-enabled`) and artifacts (`volume`, `xorriso-command`, `compression`); an entry with an empty required field is an error. Verify with screen tests for each scenario of "List entries in the sheet"
+- [x] 5.3 Keep "Edited with e" only for keys the schema lacks; remove `PARTS`. Verify with a test that an unknown top-level key is listed and survives
+- [x] 5.4 Update `tests/bare-host.d/image` for one added fstab entry through `script`; update the docs touched in 4.3 for lists. Verify `make test-sh` passes
+- [x] 5.5 Run `make check` and `make test`; commit: `feat(image): list entries in the definition sheet`
+
+Notes on groups 4 and 5 (2026-12-05): landed as one commit, the rows and
+their entries being one piece of code. 5.2's "added and left empty" is
+reached another way than the task says: see design.md, "Findings while
+building".
 
 ## 6. Integration
 

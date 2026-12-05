@@ -185,6 +185,20 @@ rc=$?
 	grep -aq 'Cancelled: nothing written' "${work}/define.tty" && [ ! -e sheeted.yaml ] &&
 	ok "image define: on a terminal the sheet opens, and Escape cancels with the terminal restored" ||
 	fail "image define: sheet: rc ${rc}, $(tr -d '\r' <"${work}/define.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+# in the sheet: up from the last row to the (empty) fstab list, a adds an
+# entry by its label, its other keys are rows of their own, w writes
+sheet="bash -c 'eval \"\$(idiot init bash)\" && cd ${work} && stty cols 100 rows 30 && idiot image define --arch amd64 --set name=fstabbed'"
+(
+	sleep 3
+	printf 'Gkkkkkkkkkawritable\rjj\r/\rj\rext4\rjjj\r1\rw'
+	sleep 2
+) | script -qfec "${sheet}" /dev/null >"${work}/fstab.tty" 2>&1
+rc=$?
+[ "${rc}" -eq 0 ] && grep -aq 'Wrote fstabbed.yaml' "${work}/fstab.tty" &&
+	[ "$(sed -n '/^  fstab:$/,/^artifacts:$/p' fstabbed.yaml | tr -s ' \n' ' ')" = \
+		" fstab: - label: writable mountpoint: / filesystem-type: ext4 fsck-order: 1 artifacts: " ] &&
+	ok "image define: an fstab entry added in the sheet is written, its fsck-order a number" ||
+	fail "image define: fstab in the sheet: rc ${rc}, $(cat fstabbed.yaml 2>&1 | tail -n 12 | tr '\n' '|') $(tr -d '\r' <"${work}/fstab.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 200)"
 
 rm -f argv sudo.log
 o="$(idiot image build desk.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
