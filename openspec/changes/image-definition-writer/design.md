@@ -203,3 +203,5 @@ crate.
 - Should `w` offer to build straight away (as the draft sheet's `s`
   signs)? It would chain into a sudo prompt. Left out; adding a key
   later changes no requirement here.
+
+Verified 2026-12-05 on the amd64 snap (`40e0a57`): `make bare-host` 841 passed, 0 failed, with four `image define` checks (no terminal, `image check` on the result, no board without `--gadget`, the sheet through `script`). Not yet verified: a real `idiot image build` of a definition `image define` wrote, for either board (`pc`, `raspi`); that build needs root and is Lauren's to run.

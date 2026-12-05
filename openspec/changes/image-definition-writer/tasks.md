@@ -42,6 +42,6 @@ Notes from applying group 4 (2026-12-05): an artifact's kind is chosen from a me
 
 ## 5. Integration
 
-- [ ] 5.1 (checks written and committed 2026-12-05; `make bare-host` still to pass) Add checks to `tests/bare-host.d/image`: `image define` without a terminal writes a definition that `image check` passes; once through `script`, the sheet opens and Escape cancels. Verify `make bare-host` passes
-- [ ] 5.2 Run `openspec validate --all`. With Lauren: write a definition with the sheet for a real board and build it with `idiot image build`; record in design.md whether the `pc` and `raspi` board proposals built for the series tried
+- [x] 5.1 Add checks to `tests/bare-host.d/image`: `image define` without a terminal writes a definition that `image check` passes; once through `script`, the sheet opens and Escape cancels. Verify `make bare-host` passes
+- [ ] 5.2 (`openspec validate --all` passes, 2026-12-05; the real build is still to do) Run `openspec validate --all`. With Lauren: write a definition with the sheet for a real board and build it with `idiot image build`; record in design.md whether the `pc` and `raspi` board proposals built for the series tried
 - [ ] 5.3 Commit: `docs(openspec): image-definition-writer findings`
