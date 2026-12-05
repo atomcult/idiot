@@ -3538,26 +3538,28 @@ mod tests {
 
     #[test]
     fn a_length_follows_since_and_a_date_stays() {
+        // dates that are never today: a since of today is set from the
+        // clock, not midnight
         let mut s = user_sheet();
         select(&mut s, Row::Header("since".into()));
         send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("2026-12-05\n"));
-        assert_eq!(s.draft.scalar("since"), Some("2026-12-05T00:00:00Z"));
+        send(&mut s, &keys("2031-03-05\n"));
+        assert_eq!(s.draft.scalar("since"), Some("2031-03-05T00:00:00Z"));
         assert_eq!(
             s.draft.scalar("until"),
-            Some("2026-12-06T00:00:00Z"),
+            Some("2031-03-06T00:00:00Z"),
             "a length moves with since"
         );
         select(&mut s, Row::Header("until".into()));
         send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("2026-12-12\n"));
-        assert_eq!(s.draft.scalar("until"), Some("2026-12-12T00:00:00Z"));
+        send(&mut s, &keys("2031-03-12\n"));
+        assert_eq!(s.draft.scalar("until"), Some("2031-03-12T00:00:00Z"));
         select(&mut s, Row::Header("since".into()));
         send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("2026-12-07\n"));
+        send(&mut s, &keys("2031-03-07\n"));
         assert_eq!(
             s.draft.scalar("until"),
-            Some("2026-12-12T00:00:00Z"),
+            Some("2031-03-12T00:00:00Z"),
             "a typed date stays"
         );
     }
