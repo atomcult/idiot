@@ -68,15 +68,28 @@ Why Rust and not sh: YAML has quoting, anchors, block scalars and flow
 syntax; a sed/awk reader would be wrong on real files, and here a wrong
 read decides what the user is told runs as root.
 
-The crate: a maintained pure-Rust YAML parser with a GPL-3-compatible
-licence and no C dependency (candidates: `saphyr`, `yaml-rust2`).
-`serde_yaml` is unmaintained, so not that one. The choice is made in
-task 1.1 by licence, maintenance and the helper's size after linking;
-the helper already uses untyped JSON values, so no derive support is
-needed.
+The crate is `yaml-rust2` 0.13 (MIT OR Apache-2.0, both compatible with
+GPL-3.0-or-later; pure Rust; built without its `encoding` feature, so it
+reads UTF-8 only and pulls in two small crates, `hashlink` and
+`arraydeque`). `serde_yaml` is unmaintained, so not that one. `saphyr`
+0.4 (same licence, same authors' newer API) links to the same size in a
+probe program: 452,624 bytes for `yaml-rust2` against 457,672 for
+`saphyr`, over a 308,768-byte program without either. `yaml-rust2` has
+the smaller dependency tree and the simpler value type. The release
+`idiot-helper` grows from 1,781,528 to 1,928,856 bytes (+147,328, 8%).
+The helper already works with untyped JSON values, so no derive support
+is needed.
 
-The helper prints values with control characters escaped, as it does for
-assertions, so nothing from the file reaches the terminal raw.
+A record's value is the definition's own text (a path must stay a path),
+with a tab or line break moved to a JSON string so one record is one
+line. The problems `definition check` prints have control characters
+escaped already; sh passes anything else it shows from a definition
+through `show_controls`, so nothing from the file reaches the terminal
+raw.
+
+A definition can hold secrets of its own: a private PPA's `auth`
+(`user:password`) and an `add-user` `password`. idiot never prints
+either; the root list names a PPA by `name` only.
 
 ### 3. idiot's own structural check, not `ubuntu-image`'s
 

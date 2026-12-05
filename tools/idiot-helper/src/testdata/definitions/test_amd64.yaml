@@ -1,0 +1,43 @@
+# no artifacts (a warning), inline cloud-init, a user, a PPA
+name: server-amd64
+display-name: Server amd64
+revision: 1
+architecture: amd64
+series: jammy
+class: preinstalled
+kernel: linux-image-generic
+gadget:
+  url: "https://github.com/snapcore/pc-gadget.git"
+  branch: classic
+  type: "git"
+rootfs:
+  components:
+    - main
+  sources-list-deb822: true
+  seed:
+    urls:
+      - "git://git.launchpad.net/~ubuntu-core-dev/ubuntu-seeds/+git/"
+    branch: jammy
+    names:
+      - server
+customization:
+  manual:
+    make-dirs:
+      - path: /etc/foo/bar
+        permissions: 0755
+    add-user:
+      - name: tester
+        password-type: hash
+  pocket: proposed
+  cloud-init:
+    user-data: |
+      #cloud-config
+      package_update: false
+  extra-snaps:
+    -
+      name: hello
+      channel: candidate
+  extra-ppas:
+    -
+      name: "example-team/example-ppa"
+      fingerprint: "0000000000000000000000000000000000000000"

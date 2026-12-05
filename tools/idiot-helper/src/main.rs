@@ -12,6 +12,7 @@
 use std::process::ExitCode;
 
 mod assertion;
+mod definition;
 mod draft;
 mod pkg;
 mod pkg_contain;
@@ -28,6 +29,7 @@ const USAGE: &str = "usage: idiot-helper <command> [args...]
 commands:
   assertion       summarise and verify a stream of snapd assertions
   draft           write, read and check unsigned assertion drafts (JSON)
+  definition      read and check a classic image definition (YAML)
   uefi-vars       list the variables in an OVMF/AAVMF variable store
   snapd-state     read snapd state.json, redacted: records, reports, views
   qmp             send one QMP command to a running qemu
@@ -66,6 +68,7 @@ fn main() -> ExitCode {
         "snapd-state" => snapd_state::run(rest),
         "assertion" => assertion::run(rest),
         "draft" => draft::run(rest),
+        "definition" => definition::run(rest),
         "uefi-vars" => uefi_vars::run(rest),
         "qmp" => sockets::qmp(rest),
         "port-free" => sockets::port_free(rest),

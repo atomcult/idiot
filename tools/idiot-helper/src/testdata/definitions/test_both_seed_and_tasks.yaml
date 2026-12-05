@@ -1,0 +1,59 @@
+# both a seed and archive tasks
+name: server-raspi-arm64
+display-name: Server Raspberry Pi arm64
+revision: 2
+architecture: arm64
+series: noble
+class: preinstalled
+kernel: linux-image-raspi
+gadget:
+  url: "https://github.com/snapcore/pi-gadget.git"
+  branch: "classic"
+  type: "git"
+model-assertion: file://pi-generic.model
+rootfs:
+  sources-list-deb822: true
+  archive: ubuntu
+  components:
+    - main
+    - universe
+  mirror: "http://ports.ubuntu.com/"
+  pocket: updates
+  seed:
+    urls:
+      - "git://git.launchpad.net/~ubuntu-core-dev/ubuntu-seeds/+git/"
+    branch: noble
+    names:
+      - server
+      - minimal
+  archive-tasks:
+    - desktop
+customization:
+  extra-packages:
+    - name: ubuntu-minimal
+  extra-snaps:
+    - name: snapd
+  fstab:
+    -
+      label: "writable"
+      mountpoint: "/"
+      filesystem-type: "ext4"
+      dump: false
+      fsck-order: 1
+  manual:
+    copy-file:
+      -
+        source: files/motd
+        destination: /etc/motd
+    execute:
+      -
+        path: /usr/local/bin/setup.sh
+artifacts:
+  img:
+    -
+      name: raspi.img
+  qcow2:
+    -
+      name: raspi.qcow2
+  manifest:
+    name: raspi.manifest

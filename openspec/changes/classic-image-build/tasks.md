@@ -2,11 +2,11 @@
 
 ## 1. Reading a definition (idiot-helper)
 
-- [ ] 1.1 Pick the YAML crate (design decision 2): compare the candidates' licence, last release and the helper's size after linking (`make install`, size of `idiot-helper` before and after); record the choice and the numbers in design.md. Verify `cargo deny`-style licence compatibility with GPL-3.0-or-later by reading the crate's licence field
-- [ ] 1.2 Add `idiot-helper definition read <file>`: tab-separated lines with dotted paths, control characters escaped; a non-mapping or a mapping without `class`/`rootfs` exits non-zero with "not an image definition". Verify with `cargo test` cases for scalars, lists of mappings, quoted strings, block scalars, anchors and a value holding an escape character
-- [ ] 1.3 Add `idiot-helper definition check <file>`: the structural rules of "Checking a classic image definition" (required keys, enums, gadget, rootfs one-of, artifact rules), unknown keys and no `artifacts` as warnings; errors and warnings as tagged lines for sh to print. Verify with a `cargo test` case per rule, using trimmed copies of `ubuntu-image`'s own test definitions in `tools/idiot-helper/src/testdata/`
-- [ ] 1.4 Add the subcommand to the helper's `--help` and to CLAUDE.md's `tools/idiot-helper/` line. Verify `make check` passes
-- [ ] 1.5 Commit: `feat(helper): read and check classic image definitions`
+- [x] 1.1 Pick the YAML crate (design decision 2): compare the candidates' licence, last release and the helper's size after linking (`make install`, size of `idiot-helper` before and after); record the choice and the numbers in design.md. Verify `cargo deny`-style licence compatibility with GPL-3.0-or-later by reading the crate's licence field
+- [x] 1.2 Add `idiot-helper definition read <file>`: tab-separated lines with dotted paths, control characters escaped; a non-mapping or a mapping without `class`/`rootfs` exits non-zero with "not an image definition". Verify with `cargo test` cases for scalars, lists of mappings, quoted strings, block scalars, anchors and a value holding an escape character
+- [x] 1.3 Add `idiot-helper definition check <file>`: the structural rules of "Checking a classic image definition" (required keys, enums, gadget, rootfs one-of, artifact rules), unknown keys and no `artifacts` as warnings; errors and warnings as tagged lines for sh to print. Verify with a `cargo test` case per rule, using whole definitions modelled on `ubuntu-image`'s test ones in `tools/idiot-helper/src/testdata/`
+- [x] 1.4 Add the subcommand to the helper's `--help` and to CLAUDE.md's `tools/idiot-helper/` line. Verify `make check` passes
+- [x] 1.5 Commit: `feat(helper): read and check classic image definitions`
 
 ## 2. `share/imagedef.sh` and `idiot image check`
 

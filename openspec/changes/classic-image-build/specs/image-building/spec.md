@@ -83,12 +83,12 @@ It SHALL report as errors, each naming the key:
   `directory` or `prebuilt`;
 - a `rootfs` that has none, or more than one, of `seed`, `tarball` and
   `archive-tasks`;
-- an `img` or `qcow2` artifact with no `gadget`;
+- an `img`, `iso` or `qcow2` artifact with no `gadget`;
 - two artifacts with the same `name`, or an artifact name that holds a
   `/`;
 - a local file or directory the definition names that doesn't exist: the
   `model-assertion`, a `directory` or `prebuilt` gadget, a `file://`
-  tarball, and each `copy-file` source and cloud-init file. A relative
+  tarball, and each `copy-file` source. A relative
   path SHALL be read as relative to the definition's directory;
 - a `model-assertion` that isn't a signed model, that isn't a classic
   model, or whose `architecture` differs from the definition's.

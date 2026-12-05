@@ -1,0 +1,14 @@
+# a root filesystem from a tarball, no gadget, only a tarball out
+name: rootfs-amd64
+display-name: Root filesystem amd64
+architecture: amd64
+series: noble
+class: cloud
+rootfs:
+  tarball:
+    url: "file://rootfs.tar.gz"
+    sha256sum: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+artifacts:
+  rootfs-tarball:
+    name: "rootfs.tar"
+    compression: xz

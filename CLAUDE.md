@@ -195,7 +195,8 @@ tools/idiot-store/ # Rust helper: Snap Store login and whoami (no snapcraft
                  #   Exit 0/1 usage/2 auth/3 store.
 tools/idiot-helper/ # Rust helper: what host commands can't do in sh (no
                  #   python3 on the host): snapd-state (inspect image/diff),
-                 #   assertion (assertion show), uefi-vars (vm vars),
+                 #   assertion (assertion show), definition (a classic image
+                 #   definition's YAML: image check/build), uefi-vars (vm vars),
                  #   qmp, port-free, swtpm-shutdown (vm's sockets),
                  #   pkg-* (idiot pkg's index, versions, resolver,
                  #   pkg-contain: nothing lands outside the prefix, sources'
