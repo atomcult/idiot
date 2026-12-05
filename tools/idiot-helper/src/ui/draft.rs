@@ -336,7 +336,7 @@ fn describe(ty: &str, h: &str) -> &'static str {
         (_, "revision") => "The assertion's revision: a higher one replaces what was signed before.",
         (_, "series") => "The assertion's series: always 16.",
         (_, "timestamp") => "When the assertion is made: the key that signs it must be valid then.",
-        ("system-user", "email") => "The user's email address: snap create-user --known finds the assertion by it.",
+        ("system-user", "email") => "The user's email address: a device finds the assertion by it.",
         ("system-user", "username") => "The login name of the account made on the device.",
         ("system-user", "name") => "The user's full name.",
         ("system-user", "models") => "The brand's models whose devices take this user.",
