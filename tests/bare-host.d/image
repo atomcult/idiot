@@ -9,8 +9,9 @@
 # before it runs; --snap, --channel and --validation reach it as given;
 # --cred reaches only its environment; two volumes give
 # <model>-<volume>.img each and refuse -o; a failure leaves no image or
-# temporary directory. A classic image definition is checked, and built
-# through a stub sudo. Then, when ubuntu-image installs, builds
+# temporary directory. A classic image definition is checked, written
+# (image define: from options, and its sheet opened and cancelled), and
+# built through a stub sudo. Then, when ubuntu-image installs, builds
 # Canonical's ubuntu-core-24-amd64 and reads it with inspect image.
 
 # shellcheck disable=SC2015 # ok and fail always succeed: A && ok || fail is safe
@@ -156,6 +157,35 @@ sed 's/^architecture: amd64/architecture: arm64/' desk.yaml >arm.yaml
 o="$(idiot image check arm.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
 [ "${rc}" -eq 1 ] && printf '%s' "${o}" | grep -q 'is for amd64' &&
 	ok "image: check refuses a model for another architecture" || fail "image: check arch: rc ${rc}, ${o}"
+# image define: without a terminal, options and defaults give a
+# definition image check passes; on one, the sheet opens (idiot-helper's
+# terminal UI under script, as inspect's explorer) and Escape cancels
+o="$(idiot image define --arch amd64 --set name=defined --snap hello=edge 2>define.err </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && [ -z "${o}" ] && grep -q '^name: defined$' defined.yaml &&
+	grep -q 'pc-gadget' defined.yaml && grep -q '^    - name: defined.img$' defined.yaml &&
+	grep -q 'idiot image check defined.yaml' define.err &&
+	ok "image define: without a terminal, writes a definition from the options and defaults" ||
+	fail "image define: rc ${rc}, ${o} $(cat define.err)"
+o="$(idiot image check defined.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 0 ] && printf '%s' "${o}" | grep -q 'no errors' &&
+	ok "image define: what it wrote passes image check" ||
+	fail "image define: check: rc ${rc}, ${o}"
+o="$(idiot image define --arch riscv64 --set name=rv 2>&1 </dev/null)" && rc=0 || rc=$?
+[ "${rc}" -eq 1 ] && printf '%s' "${o}" | grep -q -e '--gadget' && [ ! -e rv.yaml ] &&
+	ok "image define: an architecture with no board needs --gadget" ||
+	fail "image define: riscv64: rc ${rc}, ${o}"
+sheet="bash -c 'eval \"\$(idiot init bash)\" && cd ${work} && stty cols 100 rows 30 && idiot image define --arch amd64 --set name=sheeted'"
+(
+	sleep 3
+	printf '\033'
+	sleep 1
+) | script -qfec "${sheet}" /dev/null >"${work}/define.tty" 2>&1
+rc=$?
+[ "${rc}" -eq 0 ] && grep -aq $'\e\\[?1049l' "${work}/define.tty" && grep -aq 'image define' "${work}/define.tty" &&
+	grep -aq 'Cancelled: nothing written' "${work}/define.tty" && [ ! -e sheeted.yaml ] &&
+	ok "image define: on a terminal the sheet opens, and Escape cancels with the terminal restored" ||
+	fail "image define: sheet: rc ${rc}, $(tr -d '\r' <"${work}/define.tty" | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | tail -c 300)"
+
 rm -f argv sudo.log
 o="$(idiot image build desk.yaml 2>&1 </dev/null)" && rc=0 || rc=$?
 [ "${rc}" -ne 0 ] && printf '%s' "${o}" | grep -q -e '--yes' && [ ! -e argv ] && [ ! -e sudo.log ] &&
