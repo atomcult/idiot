@@ -17,6 +17,7 @@ mod draft;
 mod pkg;
 mod pkg_contain;
 mod py;
+mod schema;
 mod snapd_state;
 mod sockets;
 mod uefi_vars;

@@ -308,8 +308,12 @@ from a board: `pc` for amd64, `raspi` for arm64 and armhf (`--board`
 picks one, `--gadget <url|dir>` replaces its gadget). A board is a
 proposal taken from `ubuntu-image`'s examples: check it against the
 board's own documentation. An architecture without a board needs
-`--gadget`. `--set <key>=<value>` gives any single value by its path
-(`rootfs.pocket`, `gadget.branch`), and always wins over a default.
+`--gadget`. `--set <key>=<value>` gives any value of a definition by its
+path (`rootfs.pocket`, `customization.fstab.0.dump`), and always wins over
+a default. It is written with the type its key has (`true`, a number, a
+mode such as `0750`), a value that doesn't fit is refused, and so is a key
+no definition has. A document comes from a file:
+`--set customization.cloud-init.user-data=@user-data.yaml`.
 
 On a terminal the whole definition opens in a sheet, as `assertion new`
 does for a draft: every value on one screen, checked with `image check`'s
@@ -327,9 +331,11 @@ architecture, series and class line by line instead; without a terminal
 it takes the options and defaults and asks nothing. The definition is checked as `image check` does before it
 is written (`<name>.yaml` here, `-o <file>`, or `-o -` for stdout), and
 an existing file is never overwritten. With `--from`, everything in the
-other definition is kept but its name, display name, revision and
-artifact names; its relative paths are rewritten to name the same files
-from the new directory, and its comments aren't carried over. A
+other definition is kept but its revision and, with a new name, what was
+named after it (a display name that was its name, its artifacts). Values
+are kept as `ubuntu-image` reads them: `0755` stays an octal mode and
+`yes` a truth value. Its relative paths are rewritten to name the same
+files from the new directory, and its comments aren't carried over. A
 definition holding a private PPA's `auth` or a user's `password` is
 written readable by you only, and idiot never shows either value.
 
@@ -339,11 +345,14 @@ Check a definition without building it:
 $ idiot image check desk.yaml
 ```
 
-`image check` needs no root, network or `ubuntu-image`. It reports
-mistakes in the definition's structure, local files it names that aren't
-there (a relative path is relative to the definition), and a
-`model-assertion` that isn't signed, isn't a classic model or is for
-another architecture. It then lists what a build would run or fetch as
+`image check` needs no root, network or `ubuntu-image`. It reports what
+`ubuntu-image` itself would refuse (a missing key, a value of the wrong
+type or outside its key's choices, a list entry without a required field,
+a private PPA without a fingerprint, a `manual` path that isn't
+absolute), local files the definition names that aren't there (a relative
+path is relative to the definition), and a `model-assertion` that isn't
+signed, isn't a classic model or is for another architecture. A key it
+doesn't know only warns, at any depth. It then lists what a build would run or fetch as
 root: scripts, a git gadget, PPAs, a root filesystem tarball, seeds and
 any mirror that isn't Ubuntu's.
 

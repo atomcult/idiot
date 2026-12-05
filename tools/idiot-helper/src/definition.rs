@@ -11,9 +11,13 @@
 //!   check <file>   the structural problems, one per line:
 //!                    e  <key>  <message>  an error
 //!                    w  <key>  <message>  a warning
+//!   key <path>     the type a value at <path> has (text, number, mode,
+//!                  boolean, document), or exit 1: no such key, or one
+//!                  that holds a list or a mapping
 //!   write [--base <file>] [--rebase <old-dir> <new-dir>]
-//!                  records on stdin (read's h and x; an empty value, or
-//!                  `d <path>`, removes the key) to YAML on stdout: block
+//!                  records on stdin (read's h and x; `f <path> <file>`
+//!                  is the file's text; an empty value, or `d <path>`,
+//!                  removes the key) to YAML on stdout: block
 //!                  style, the top-level keys in ubuntu-image's order,
 //!                  nothing empty. With --base the records are applied
 //!                  over that definition, whose other parts are kept as
@@ -22,6 +26,10 @@
 //!                  gadget's url, a file:// tarball, copy-file sources)
 //!                  so they name the same files from <new-dir>.
 //!
+//! A definition is read as ubuntu-image (YAML 1.1) reads it: `0755` is an
+//! octal number and `yes` a truth value, and both are written back as
+//! they were found.
+//!
 //! Exit status: 0 ok (check: no errors), 1 not a definition (check: at
 //! least one error), 2 usage or an unreadable file. sh owns the wording
 //! around these lines, and the checks that need the filesystem or a model.
@@ -29,18 +37,21 @@
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
 
+use yaml_rust2::parser::{Event, EventReceiver, Parser};
+use yaml_rust2::scanner::TScalarStyle;
 use yaml_rust2::yaml::Hash;
-use yaml_rust2::{Yaml, YamlEmitter, YamlLoader};
+use yaml_rust2::{Yaml, YamlEmitter};
+
+use crate::schema::{self, Ty};
 
 const USAGE: &str = "usage: idiot-helper definition read <file>
        idiot-helper definition check <file>
+       idiot-helper definition key <path>
        idiot-helper definition write [--base <file>] [--rebase <old-dir> <new-dir>]";
 
 type Res<T> = Result<T, (u8, String)>;
 
-pub const ARCHES: &[&str] = &["amd64", "armhf", "arm64", "s390x", "ppc64el", "riscv64"];
-pub const CLASSES: &[&str] = &["preinstalled", "cloud", "installer"];
-pub const GADGET_TYPES: &[&str] = &["git", "directory", "prebuilt"];
+pub use crate::schema::{ARCHES, CLASSES, GADGET_TYPES};
 pub const ROOTFS_SOURCES: &[&str] = &["seed", "tarball", "archive-tasks"];
 /// Artifacts that are disks: they need a gadget.
 pub const DISK_ARTIFACTS: &[&str] = &["img", "iso", "qcow2"];
@@ -59,29 +70,6 @@ const TOP_KEYS: &[&str] = &[
     "customization",
     "artifacts",
 ];
-const GADGET_KEYS: &[&str] = &["url", "type", "ref", "branch", "target"];
-const ROOTFS_KEYS: &[&str] = &[
-    "components",
-    "archive",
-    "flavor",
-    "mirror",
-    "pocket",
-    "seed",
-    "tarball",
-    "archive-tasks",
-    "sources-list-deb822",
-];
-const CUSTOMIZATION_KEYS: &[&str] = &[
-    "components",
-    "pocket",
-    "installer",
-    "cloud-init",
-    "extra-ppas",
-    "extra-packages",
-    "extra-snaps",
-    "fstab",
-    "manual",
-];
 pub const ARTIFACT_KEYS: &[&str] = &[
     "img",
     "iso",
@@ -97,6 +85,15 @@ pub fn run(args: &[String]) -> u8 {
     let a: Vec<&str> = args.iter().map(String::as_str).collect();
     if a.first() == Some(&"write") {
         return run_write(&a[1..]);
+    }
+    if let ["key", path] = a.as_slice() {
+        return match schema::scalar_type(path) {
+            Some(t) => {
+                println!("{}", t.name());
+                0
+            }
+            None => 1,
+        };
     }
     let (check, path) = match a.as_slice() {
         ["read", path] => (false, path),
@@ -216,21 +213,44 @@ pub fn emit(doc: &Yaml) -> Res<String> {
     Ok(out + "\n")
 }
 
-/// The value of a record as YAML. Everything is text but what
-/// ubuntu-image reads as a number or a truth value.
-fn typed(path: &str, text: &str) -> Yaml {
-    let key = path.rsplit('.').next().unwrap_or(path);
-    match key {
-        "revision" | "uid" | "gid" => text
-            .parse::<i64>()
-            .map_or_else(|_| Yaml::String(text.into()), Yaml::Integer),
-        "sources-list-deb822" | "keep-enabled" | "expire" | "classic" => match text {
-            "true" => Yaml::Boolean(true),
-            "false" => Yaml::Boolean(false),
-            _ => Yaml::String(text.into()),
-        },
-        _ => Yaml::String(text.into()),
+/// The words ubuntu-image's YAML reads as a truth value.
+fn truth(text: &str) -> Option<bool> {
+    match text {
+        "y" | "Y" | "yes" | "Yes" | "YES" | "on" | "On" | "ON" | "true" | "True" | "TRUE" => {
+            Some(true)
+        }
+        "n" | "N" | "no" | "No" | "NO" | "off" | "Off" | "OFF" | "false" | "False" | "FALSE" => {
+            Some(false)
+        }
+        _ => None,
     }
+}
+
+/// A mode as typed (`755`, `0755`, `0o755`): its octal digits.
+fn mode(text: &str) -> Option<u32> {
+    let digits = text.strip_prefix("0o").unwrap_or(text);
+    if digits.is_empty() || digits.len() > 5 || !digits.bytes().all(|b| (b'0'..=b'7').contains(&b))
+    {
+        return None;
+    }
+    u32::from_str_radix(digits, 8).ok().filter(|m| *m <= 0o7777)
+}
+
+/// The value of a record as YAML, with the type its key has: text unless
+/// the schema says a number, a mode or a truth value. A key the schema
+/// doesn't have is text. Fails for a value that doesn't fit the type.
+fn typed(path: &str, text: &str) -> Res<Yaml> {
+    let bad = |takes: &str| (1, format!("'{path}' takes {takes}, not '{text}'"));
+    Ok(match schema::scalar_type(path) {
+        Some(Ty::Int) => Yaml::Integer(text.parse::<i64>().map_err(|_| bad("a whole number"))?),
+        Some(Ty::Bool) => Yaml::Boolean(truth(text).ok_or_else(|| bad("true or false"))?),
+        // written as ubuntu-image reads an octal number: 0755
+        Some(Ty::Mode) => Yaml::Real(format!(
+            "{:04o}",
+            mode(text).ok_or_else(|| bad("a mode in octal, such as 0755"))?
+        )),
+        _ => Yaml::String(text.into()),
+    })
 }
 
 fn empty(v: &Yaml) -> bool {
@@ -258,6 +278,14 @@ pub fn apply(mut doc: Yaml, records: &str) -> Res<Yaml> {
                         .map_err(|_| (1, format!("'{p}': not a JSON string")))?,
                 ),
             ),
+            // a document's text, from a file
+            ("f", Some(p), Some(file)) => (
+                p,
+                Some(
+                    std::fs::read_to_string(file)
+                        .map_err(|e| (2, format!("'{p}': can't read {file}: {e}")))?,
+                ),
+            ),
             ("d", Some(p), _) => (p, None),
             _ => return Err((1, format!("not a record: {line}"))),
         };
@@ -265,7 +293,10 @@ pub fn apply(mut doc: Yaml, records: &str) -> Res<Yaml> {
         if segs.iter().any(|s| s.is_empty()) {
             return Err((1, format!("'{path}' isn't a path")));
         }
-        let value = value.filter(|v| !v.is_empty()).map(|v| typed(path, &v));
+        let value = match value.filter(|v| !v.is_empty()) {
+            Some(v) => Some(typed(path, &v)?),
+            None => None,
+        };
         set(&mut doc, &segs, value, path)?;
     }
     Ok(doc)
@@ -428,13 +459,109 @@ fn rebased(mut doc: Yaml, old: &Path, new: &Path) -> Yaml {
     doc
 }
 
+/// Builds the tree as yaml-rust2's own loader does, but keeps the text
+/// of a plain scalar that ubuntu-image's YAML 1.1 reads differently from
+/// YAML 1.2 (as `Yaml::Real`, which is written back as it is): a number
+/// with a leading zero or a `+`, and the truth words `yes`, `no`, `on`,
+/// `off`. So `0755` stays an octal number and `yes` a truth value.
+#[derive(Default)]
+struct Loader {
+    docs: Vec<Yaml>,
+    stack: Vec<(Yaml, usize)>,
+    keys: Vec<Yaml>,
+    anchors: std::collections::BTreeMap<usize, Yaml>,
+}
+
+impl Loader {
+    fn insert(&mut self, node: (Yaml, usize)) {
+        if node.1 > 0 {
+            self.anchors.insert(node.1, node.0.clone());
+        }
+        let Some(parent) = self.stack.last_mut() else {
+            self.stack.push(node);
+            return;
+        };
+        match &mut parent.0 {
+            Yaml::Array(v) => v.push(node.0),
+            Yaml::Hash(h) => {
+                if let Some(cur) = self.keys.last_mut() {
+                    if cur.is_badvalue() {
+                        *cur = node.0;
+                    } else {
+                        let key = std::mem::replace(cur, Yaml::BadValue);
+                        h.insert(key, node.0);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn plain(text: String) -> Yaml {
+        let digits = text.strip_prefix(['+', '-']).unwrap_or(&text);
+        let odd_number = (text.starts_with('+') || (digits.len() > 1 && digits.starts_with('0')))
+            && digits.bytes().all(|b| b.is_ascii_digit());
+        match Yaml::from_str(&text) {
+            Yaml::Integer(_) if odd_number => Yaml::Real(text),
+            Yaml::String(s) if truth(&s).is_some() => Yaml::Real(s),
+            other => other,
+        }
+    }
+}
+
+impl EventReceiver for Loader {
+    fn on_event(&mut self, ev: Event) {
+        match ev {
+            Event::DocumentEnd => {
+                let doc = self.stack.pop().map_or(Yaml::BadValue, |n| n.0);
+                self.docs.push(doc);
+            }
+            Event::SequenceStart(aid, _) => self.stack.push((Yaml::Array(Vec::new()), aid)),
+            Event::MappingStart(aid, _) => {
+                self.stack.push((Yaml::Hash(Hash::new()), aid));
+                self.keys.push(Yaml::BadValue);
+            }
+            Event::SequenceEnd => {
+                if let Some(node) = self.stack.pop() {
+                    self.insert(node);
+                }
+            }
+            Event::MappingEnd => {
+                self.keys.pop();
+                if let Some(node) = self.stack.pop() {
+                    self.insert(node);
+                }
+            }
+            Event::Scalar(v, style, aid, tag) => {
+                let node = if style != TScalarStyle::Plain {
+                    Yaml::String(v)
+                } else if tag.is_some() {
+                    // an explicit tag says what it is: YAML 1.2's reading
+                    Yaml::from_str(&v)
+                } else {
+                    Self::plain(v)
+                };
+                self.insert((node, aid));
+            }
+            Event::Alias(id) => {
+                let node = self.anchors.get(&id).cloned().unwrap_or(Yaml::BadValue);
+                self.insert((node, 0));
+            }
+            _ => {}
+        }
+    }
+}
+
 /// The file's one YAML document, when it is an image definition: a mapping
 /// with a `class` or a `rootfs` key (so another YAML file is told apart
 /// from a definition with mistakes in it).
 pub fn parse(bytes: &[u8]) -> Res<Yaml> {
     let text = std::str::from_utf8(bytes).map_err(|_| (1, "not UTF-8 text".to_string()))?;
-    let mut docs =
-        YamlLoader::load_from_str(text).map_err(|e| (1, format!("not valid YAML: {e}")))?;
+    let mut loader = Loader::default();
+    Parser::new_from_str(text)
+        .load(&mut loader, true)
+        .map_err(|e| (1, format!("not valid YAML: {e}")))?;
+    let mut docs = loader.docs;
     if docs.len() != 1 {
         return Err((1, "not one YAML document".into()));
     }
@@ -589,23 +716,189 @@ fn is_map(v: Option<&Yaml>) -> bool {
     matches!(v, Some(Yaml::Hash(_)))
 }
 
-/// Warn about each key of mapping `v` that isn't in `known`.
-fn unknown_keys(v: &Yaml, at: &str, known: &[&str], r: &mut Report) {
-    let Yaml::Hash(h) = v else { return };
-    for k in h.keys() {
-        let key = scalar(k).unwrap_or_default();
-        if !known.contains(&key.as_str()) {
-            r.warning(
-                &join(at, &key),
-                "idiot doesn't know this key (ubuntu-image may)",
-            );
+/// Everything the schema says of the tree below `v` (at `path`): a key
+/// it doesn't have is a warning, at any depth; a value of the wrong
+/// type or outside its key's fixed values is an error; so is a list
+/// entry without a field its key requires.
+fn by_schema(v: &Yaml, path: &str, r: &mut Report) {
+    let pat = schema::pattern(path);
+    match v {
+        Yaml::Hash(h) => {
+            let known = schema::children(&pat);
+            for (k, child) in h {
+                let key = scalar(k).unwrap_or_default();
+                let at = join(path, &key);
+                if known.contains(&key.as_str()) {
+                    by_schema(child, &at, r);
+                } else {
+                    r.warning(&at, "idiot doesn't know this key (ubuntu-image may)");
+                }
+            }
+        }
+        Yaml::Array(items) => match schema::key(path) {
+            Some((k, false)) if k.ty == Ty::Entries => {
+                let fields = schema::entry_keys(k.path);
+                for (i, item) in items.iter().enumerate() {
+                    let at = join(path, &i.to_string());
+                    if !matches!(item, Yaml::Hash(_)) {
+                        r.error(&at, "isn't a mapping");
+                        continue;
+                    }
+                    for f in fields.iter().filter(|f| f.required) {
+                        let name = f.path.rsplit('.').next().unwrap_or_default();
+                        if text(item, name).is_none() {
+                            r.error(&join(&at, name), "is missing or blank");
+                        }
+                    }
+                    by_schema(item, &at, r);
+                }
+            }
+            Some((k, false)) if k.ty == Ty::Words => {
+                for (i, item) in items.iter().enumerate() {
+                    if matches!(item, Yaml::Hash(_) | Yaml::Array(_)) {
+                        r.error(&join(path, &i.to_string()), "isn't a plain value");
+                    }
+                }
+            }
+            _ => r.error(path, "is a list: it takes one value"),
+        },
+        Yaml::Null | Yaml::BadValue => {}
+        _ => {
+            let Some((k, false)) = schema::key(path) else {
+                return;
+            };
+            let s = scalar(v).unwrap_or_default();
+            let fits = match k.ty {
+                Ty::Int => {
+                    matches!(v, Yaml::Integer(_))
+                        || (matches!(v, Yaml::Real(_)) && s.parse::<i64>().is_ok())
+                }
+                Ty::Bool => {
+                    matches!(v, Yaml::Boolean(_))
+                        || (matches!(v, Yaml::Real(_)) && truth(&s).is_some())
+                }
+                // a quoted mode isn't a number to ubuntu-image
+                Ty::Mode => !matches!(v, Yaml::String(_)) && s.parse::<u32>().is_ok(),
+                Ty::Words | Ty::Entries => false,
+                Ty::Str | Ty::Doc => true,
+            };
+            if !fits {
+                let takes = match k.ty {
+                    Ty::Int => "a whole number",
+                    Ty::Bool => "true or false",
+                    Ty::Mode => "a mode in octal, such as 0755",
+                    Ty::Words | Ty::Entries => "a list",
+                    Ty::Str | Ty::Doc => "text",
+                };
+                // never the value: it may be one that must stay private
+                r.error(path, format!("takes {takes}"));
+            } else {
+                // ubuntu-image takes a pocket capitalised too
+                let pocket =
+                    k.path.ends_with("pocket") && k.values.contains(&s.to_lowercase().as_str());
+                let allowed = k.values.is_empty() || k.values.contains(&s.as_str()) || pocket;
+                if !allowed && !k.secret {
+                    r.error(path, format!("is '{s}', not {}", list(k.values)));
+                }
+            }
         }
     }
 }
 
-fn one_of(what: &str, value: &str, allowed: &[&str], r: &mut Report) {
-    if !allowed.contains(&value) {
-        r.error(what, format!("is '{value}', not {}", list(allowed)));
+/// A required key that is missing from a mapping the definition has
+/// (the definition itself, its gadget, the root filesystem's source).
+/// Artifacts' names have their own check.
+fn required(doc: &Yaml, r: &mut Report) {
+    for k in schema::KEYS {
+        if !k.required || k.path.contains("[]") || k.path.starts_with("artifacts.") {
+            continue;
+        }
+        let parent = k.path.rsplit_once('.').map_or("", |(p, _)| p);
+        if !parent.is_empty() && !matches!(at(doc, parent), Some(Yaml::Hash(_))) {
+            continue;
+        }
+        let missing = match at(doc, k.path) {
+            Some(Yaml::Array(a)) => a.is_empty(),
+            Some(v) => scalar(v).is_none_or(|s| s.trim().is_empty()),
+            None => true,
+        };
+        if missing {
+            r.error(k.path, "is missing or blank");
+        }
+    }
+}
+
+/// The rules between keys that ubuntu-image checks itself (classic.go:
+/// validateExtraPPAs, validateManual*, the struct tags' patterns).
+fn cross_checks(doc: &Yaml, r: &mut Report) {
+    let entries = |path: &str| -> Vec<(String, &Yaml)> {
+        match at(doc, path) {
+            Some(Yaml::Array(a)) => a
+                .iter()
+                .enumerate()
+                .map(|(i, e)| (format!("{path}.{i}"), e))
+                .collect(),
+            _ => Vec::new(),
+        }
+    };
+    let word = |s: &str| {
+        !s.is_empty()
+            && s.chars()
+                .all(|c| c.is_ascii_alphanumeric() || "_.+-".contains(c))
+    };
+    for (at, ppa) in entries("customization.extra-ppas") {
+        if let Some(name) = text(ppa, "name") {
+            if !name
+                .split_once('/')
+                .is_some_and(|(o, n)| word(o) && word(n))
+            {
+                r.error(&join(&at, "name"), format!("'{name}' isn't <owner>/<name>"));
+            }
+        }
+        if let Some(auth) = text(ppa, "auth") {
+            // never the value
+            if !auth.split_once(':').is_some_and(|(u, p)| {
+                word(u) && !p.is_empty() && p.chars().all(|c| c.is_ascii_alphanumeric())
+            }) {
+                r.error(&join(&at, "auth"), "isn't <user>:<password>");
+            }
+            if text(ppa, "fingerprint").is_none() {
+                r.error(
+                    &join(&at, "fingerprint"),
+                    "is missing: a private PPA needs its signing key's fingerprint",
+                );
+            }
+        }
+    }
+    for (list, field) in [
+        ("customization.manual.make-dirs", "path"),
+        ("customization.manual.copy-file", "destination"),
+        ("customization.manual.touch-file", "path"),
+    ] {
+        for (at, e) in entries(list) {
+            if let Some(p) = text(e, field) {
+                if !p.starts_with('/') || p.contains("/../") {
+                    r.error(
+                        &join(&at, field),
+                        format!("'{p}' isn't an absolute path in the image"),
+                    );
+                }
+            }
+        }
+    }
+    if let Some(sum) = text_at(doc, "rootfs.tarball.sha256sum") {
+        if sum.len() != 64 || !sum.bytes().all(|b| b.is_ascii_hexdigit()) {
+            r.error(
+                "rootfs.tarball.sha256sum",
+                "isn't a SHA256: 64 hexadecimal digits",
+            );
+        }
+    }
+    if matches!(at(doc, "artifacts.iso"), Some(Yaml::Array(a)) if !a.is_empty()) {
+        r.warning(
+            "artifacts.iso",
+            "ubuntu-image no longer builds ISO artifacts (it did before 2025)",
+        );
     }
 }
 
@@ -622,31 +915,18 @@ fn list(words: &[&str]) -> String {
 /// reports before it looks at the filesystem or a model.
 pub fn problems(doc: &Yaml) -> Vec<Problem> {
     let mut r = Report(Vec::new());
-    unknown_keys(doc, "", TOP_KEYS, &mut r);
-
-    for key in ["name", "display-name", "architecture", "series", "class"] {
-        if text(doc, key).is_none() {
-            r.error(key, "is missing or blank");
-        }
-    }
-    if let Some(a) = text(doc, "architecture") {
-        one_of("architecture", &a, ARCHES, &mut r);
-    }
-    if let Some(c) = text(doc, "class") {
-        one_of("class", &c, CLASSES, &mut r);
-    }
+    by_schema(doc, "", &mut r);
+    required(doc, &mut r);
+    cross_checks(doc, &mut r);
 
     let gadget = get(doc, "gadget");
     match gadget {
         None | Some(Yaml::Null) => {}
         Some(g @ Yaml::Hash(_)) => {
-            unknown_keys(g, "gadget", GADGET_KEYS, &mut r);
-            if text(g, "url").is_none() {
+            // ubuntu-image: a prebuilt gadget may come without a url
+            // (classic.go validateGadget)
+            if text(g, "url").is_none() && text(g, "type").as_deref() != Some("prebuilt") {
                 r.error("gadget.url", "is missing or blank");
-            }
-            match text(g, "type") {
-                Some(t) => one_of("gadget.type", &t, GADGET_TYPES, &mut r),
-                None => r.error("gadget.type", "is missing or blank"),
             }
         }
         Some(_) => r.error("gadget", "isn't a mapping"),
@@ -655,7 +935,6 @@ pub fn problems(doc: &Yaml) -> Vec<Problem> {
 
     match get(doc, "rootfs") {
         Some(fs @ Yaml::Hash(_)) => {
-            unknown_keys(fs, "rootfs", ROOTFS_KEYS, &mut r);
             let given: Vec<&str> = ROOTFS_SOURCES
                 .iter()
                 .copied()
@@ -674,13 +953,8 @@ pub fn problems(doc: &Yaml) -> Vec<Problem> {
         Some(_) => r.error("rootfs", "isn't a mapping"),
     }
 
-    if let Some(c @ Yaml::Hash(_)) = get(doc, "customization") {
-        unknown_keys(c, "customization", CUSTOMIZATION_KEYS, &mut r);
-    }
-
     match get(doc, "artifacts") {
         Some(a @ Yaml::Hash(h)) if !h.is_empty() => {
-            unknown_keys(a, "artifacts", ARTIFACT_KEYS, &mut r);
             let mut seen: Vec<String> = Vec::new();
             for (at, name) in artifact_names(a) {
                 let kind = at.split('.').nth(1).unwrap_or_default();
@@ -900,8 +1174,14 @@ customization:
 
     #[test]
     fn a_gadget_needs_a_url_and_a_type() {
+        // ubuntu-image takes a prebuilt gadget without a url
+        assert!(errors(&GOOD.replace("  url: file://gadget\n", "")).is_empty());
         assert_eq!(
-            errors(&GOOD.replace("  url: file://gadget\n", "")),
+            errors(
+                &GOOD
+                    .replace("  url: file://gadget\n", "")
+                    .replace("type: prebuilt", "type: git")
+            ),
             ["gadget.url"]
         );
         assert_eq!(
@@ -943,7 +1223,7 @@ customization:
         let text = format!("{GOOD}flavour: x\n")
             .replace("  type: prebuilt\n", "  type: prebuilt\n  depth: 1\n");
         assert!(errors(&text).is_empty());
-        assert_eq!(warnings(&text), ["flavour", "gadget.depth"]);
+        assert_eq!(warnings(&text), ["gadget.depth", "flavour"]);
 
         let none: String = GOOD.split("artifacts:").next().unwrap().to_string();
         assert!(errors(&none).is_empty());
@@ -1117,5 +1397,178 @@ customization:
         let git = "class: cloud\ngadget:\n  url: pc-gadget\n  type: git\n";
         let y = emit(&rebased(parse(git.as_bytes()).unwrap(), old, new)).unwrap();
         assert!(y.contains("url: pc-gadget"), "{y}");
+    }
+
+    // ---- the schema: types, values kept as read, upstream's rules ---------
+
+    fn rewritten(yaml: &str, records: &str) -> String {
+        emit(&apply(parse(yaml.as_bytes()).unwrap(), records).unwrap()).unwrap()
+    }
+
+    const MANUAL: &str = "class: preinstalled
+rootfs:
+  archive-tasks: [minimal]
+customization:
+  extra-ppas:
+    - name: canonical/private
+      keep-enabled: no
+  fstab:
+    - label: writable
+      mountpoint: /
+      filesystem-type: ext4
+      dump: yes
+      fsck-order: 1
+  manual:
+    make-dirs:
+      - path: /a
+        permissions: 0755
+    add-group:
+      - name: staff
+        id: 0100
+    add-user:
+      - name: ada
+        id: \"0200\"
+";
+
+    #[test]
+    fn values_are_kept_as_ubuntu_image_reads_them() {
+        let out = rewritten(MANUAL, "h\tname\tdesk\n");
+        for want in [
+            "permissions: 0755\n",
+            "dump: yes\n",
+            "keep-enabled: no\n",
+            "id: 0100\n",
+            "id: \"0200\"\n",
+            "fsck-order: 1\n",
+        ] {
+            assert!(out.contains(want), "no {want:?} in:\n{out}");
+        }
+        // and it reads back the same
+        assert_eq!(rewritten(&out, ""), out);
+        // every value still has its key's type
+        assert!(problems(&parse(out.as_bytes()).unwrap())
+            .iter()
+            .all(|p| !p.msg.starts_with("takes")));
+    }
+
+    #[test]
+    fn records_are_written_with_their_keys_type() {
+        let out = rewritten(
+            MANUAL,
+            "h\trootfs.seed.vcs\tfalse\n\
+             h\tcustomization.fstab.0.dump\tno\n\
+             h\tcustomization.fstab.0.fsck-order\t2\n\
+             h\tcustomization.manual.make-dirs.0.permissions\t750\n\
+             h\tcustomization.extra-ppas.0.keep-enabled\ttrue\n\
+             h\trevision\t3\n\
+             h\tcustomization.manual.add-group.0.id\t0007\n\
+             h\tseries\t24.04\n",
+        );
+        for want in [
+            "vcs: false\n",
+            "dump: false\n",
+            "fsck-order: 2\n",
+            "permissions: 0750\n",
+            "keep-enabled: true\n",
+            "revision: 3\n",
+            "id: \"0007\"\n",
+            "series: \"24.04\"\n",
+        ] {
+            assert!(out.contains(want), "no {want:?} in:\n{out}");
+        }
+    }
+
+    #[test]
+    fn a_value_that_does_not_fit_is_refused() {
+        let doc = || parse(MANUAL.as_bytes()).unwrap();
+        for (rec, takes) in [
+            (
+                "h\tcustomization.fstab.0.fsck-order\tfirst\n",
+                "a whole number",
+            ),
+            ("h\tcustomization.fstab.0.dump\tmaybe\n", "true or false"),
+            ("h\trevision\tone\n", "a whole number"),
+            (
+                "h\tcustomization.manual.make-dirs.0.permissions\t0999\n",
+                "a mode in octal",
+            ),
+        ] {
+            let e = apply(doc(), rec).unwrap_err().1;
+            assert!(e.contains(takes), "{e}");
+        }
+    }
+
+    #[test]
+    fn modes_and_truth_words() {
+        assert_eq!(mode("755"), Some(0o755));
+        assert_eq!(mode("0755"), Some(0o755));
+        assert_eq!(mode("0o755"), Some(0o755));
+        assert_eq!(mode("1777"), Some(0o1777));
+        assert_eq!(mode("8"), None);
+        assert_eq!(mode(""), None);
+        assert_eq!(truth("Yes"), Some(true));
+        assert_eq!(truth("off"), Some(false));
+        assert_eq!(truth("maybe"), None);
+    }
+
+    #[test]
+    fn checked_as_ubuntu_image_checks() {
+        let with = |extra: &str| format!("{GOOD}{extra}");
+        // GOOD ends inside artifacts: put customization before it
+        let custom = |body: &str| {
+            let (head, tail) = GOOD.split_once("customization:\n").unwrap();
+            format!("{head}customization:\n{body}{tail}")
+        };
+        assert_eq!(
+            errors(&custom(
+                "  extra-ppas:\n    - name: canonical/private\n      auth: \"user:pw\"\n"
+            )),
+            ["customization.extra-ppas.0.fingerprint"]
+        );
+        assert_eq!(
+            errors(&custom("  extra-ppas:\n    - name: notappa\n")),
+            ["customization.extra-ppas.0.name"]
+        );
+        assert_eq!(
+            errors(&custom("  pocket: backports\n")),
+            ["customization.pocket"]
+        );
+        assert!(errors(&custom("  pocket: Proposed\n")).is_empty());
+        assert_eq!(
+            errors(&custom("  fstab:\n    - label: w\n      mountpoint: /\n")),
+            [
+                "customization.fstab.0.filesystem-type",
+                "customization.fstab.0.fsck-order"
+            ]
+        );
+        assert_eq!(
+            errors(&custom(
+                "  fstab:\n    - label: w\n      mountpoint: /\n      filesystem-type: ext4\n      fsck-order: soon\n      colour: red\n"
+            )),
+            ["customization.fstab.0.fsck-order"]
+        );
+        assert_eq!(
+            warnings(&custom(
+                "  fstab:\n    - label: w\n      mountpoint: /\n      filesystem-type: ext4\n      fsck-order: 1\n      colour: red\n"
+            )),
+            ["customization.fstab.0.colour"]
+        );
+        assert_eq!(
+            errors(&GOOD.replace("    names: [server, minimal]\n", "")),
+            ["rootfs.seed.names"]
+        );
+        assert_eq!(
+            errors(&with("")).len() + errors(&GOOD.replace("revision: 1", "revision: one")).len(),
+            1
+        );
+        // the message never holds a secret's value
+        let doc = parse(
+            custom("  extra-ppas:\n    - name: a/b\n      auth: \"no colon s3cr3t\"\n      fingerprint: F\n")
+                .as_bytes(),
+        )
+        .unwrap();
+        let ps = problems(&doc);
+        assert!(ps.iter().any(|p| p.at == "customization.extra-ppas.0.auth"));
+        assert!(ps.iter().all(|p| !p.msg.contains("s3cr3t")));
     }
 }

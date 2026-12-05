@@ -149,32 +149,7 @@ fn key_info(path: &str) -> (&'static str, Kind) {
 
 /// What a key is for, in a line or two: the pane beside the rows says it.
 fn describe(path: &str) -> &'static str {
-    match path {
-        "name" => "The image's name: in identifiers and, unless set, its artifacts' file names.",
-        "display-name" => "The image's name for people.",
-        "revision" => "A number for this version of the definition.",
-        "architecture" => "The architecture the image is built for.",
-        "series" => "The Ubuntu series the image is built from.",
-        "class" => "The kind of image. preinstalled is written to the device's disk and booted as it is.",
-        "kernel" => "The kernel package installed in the image.",
-        "gadget.type" => "How the gadget is had: git (cloned and built), directory (built from a local tree) or prebuilt (used as it is).",
-        "gadget.url" => "Where the gadget is: a git repository, or a file:// path.",
-        "gadget.branch" => "The git branch to build: main when left out.",
-        "gadget.ref" => "A git reference to build the gadget from.",
-        "gadget.target" => "The make target that builds the gadget.",
-        "model-assertion" => "A signed classic model, as a file:// path: the image is seeded with its snaps.",
-        "rootfs.seed.urls" => "The git repositories that hold the seeds.",
-        "rootfs.seed.names" => "The seeds whose packages make the root filesystem.",
-        "rootfs.seed.branch" => "The seeds' branch: normally the series.",
-        "rootfs.tarball.url" => "A root filesystem tarball to start from.",
-        "rootfs.tarball.sha256sum" => "The tarball's SHA256, checked before it is used.",
-        "rootfs.tarball.gpg" => "Where the tarball's GPG signature is, checked before it is used.",
-        "rootfs.archive-tasks" => "The archive's tasks to install, such as minimal or server.",
-        "rootfs.mirror" => "The archive packages come from: Ubuntu's own when left out.",
-        "rootfs.pocket" => "The newest pocket of the archive to use: release, security, updates or proposed.",
-        "rootfs.components" => "The archive's components to use: main, restricted, universe, multiverse.",
-        _ => "",
-    }
+    crate::schema::key(path).map_or("", |(k, _)| k.about)
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -2253,7 +2228,8 @@ customization:
       channel: stable
   extra-ppas:
     - name: canonical/private
-      auth: \"user:s3cr3t-ppa\"
+      fingerprint: 0123456789ABCDEF0123456789ABCDEF01234567
+      auth: \"user:s3cr3tppa\"
   manual:
     execute:
       - path: /usr/bin/setup-kiosk

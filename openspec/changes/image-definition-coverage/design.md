@@ -119,3 +119,30 @@ no credentials) and settles `manifest-v2` and `seed.pocket`.
 
 - Whether `idiot doctor` should say how old the pinned schema is. It
   changes no spec here and can follow.
+
+## Findings while building
+
+**Upstream at `main` (task 1.1, 2026-12-05):** ubuntu-image commit
+`06f1c3d`. `artifacts.manifest-v2` exists. `rootfs.seed.pocket` does not
+and never did: dropped from what `--set` takes. `artifacts.iso` (and its
+`xorriso-command`) has been removed from the schema since the 2024
+checkout the audit used; idiot keeps reading and writing it, and
+`image check` warns that current ubuntu-image no longer builds it.
+`gadget.url` is required only when the type isn't `prebuilt`
+(classic.go validateGadget): idiot's stricter rule is gone. A pocket is
+accepted capitalised too.
+
+**Values are kept verbatim, not normalised.** The decision above said a
+kept value would be rewritten in a normal form. Built instead: the loader
+keeps the text of a plain scalar YAML 1.1 reads differently from YAML 1.2
+(a number with a leading zero or `+`, the truth words) and writes it back
+as it was, for every key, known or not. A value that is *set* (`--set`,
+the sheet) is typed by the schema and written in the normal form
+(`true`/`false`, `0750`). This is smaller and also keeps unknown keys
+right.
+
+**`--from` and the display name.** "Unless it was the base's name" is
+compared without case: `Kiosk` was `kiosk`'s name.
+
+**Commits.** Groups 1 to 3 touch the same functions (the schema drives
+typing and checking at once), so they landed as one commit.

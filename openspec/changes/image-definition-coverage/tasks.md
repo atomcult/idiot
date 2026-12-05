@@ -2,24 +2,30 @@
 
 ## 1. The schema table
 
-- [ ] 1.1 Read `internal/imagedefinition/image_definition.go` and `internal/statemachine/classic.go` at ubuntu-image's current `main`; record the commit, and whether `artifacts.manifest-v2` and `rootfs.seed.pocket` exist, in design.md. Verify by the recorded commit and the two answers
-- [ ] 1.2 Add the schema table to `tools/idiot-helper/src/definition.rs` (path pattern, type, required, fixed values, secret, description) and `idiot-helper definition key <path>`; move the sheet's `describe()` texts into it. Verify with a unit test that every struct field recorded in 1.1 has a row and `definition key` answers for each
-- [ ] 1.3 Replace `imagedef_is_scalar` in `share/imagedef.sh` with the helper's answer; `--set` refuses a key the schema lacks, naming it. Verify with new cases in `tests/unit/image-define.sh`
-- [ ] 1.4 Run `make check` and `make test`; commit: `refactor(image): one schema for a definition's keys`
+- [x] 1.1 Read `internal/imagedefinition/image_definition.go` and `internal/statemachine/classic.go` at ubuntu-image's current `main`; record the commit, and whether `artifacts.manifest-v2` and `rootfs.seed.pocket` exist, in design.md. Verify by the recorded commit and the two answers
+- [x] 1.2 Add the schema table to `tools/idiot-helper/src/definition.rs` (path pattern, type, required, fixed values, secret, description) and `idiot-helper definition key <path>`; move the sheet's `describe()` texts into it. Verify with a unit test that every struct field recorded in 1.1 has a row and `definition key` answers for each
+- [x] 1.3 Replace `imagedef_is_scalar` in `share/imagedef.sh` with the helper's answer; `--set` refuses a key the schema lacks, naming it. Verify with new cases in `tests/unit/image-define.sh`
+- [x] 1.4 Run `make check` and `make test`; commit: `refactor(image): one schema for a definition's keys`
 
 ## 2. Types and values kept as read
 
-- [ ] 2.1 Load plain scalars with their source text and read `Bool`, `Mode`, `Int` and `id` values by the schema's type; write them normalised (true/false, four-digit octal, quoted strings). Verify with a table-driven unit test of source text → meaning, and a round trip of ubuntu-image's `testdata/image_definitions/*.yaml` (copied into the test as fixtures) compared key by key
-- [ ] 2.2 Type records by the schema, not the last path segment; refuse a value that doesn't fit, naming the key and what it takes. Verify with unit tests for `vcs`, `dump`, `fsck-order`, `permissions`, `keep-enabled`, `revision`
-- [ ] 2.3 Add `--set <key>=@<file>` for documents in `cmd/image/define`; document it in the command's help, README and the using-idiot skill. Verify with a case in `tests/unit/image-define.sh` that a three-line file is written line for line
-- [ ] 2.4 `--from` keeps the base's artifact names, `display-name` and absent kernel unless a name, board or gadget is given (`imagedef_define_records`, the sheet's `settle`). Verify with cases in `tests/unit/image-define.sh` for both scenarios of the spec
-- [ ] 2.5 Run `make check` and `make test`; commit: `fix(image): a rewritten definition means what it meant`
+- [x] 2.1 Load plain scalars with their source text and read `Bool`, `Mode`, `Int` and `id` values by the schema's type; write them normalised (true/false, four-digit octal, quoted strings). Verify with a table-driven unit test of source text → meaning, and a round trip of ubuntu-image's `testdata/image_definitions/*.yaml` (copied into the test as fixtures) compared key by key
+- [x] 2.2 Type records by the schema, not the last path segment; refuse a value that doesn't fit, naming the key and what it takes. Verify with unit tests for `vcs`, `dump`, `fsck-order`, `permissions`, `keep-enabled`, `revision`
+- [x] 2.3 Add `--set <key>=@<file>` for documents in `cmd/image/define`; document it in the command's help, README and the using-idiot skill. Verify with a case in `tests/unit/image-define.sh` that a three-line file is written line for line
+- [x] 2.4 `--from` keeps the base's artifact names, `display-name` and absent kernel unless a name, board or gadget is given (`imagedef_define_records`, the sheet's `settle`). Verify with cases in `tests/unit/image-define.sh` for both scenarios of the spec
+- [x] 2.5 Run `make check` and `make test`; commit: `fix(image): a rewritten definition means what it meant`
 
 ## 3. Checks
 
-- [ ] 3.1 Add to `problems()` the type, fixed-value, required-field, pattern and cross-key checks of the spec, each citing the `classic.go` or struct-tag line it mirrors; warn about unknown keys at any depth; drop any rule stricter than upstream. Verify with a unit test per rule and one definition that passes ubuntu-image's own test data unchanged
-- [ ] 3.2 Add the new checks to `image check`'s entry in README and the skill's command reference. Verify the documented examples run as written
-- [ ] 3.3 Run `make check` and `make test`; commit: `feat(image): check a definition as ubuntu-image does`
+- [x] 3.1 Add to `problems()` the type, fixed-value, required-field, pattern and cross-key checks of the spec, each citing the `classic.go` or struct-tag line it mirrors; warn about unknown keys at any depth; drop any rule stricter than upstream. Verify with a unit test per rule and one definition that passes ubuntu-image's own test data unchanged
+- [x] 3.2 Add the new checks to `image check`'s entry in README and the skill's command reference. Verify the documented examples run as written
+- [x] 3.3 Run `make check` and `make test`; commit: `feat(image): check a definition as ubuntu-image does`
+
+Notes on groups 1 to 3 (2026-12-05): landed as one commit (see design.md,
+"Findings while building"). 2.1's round trip uses fixtures written for the
+test, not ubuntu-image's `testdata` (not copied into this repository). The
+sheet half of 2.4 (a base's artifact names when no name is given, no
+kernel proposed) is checked with the sheet in group 4.
 
 ## 4. The sheet: single keys
 

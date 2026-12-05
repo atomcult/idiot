@@ -63,8 +63,13 @@ usage() {
 	say "architecture without one needs --gadget."
 	echo >&2
 	say "With --from, everything in the other definition is the default, but its"
-	say "name, display name, revision and artifact names; relative paths in it"
-	say "are rewritten to name the same files from the new one's directory."
+	say "revision and, with a new name, what was named after it: a display name"
+	say "that was its name, and its artifacts. Relative paths in it are rewritten"
+	say "to name the same files from the new one's directory."
+	echo >&2
+	say "--set takes any value of a definition by its path, with the type its key"
+	say "has (--set customization.fstab.0.dump=true), and a document from a file:"
+	say "--set customization.cloud-init.user-data=@user-data.yaml"
 	echo >&2
 	say "A definition holding a private PPA's credentials or a user's password is"
 	say "written readable by you only, and idiot never shows either value."
@@ -104,6 +109,17 @@ _give() {
 '*) die "${1}: a value on the command line can't hold a tab or a line break" ;;
 	esac
 	printf 'h\t%s\t%s\n' "${1}" "${2}" >>"${idf_given}"
+}
+
+# Record that key $1 is the text of file $2 (a document: cloud-init's).
+_give_file() {
+	[ -f "${2}" ] && [ -r "${2}" ] || die "${1}: can't read $(show_controls "${2}")"
+	case "${2}" in
+	*"${IMAGEDEF_TAB}"* | *'
+'*) die "${1}: the file's name can't hold a tab or a line break" ;;
+	/*) printf 'f\t%s\t%s\n' "${1}" "${2}" >>"${idf_given}" ;;
+	*) printf 'f\t%s\t%s\n' "${1}" "${PWD}/${2}" >>"${idf_given}" ;;
+	esac
 }
 
 # Succeed when $2 is one of the words in $1.
@@ -182,7 +198,7 @@ _checked() {
 # wrote where it will live, and open it again with the problems on their
 # rows while that finds an error. Sets name and out.
 _sheet() {
-	given="$(awk -F '\t' '$1 == "h" { print $2 }' "${idf_given}" | sort -u | paste -sd , -)"
+	given="$(awk -F '\t' '$1 == "h" || $1 == "f" { print $2 }' "${idf_given}" | sort -u | paste -sd , -)"
 	_snaps="$(shell_quote "${IDIOT_ROOT}/cmd/store/snaps") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
 	_channels="$(shell_quote "${IDIOT_ROOT}/cmd/store/channels") --tsv${cred:+ --cred $(shell_quote "${cred}")}"
 	: >"${work}/problems"
@@ -264,9 +280,12 @@ main() {
 			?*=*) ;;
 			*) die "--set needs <key>=<value>" ;;
 			esac
-			imagedef_is_scalar "${2%%=*}" ||
-				die "--set $(show_controls "${2%%=*}"): not a value of a definition (a mapping, a list, or no key of one) — give one by its path, like --set rootfs.pocket=updates"
-			_give "${2%%=*}" "${2#*=}"
+			set_type="$(imagedef_key_type "${2%%=*}")" ||
+				die "--set $(show_controls "${2%%=*}"): a definition has no such value (it is a mapping, a list, or no key of one) — give one by its path, like --set rootfs.pocket=updates"
+			case "${set_type}:${2#*=}" in
+			document:@?*) _give_file "${2%%=*}" "${2#*=@}" ;;
+			*) _give "${2%%=*}" "${2#*=}" ;;
+			esac
 			shift
 			;;
 		--series | --class)

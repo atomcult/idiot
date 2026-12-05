@@ -42,6 +42,7 @@ imagedef_board raspi && [ "${imagedef_board_arches}" = 'arm64 armhf' ] &&
     fail "image define: base series: $(imagedef_base_series core24)"
 imagedef_is_scalar rootfs.pocket && imagedef_is_scalar customization.extra-snaps.0.channel &&
     ! imagedef_is_scalar rootfs && ! imagedef_is_scalar artifacts.img && ! imagedef_is_scalar nosuch &&
+    ! imagedef_is_scalar rootfs.seed.pocket && [ "$(imagedef_key_type customization.fstab.0.dump)" = boolean ] &&
     ok "image define: which paths are scalars" ||
     fail "image define: scalar paths"
 
@@ -274,7 +275,8 @@ customization:
       channel: stable
   extra-ppas:
     - name: canonical/private
-      auth: "user:s3cr3t-ppa"
+      fingerprint: 0123456789ABCDEF0123456789ABCDEF01234567
+      auth: "user:s3cr3tppa"
   manual:
     execute:
       - path: /usr/bin/setup-kiosk
@@ -315,7 +317,7 @@ f="${w}/desk.yaml"
     ok "image define: --from: says once that comments aren't carried" ||
     fail "image define: --from comments: $(cat "${err}")"
 # secrets: a private PPA's credentials
-[ "$(get customization.extra-ppas.0.auth "${f}")" = 'user:s3cr3t-ppa' ] && [ "$(stat -c %a "${f}")" = 600 ] &&
+[ "$(get customization.extra-ppas.0.auth "${f}")" = 'user:s3cr3tppa' ] && [ "$(stat -c %a "${f}")" = 600 ] &&
     grep -q "holds a PPA's credentials.*0600" "${err}" && ! grep -q 's3cr3t' "${err}" "${out}" &&
     ok "image define: a PPA's auth is carried, the file is 0600 with the reason, the value in no message" ||
     fail "image define: PPA auth: mode $(stat -c %a "${f}") $(grep -v s3cr3t "${err}")"
@@ -341,6 +343,78 @@ f="${w}/old/u2.yaml"
     fail "image define: --from --board: $(sed -n 1,16p "${f}")"
 
 printf 'type: model\n' >"${w}/not.yaml"
+# a display name of its own stays; a base without a kernel gains none
+sed -e 's/^display-name: Kiosk$/display-name: Front Desk/' -e '/^kernel:/d' \
+    -e 's|url: https://example.com/kiosk-gadget.git|url: https://git.launchpad.net/snap-pi|' \
+    "${w}/old/kiosk.yaml" >"${w}/old/front.yaml"
+run image define --from old/front.yaml --set name=desk3 -o desk3.yaml
+f="${w}/desk3.yaml"
+[ "$(get display-name "${f}")" = "Front Desk" ] && [ -z "$(get kernel "${f}")" ] &&
+    [ "$(get artifacts.img.0.name "${f}")" = desk3.img ] &&
+    ok "image define: --from: a display name of its own stays, and no kernel is added" ||
+    fail "image define: --from kept: $(sed -n 1,8p "${f}") $(cat "${err}")"
+
+# ---- every key by its path, with its type -------------------------------------------
+printf 'a: 1\nb:\n  - x\n' >"${w}/user-data.yaml"
+run image define --arch amd64 --set name=typed --set rootfs.seed.vcs=false \
+    --set customization.cloud-init.user-data=@user-data.yaml \
+    --set customization.fstab.0.label=writable --set customization.fstab.0.mountpoint=/ \
+    --set customization.fstab.0.filesystem-type=ext4 --set customization.fstab.0.fsck-order=1 \
+    --set customization.fstab.0.dump=yes \
+    --set customization.manual.make-dirs.0.path=/srv/data \
+    --set customization.manual.make-dirs.0.permissions=750
+rc=$?
+f="${w}/typed.yaml"
+[ "${rc}" -eq 0 ] && grep -qx '    vcs: false' "${f}" && grep -qx '      dump: true' "${f}" &&
+    grep -qx '      fsck-order: 1' "${f}" && grep -qx '        permissions: 0750' "${f}" &&
+    ok "image define: --set writes a boolean, a number and a mode as its key's type" ||
+    fail "image define: typed --set: rc=${rc} $(cat "${err}") $(grep -n 'vcs\|dump\|fsck\|perm' "${f}")"
+[ "$(sed -n '/user-data: |/,/^  [a-z]/p' "${f}" | sed -n '2,4p' | tr -d ' \n')" = "a:1b:-x" ] &&
+    ok "image define: --set <key>=@<file> writes a document line for line" ||
+    fail "image define: document: $(grep -n -A4 'user-data' "${f}")"
+run image define --arch amd64 --set name=bad1 --set customization.fstab.0.fsck-order=first
+rc=$?
+[ "${rc}" -ne 0 ] && [ ! -e "${w}/bad1.yaml" ] && grep -q "fsck-order' takes a whole number" "${err}" &&
+    ok "image define: a value that doesn't fit its key is refused, and nothing written" ||
+    fail "image define: bad type: $(cat "${err}")"
+run image define --arch amd64 --set name=bad2 --set customization.fstab.0.colour=red
+rc=$?
+[ "${rc}" -ne 0 ] && [ ! -e "${w}/bad2.yaml" ] && grep -q 'customization.fstab.0.colour: a definition has no such value' "${err}" &&
+    ok "image define: a key no definition has is refused" ||
+    fail "image define: unknown key: $(cat "${err}")"
+cat >"${w}/old/modes.yaml" <<'DEF'
+name: modes
+display-name: modes
+architecture: amd64
+series: noble
+class: preinstalled
+rootfs:
+  archive-tasks: [minimal]
+customization:
+  fstab:
+    - label: writable
+      mountpoint: /
+      filesystem-type: ext4
+      dump: yes
+      fsck-order: 1
+  manual:
+    make-dirs:
+      - path: /a
+        permissions: 0755
+    add-group:
+      - name: staff
+        id: "0100"
+artifacts:
+  rootfs-tarball:
+    name: modes.tar
+DEF
+run image define --from old/modes.yaml --set name=modes2 -o modes2.yaml
+f="${w}/modes2.yaml"
+grep -qx '        permissions: 0755' "${f}" && grep -qx '      dump: yes' "${f}" &&
+    grep -qx '        id: "0100"' "${f}" &&
+    ok "image define: --from: an octal mode, a yes and an ID's zeros are kept as read" ||
+    fail "image define: kept as read: $(cat "${err}") $(grep -n 'perm\|dump\|id:' "${f}")"
+
 run image define --from not.yaml --set name=x -o -
 rc=$?
 [ "${rc}" -eq 1 ] && grep -q "not.yaml isn't an image definition" "${err}" &&

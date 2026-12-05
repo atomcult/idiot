@@ -215,25 +215,17 @@ imagedef_board() {
     imagedef_board_kernel="$(printf '%s' "${_ib}" | cut -f 6)"
 }
 
-# Succeed when $1 is the path of a scalar a definition can hold (what
-# idiot image define --set takes): never a mapping or a list.
+# The type of the value a definition holds at path $1, as idiot-helper's
+# schema has it (text, number, mode, boolean, document); fails for a
+# mapping, a list, or a key no definition has. What idiot image define
+# --set takes.
+imagedef_key_type() {
+    _ikt_h="$(helper idiot-helper)" || exit 1
+    "${_ikt_h}" definition key "${1}" 2>/dev/null
+}
+
 imagedef_is_scalar() {
-    printf '%s\n' "${1}" | grep -Eqx \
-        -e 'name|display-name|revision|architecture|series|class|kernel|model-assertion' \
-        -e 'gadget\.(url|type|ref|branch|target)' \
-        -e 'rootfs\.(archive|flavor|mirror|pocket|sources-list-deb822)' \
-        -e 'rootfs\.(components|archive-tasks)\.[0-9]+' \
-        -e 'rootfs\.seed\.(branch|vcs|pocket)' \
-        -e 'rootfs\.seed\.(urls|names)\.[0-9]+' \
-        -e 'rootfs\.tarball\.(url|gpg|sha256sum)' \
-        -e 'customization\.pocket' \
-        -e 'customization\.components\.[0-9]+' \
-        -e 'customization\.cloud-init\.(meta-data|user-data|network-config)' \
-        -e 'customization\.installer\.(preseeds|layers)\.[0-9]+' \
-        -e 'customization\.(extra-snaps|extra-packages|extra-ppas|fstab)\.[0-9]+\.[a-z0-9-]+' \
-        -e 'customization\.manual\.[a-z-]+\.[0-9]+\.[a-z0-9-]+' \
-        -e 'artifacts\.(img|iso|qcow2)\.[0-9]+\.[a-z0-9-]+' \
-        -e 'artifacts\.(manifest|manifest-v2|filelist|changelog|rootfs-tarball)\.[a-z0-9-]+'
+    imagedef_key_type "${1}" >/dev/null
 }
 
 # What the loaded definition holds that must stay private, as words for a
@@ -313,8 +305,9 @@ _idf_artifact_name() {
 #   idf_given     a file of the records given (--set and the options that
 #                 set one key), which always win; it names the definition
 #   idf_base      1 when a definition is loaded (--from): what it has is a
-#                 default too, but its name, display name, revision and
-#                 artifact names
+#                 default too, but its revision and, when a name is given,
+#                 its name, the display name that was its name, and its
+#                 artifacts' names
 #   idf_arch, idf_series, idf_class   settled by the caller
 #   idf_board, idf_board_given        the board ('' for none), and 1 when
 #                                     --board named it
@@ -324,7 +317,19 @@ _idf_artifact_name() {
 imagedef_define_records() {
     # no name yet (the sheet asks): what follows it starts from nothing
     _idr_name="$(imagedef_given name)" || _idr_name=''
-    _idf_new display-name "${_idr_name}"
+    # a base keeps its own display name unless that was its name, and
+    # everything named after it when no new name is given
+    _idr_old=''
+    [ "${idf_base}" -eq 0 ] || _idr_old="$(imagedef_get name)"
+    if [ "${idf_base}" -eq 0 ]; then
+        _idf_new display-name "${_idr_name}"
+    elif [ -n "${_idr_name}" ]; then
+        _idr_dn="$(imagedef_get display-name)"
+        # "Kiosk" was kiosk's name too
+        [ -n "${_idr_dn}" ] &&
+            [ "$(printf '%s' "${_idr_dn}" | tr '[:upper:]' '[:lower:]')" != "$(printf '%s' "${_idr_old}" | tr '[:upper:]' '[:lower:]')" ] ||
+            _idf_new display-name "${_idr_name}"
+    fi
     _idf_new revision 1
     _idf_new architecture "${idf_arch}"
     _idf_new series "${idf_series}"
@@ -345,9 +350,10 @@ imagedef_define_records() {
             _idf_default gadget.type "${imagedef_board_type}"
             _idf_default gadget.branch "${imagedef_board_branch}"
         fi
+        # a base that names no kernel gains none on a board's behalf
         if [ "${idf_board_given}" -eq 1 ]; then
             _idf_new kernel "${imagedef_board_kernel}"
-        else
+        elif [ "${idf_base}" -eq 0 ]; then
             _idf_default kernel "${imagedef_board_kernel}"
         fi
     fi
@@ -388,8 +394,9 @@ imagedef_define_records() {
         _idr_n=$((_idr_n + 1))
     done
 
-    if [ "${idf_base}" -eq 1 ] && imagedef_has artifacts; then
-        _idr_old="$(imagedef_get name)"
+    if [ "${idf_base}" -eq 1 ] && imagedef_has artifacts && [ -z "${_idr_name}" ]; then
+        : # no new name: the base's artifacts keep theirs
+    elif [ "${idf_base}" -eq 1 ] && imagedef_has artifacts; then
         awk -F '\t' '$1 == "h" && $2 ~ /^artifacts\.[^.]+(\.[0-9]+)?\.name$/ { print $2 "\t" $3 }' \
             "${imagedef_work}/records" >"${imagedef_work}/artifact-names"
         _idr_seen=''
@@ -416,7 +423,7 @@ imagedef_define_records() {
         printf 'h\tartifacts.img.0.name\t%s.img\n' "${_idr_name}"
         printf 'h\tartifacts.manifest.name\t%s.manifest\n' "${_idr_name}"
     fi
-    grep "^[hxd]${IMAGEDEF_TAB}" "${idf_given}" || :
+    grep "^[hxdf]${IMAGEDEF_TAB}" "${idf_given}" || :
 }
 
 # The host of URL $1 (http or https), or nothing.

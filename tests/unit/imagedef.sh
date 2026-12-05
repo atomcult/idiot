@@ -164,6 +164,7 @@ def "${w}/images/root.yaml" 's|url: file://gadget|url: https://example.com/gadge
     '/sha256sum/d' '/^customization:/a\
   extra-ppas:\
     - name: team/ppa\
+      fingerprint: 0123456789ABCDEF0123456789ABCDEF01234567\
       auth: "user:hunter2secret"' '/^  manual:/a\
     execute:\
       - path: /usr/local/bin/setup.sh\
