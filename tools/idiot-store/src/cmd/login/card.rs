@@ -528,7 +528,7 @@ impl<B: Backend> Card<B> {
                 t.dim(),
             ),
             _ => Line::styled(
-                "  ↑↓ move · Enter on Permissions picks · Enter on the password logs in · Esc cancels",
+                "  ↑↓ (Ctrl-N/P) move · Enter on Permissions picks · Enter on the password logs in · Esc cancels",
                 t.dim(),
             ),
         }
@@ -973,6 +973,23 @@ mod tests {
         let seen = fake.seen.lock().unwrap();
         assert_eq!(seen[1].2.as_deref(), Some("123456"));
         assert!(!screen(&mut c).contains("123456"));
+    }
+
+    #[test]
+    fn alt_j_moves_between_fields_and_is_not_typed() {
+        let (mut c, _) = card(vec![]);
+        assert_eq!(c.focus, Field::Email);
+        let alt = |ch| KeyEvent::new(KeyCode::Char(ch), KeyModifiers::ALT);
+        send(&mut c, &[alt('j')]);
+        assert_eq!(c.focus, Field::Password);
+        send(&mut c, &[alt('k')]);
+        assert_eq!(c.focus, Field::Email);
+        send(
+            &mut c,
+            &[KeyEvent::new(KeyCode::Char('p'), KeyModifiers::CONTROL)],
+        );
+        assert_ne!(c.focus, Field::Email);
+        assert!(!screen(&mut c).contains("Email  j"), "nothing typed");
     }
 
     #[test]

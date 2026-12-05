@@ -761,6 +761,7 @@ fn help_keys(ty: &str) -> Vec<(&'static str, &'static str)> {
     let snaps = matches!(ty, "model" | "validation-set");
     let mut k = vec![
         ("↑↓ k j", "move"),
+        ("Ctrl-N/P Alt-J/K", "move, also in a menu or while typing"),
         ("PgUp PgDn", "move by ten"),
         ("Enter", "edit the value, or pick from its choices"),
         ("Esc", "while editing: put the value back"),
@@ -4564,6 +4565,28 @@ core\tcore16\tkernel\tpc-kernel\tlatest/stable";
             .insert("next".into(), vec!["s\t4\t".into(), "r\t3\t2".into()]);
         s.refresh();
         s
+    }
+
+    #[test]
+    fn ctrl_n_and_alt_k_move_in_a_menu_that_takes_text() {
+        let mut s = sheet(MODEL);
+        select(&mut s, Row::Header("grade".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        let alt_k = KeyEvent::new(KeyCode::Char('k'), KeyModifiers::ALT);
+        let ctrl_n = KeyEvent::new(KeyCode::Char('n'), KeyModifiers::CONTROL);
+        // from wherever the menu opened: to the top, then down two
+        send(&mut s, &[alt_k, alt_k, alt_k, ctrl_n, ctrl_n]);
+        let Mode::Menu(m) = &s.mode else {
+            panic!("the menu is still open");
+        };
+        assert!(m.list.filter.is_empty(), "nothing typed: {}", m.list.filter);
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert_eq!(s.draft.scalar("grade"), Some("secured"));
+        // browsing rows: the same keys as the arrows
+        select(&mut s, Row::Header("grade".into()));
+        let at = s.state.selected();
+        send(&mut s, &[ctrl_n]);
+        assert_eq!(s.state.selected(), at.map(|i| i + 1));
     }
 
     #[test]

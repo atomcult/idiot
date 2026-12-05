@@ -638,6 +638,12 @@ proposes are looked up in the background, one after another on one
 connection, while you edit, and filled in when you write (the sheet opens
 again if the store has a problem with a snap). The brand comes from your
 credential's cached account when `idiot auth status` has seen it.
+
+In every full-screen screen and picker (the sheet, the login card,
+`inspect state`, fzf), Ctrl-N/Ctrl-P and Alt-J/Alt-K move down and up
+like the arrows, also where plain `j`/`k` would be typed as text (a menu
+you can filter, a text field). Over a slow link a terminal can deliver
+Alt-J as Escape then `j`, which cancels: Ctrl-N/Ctrl-P never do.
 With `--no-edit`, `IDIOT_UI=plain` or a terminal under 60×16, idiot asks
 one header at a time instead, then opens the editor until the draft
 passes (not with `--no-edit`).

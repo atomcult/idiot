@@ -36,8 +36,9 @@ const KEYS: [(&str, &str); 6] = [
     ("q", "quit"),
 ];
 
-const HELP: [(&str, &str); 14] = [
+const HELP: [(&str, &str); 15] = [
     ("↑ ↓  k j", "move"),
+    ("Ctrl-N/P Alt-J/K", "move, also while typing a filter"),
     ("PgUp PgDn", "move a page"),
     ("Home End", "first, last row"),
     ("Enter", "open: a change's tasks, the tree at an item; fold"),

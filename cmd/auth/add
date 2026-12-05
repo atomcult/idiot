@@ -39,8 +39,8 @@ usage() {
 	say "On a terminal the login is a card: the store, the permissions (Enter picks),"
 	say "snaps, channels and expiry, each editable, then your Ubuntu One email and"
 	say "password (shown as dots), and a one-time password if your account asks."
-	say "A refused password can be typed again. ↑↓ move, Enter on the password"
-	say "logs in, Esc cancels. IDIOT_UI=plain (or a small terminal) asks line by"
+	say "A refused password can be typed again. ↑↓ (or Ctrl-N/P, Alt-J/K) move,"
+	say "Enter on the password logs in, Esc cancels. IDIOT_UI=plain (or a small terminal) asks line by"
 	say "line instead."
 }
 

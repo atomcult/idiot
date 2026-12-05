@@ -400,12 +400,28 @@ pub fn frame<S: Screen>(screen: &mut S, f: &mut Frame) {
     }
 }
 
+/// Ctrl-N/Ctrl-P and Alt-J/Alt-K as Down and Up. Plain j and k only move
+/// where nothing takes text; these move everywhere the arrows do (lists,
+/// menus, a filter being typed, a card's fields), in every screen.
+pub fn nav_key(k: KeyEvent) -> KeyEvent {
+    let ctrl = k.modifiers == KeyModifiers::CONTROL;
+    let alt = k.modifiers == KeyModifiers::ALT;
+    let code = match k.code {
+        KeyCode::Char('n') if ctrl => KeyCode::Down,
+        KeyCode::Char('p') if ctrl => KeyCode::Up,
+        KeyCode::Char('j') if alt => KeyCode::Down,
+        KeyCode::Char('k') if alt => KeyCode::Up,
+        _ => return k,
+    };
+    KeyEvent::new(code, KeyModifiers::NONE)
+}
+
 /// The keys every screen shares, then the screen's own.
 pub fn dispatch<S: Screen>(screen: &mut S, k: KeyEvent) -> Flow {
     if k.code == KeyCode::Char('c') && k.modifiers.contains(KeyModifiers::CONTROL) {
         return Flow::Quit(130);
     }
-    screen.key(k)
+    screen.key(nav_key(k))
 }
 
 #[cfg(test)]
@@ -515,6 +531,19 @@ pub mod test {
             }
         }
         None
+    }
+
+    #[test]
+    fn ctrl_n_p_and_alt_j_k_are_the_arrows() {
+        let k = |c, m| nav_key(KeyEvent::new(KeyCode::Char(c), m));
+        assert_eq!(k('n', KeyModifiers::CONTROL), key(KeyCode::Down));
+        assert_eq!(k('p', KeyModifiers::CONTROL), key(KeyCode::Up));
+        assert_eq!(k('j', KeyModifiers::ALT), key(KeyCode::Down));
+        assert_eq!(k('k', KeyModifiers::ALT), key(KeyCode::Up));
+        // plain letters are text, and other chords are left alone
+        assert_eq!(k('j', KeyModifiers::NONE).code, KeyCode::Char('j'));
+        assert_eq!(k('n', KeyModifiers::ALT).code, KeyCode::Char('n'));
+        assert_eq!(k('u', KeyModifiers::CONTROL).code, KeyCode::Char('u'));
     }
 
     #[test]

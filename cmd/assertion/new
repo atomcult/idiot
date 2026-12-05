@@ -48,6 +48,7 @@ usage() {
 	help_option "-o <file>" "Write here (- for stdout; default: named after it)"
 	echo >&2
 	help_heading "Sheet keys:"
+	help_option "↑↓ / k j" "Move (Ctrl-N/P or Alt-J/K: also in a menu that takes text)"
 	help_option "Enter" "Edit the value, or pick from its choices"
 	help_option "a / d" "Add a snap (Enter on one picks its channel) / remove"
 	help_option "e" "Open the draft in \$VISUAL/\$EDITOR, then back"
