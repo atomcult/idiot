@@ -929,6 +929,11 @@ impl Sheet {
                 msg: e,
             }],
         };
+        // a following authority-id with no account yet: the account
+        // header's own "required" says it
+        if self.auth_linked && self.draft.get("authority-id").is_none() {
+            self.problems.retain(|p| p.at != "authority-id");
+        }
         let n = self.rows.len();
         if let Some(i) = self.state.selected() {
             self.state.select(Some(i.min(n.saturating_sub(1))));
@@ -2057,10 +2062,18 @@ impl Sheet {
             Row::Header(h) => {
                 if self.read_only(&h) {
                     self.say(format!("{h} is set when writing"), false);
+                } else if h == "authority-id" && self.auth_linked {
+                    let a = self.account_header();
+                    self.say(
+                        format!(
+                            "authority-id follows {a} — --set authority-id=<id> or e sets another"
+                        ),
+                        false,
+                    );
                 } else if matches!(self.draft.get(&h), Some(HVal::X(_))) {
                     self.say(format!("{h} isn't a plain value — edit it with e"), false);
                 } else if self.accounts_cmd.is_some()
-                    && matches!(h.as_str(), "brand-id" | "authority-id" | "account-id")
+                    && matches!(h.as_str(), "brand-id" | "account-id")
                 {
                     let m = self.account_menu(&h);
                     self.mode = Mode::Menu(Box::new(m));
@@ -2088,10 +2101,12 @@ impl Sheet {
             self.draft.set(h, (!l.is_empty()).then_some(HVal::L(l)));
         } else {
             let old = self.draft.scalar(h).map(str::to_string);
-            if h == "authority-id" {
-                self.auth_linked = self.draft.scalar(self.account_header()) == Some(v);
-            }
             self.draft.set_str(h, v);
+            if h == "authority-id" && v.is_empty() {
+                // emptied: it follows the account header again
+                self.auth_linked = true;
+                self.follow_authority();
+            }
             self.account_changed(h, old.as_deref());
         }
         self.clear_store(h);
@@ -2182,26 +2197,10 @@ impl Sheet {
         match self.cache.get("accounts").cloned() {
             Some(l) => self.account_choices(&mut m, &l),
             None => {
-                self.with_same(&mut m);
                 self.start_load(&mut m, "accounts", &[]);
             }
         }
         m
-    }
-
-    /// authority-id's menu starts with linking it to the account header.
-    fn with_same(&self, m: &mut Menu) {
-        if m.purpose != Purpose::Account("authority-id".into())
-            || m.choices.first().is_some_and(|(k, _)| k == "@same")
-        {
-            return;
-        }
-        let label = format!("same as {}", self.account_header());
-        m.choices.insert(0, ("@same".into(), label));
-        m.rebuild();
-        if self.auth_linked {
-            m.select("@same");
-        }
     }
 
     /// auth list --tsv lines (name, account, store, expiry, state) as
@@ -2261,7 +2260,6 @@ impl Sheet {
         }
         m.choices = c;
         m.rebuild();
-        self.with_same(m);
         let Purpose::Account(h) = &m.purpose else {
             return;
         };
@@ -2286,13 +2284,30 @@ impl Sheet {
         }
     }
 
-    /// Link authority-id to the account header when it wasn't given and
-    /// holds the same value (a new draft's default, or a file's).
+    /// authority-id follows the account header unless it was given, or
+    /// holds another value (a file's, or the editor's). Following is a
+    /// state from then on: it holds whatever the header holds, also
+    /// nothing, and is never written empty.
     fn link_authority(&mut self) {
         let a = self.account_header();
+        let auth = self.draft.scalar("authority-id").filter(|v| !v.is_empty());
         self.auth_linked = !self.given.contains("authority-id")
-            && self.draft.get("authority-id").is_some()
-            && self.draft.scalar("authority-id") == self.draft.scalar(a);
+            && (auth.is_none() || auth == self.draft.scalar(a));
+        self.follow_authority();
+        self.refresh();
+    }
+
+    /// A following authority-id takes the account header's value.
+    fn follow_authority(&mut self) {
+        if !self.auth_linked {
+            return;
+        }
+        let a = self.account_header();
+        match self.draft.scalar(a).map(str::to_string) {
+            Some(v) => self.draft.set_str("authority-id", &v),
+            None => self.draft.set("authority-id", None),
+        }
+        self.clear_store("authority-id");
     }
 
     /// The account in `h` changed: a linked authority-id follows it.
@@ -2300,11 +2315,7 @@ impl Sheet {
         if h != self.account_header() || !self.auth_linked {
             return;
         }
-        match self.draft.scalar(h).map(str::to_string) {
-            Some(v) => self.draft.set_str("authority-id", &v),
-            None => self.draft.set("authority-id", None),
-        }
-        self.clear_store("authority-id");
+        self.follow_authority();
     }
 
     fn start_load(&self, m: &mut Menu, what: &str, extra: &[&str]) {
@@ -2464,22 +2475,10 @@ impl Sheet {
                     );
                     return;
                 }
-                if k == "@same" {
-                    let a = self.account_header();
-                    let v = self.draft.scalar(a).unwrap_or("").to_string();
-                    self.draft.set_str("authority-id", &v);
-                    self.auth_linked = true;
-                    self.clear_store("authority-id");
-                    return;
-                }
                 let (acct, cred) = match k.split_once('\t') {
                     Some((a, c)) => (a.to_string(), Some(c.to_string())),
                     None => (k.clone(), None),
                 };
-                if h == "authority-id" {
-                    // another account than the brand's: no longer linked
-                    self.auth_linked = self.draft.scalar(self.account_header()) == Some(&acct);
-                }
                 let old = self.draft.scalar(&h).map(str::to_string);
                 self.draft.set_str(&h, &acct);
                 self.clear_store(&h);
@@ -2673,7 +2672,10 @@ impl Sheet {
                     self.until_len = None;
                 }
                 if h == "authority-id" {
-                    self.auth_linked = false;
+                    self.auth_linked = true;
+                    self.follow_authority();
+                    let a = self.account_header();
+                    self.say(format!("authority-id follows {a} again"), false);
                 }
                 if h == self.account_header() {
                     self.account_changed(&h, None);
@@ -3939,18 +3941,38 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
     }
 
     #[test]
-    fn a_menu_choice_checks_again() {
+    fn a_choice_that_changes_nothing_checks_again() {
         let mut s = account_sheet();
-        s.draft.set_str("authority-id", "zzz");
-        s.auth_linked = false;
-        s.refresh();
-        assert!(s.problems.iter().any(|p| p.at == "authority-id"));
-        select(&mut s, Row::Header("authority-id".into()));
+        // a stale problem, as a path that skipped the re-check left it
+        s.problems.push(Problem {
+            error: true,
+            at: "authority-id".into(),
+            msg: "stale".into(),
+        });
+        select(&mut s, Row::Header("brand-id".into()));
         send(&mut s, &[key(KeyCode::Enter)]);
         wait_load(&mut s);
-        send(&mut s, &keys("same"));
+        // an expired login: refused, nothing changes
+        send(&mut s, &keys("old"));
         send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
+        assert!(
+            !s.problems.iter().any(|p| p.msg == "stale"),
+            "checked again after the choice"
+        );
+    }
+
+    #[test]
+    fn authority_with_no_account_to_start_from() {
+        let mut s = sheet(MODEL);
+        s.draft.set("brand-id", None);
+        s.draft.set_str("authority-id", "");
+        s.link_authority();
         assert!(s.auth_linked);
+        assert!(s.draft.get("authority-id").is_none(), "never empty");
+        assert!(!s.problems.iter().any(|p| p.at == "authority-id"));
+        s.commit_edit("brand-id", "abcDEF123");
+        s.refresh();
+        assert_eq!(s.draft.scalar("authority-id"), Some("abcDEF123"));
         assert!(
             !s.problems.iter().any(|p| p.at == "authority-id"),
             "{:?}",
@@ -3959,43 +3981,48 @@ admin\tworkAcct00000000000000000000000\tacmeStoreId\t4102444800\tstale
     }
 
     #[test]
+    fn no_menu_for_the_authority() {
+        let mut s = account_sheet();
+        s.link_authority();
+        select(&mut s, Row::Header("authority-id".into()));
+        send(&mut s, &[key(KeyCode::Enter)]);
+        assert!(matches!(s.mode, Mode::Browse), "no menu, no edit");
+        let out = screen(&mut s, 120, 30);
+        assert!(out.contains("authority-id follows brand-id"), "{out}");
+        assert!(out.contains("--set authority-id=<id>"), "{out}");
+    }
+
+    #[test]
     fn unlinking_and_linking_again() {
         let mut s = account_sheet();
-        select(&mut s, Row::Header("authority-id".into()));
-        send(&mut s, &[key(KeyCode::Enter)]);
-        wait_load(&mut s);
-        let out = screen(&mut s, 100, 30);
-        assert!(out.contains("same as brand-id"), "{out}");
-        send(&mut s, &keys("canonical\n"));
-        assert_eq!(s.draft.scalar("authority-id"), Some("canonical"));
+        s.given.insert("authority-id".into());
+        s.draft.set_str("authority-id", "canonical");
+        s.link_authority();
         assert!(!s.auth_linked);
-        select(&mut s, Row::Header("brand-id".into()));
-        send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("acme"));
-        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
-        assert_eq!(
-            s.draft.scalar("authority-id"),
-            Some("canonical"),
-            "unlinked: stays"
-        );
+        s.commit_edit("brand-id", "acme");
+        assert_eq!(s.draft.scalar("authority-id"), Some("canonical"));
         select(&mut s, Row::Header("authority-id".into()));
-        send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("same"));
-        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
-        assert_eq!(
-            s.draft.scalar("authority-id"),
-            Some("acmeAcct00000000000000000000000")
-        );
+        send(&mut s, &[key(KeyCode::Char('d'))]);
         assert!(s.auth_linked);
-        select(&mut s, Row::Header("brand-id".into()));
-        send(&mut s, &[key(KeyCode::Enter)]);
-        send(&mut s, &keys("work"));
-        send(&mut s, &[key(KeyCode::Down), key(KeyCode::Enter)]);
-        assert_eq!(
-            s.draft.scalar("authority-id"),
-            Some("workAcct00000000000000000000000"),
-            "linked again: follows"
-        );
+        let out = screen(&mut s, 120, 30);
+        let row = out
+            .lines()
+            .find(|l| l.contains("authority-id  "))
+            .unwrap_or("");
+        assert!(row.contains("same as brand-id"), "{out}");
+        s.commit_edit("brand-id", "xyzACME99");
+        assert_eq!(s.draft.scalar("authority-id"), Some("xyzACME99"));
+        assert!(!s.problems.iter().any(|p| p.at == "authority-id"));
+    }
+
+    #[test]
+    fn another_authority_from_the_editor_stays() {
+        let mut s = sheet(MODEL);
+        s.draft.set_str("authority-id", "canonical");
+        s.link_authority(); // as after e
+        assert!(!s.auth_linked);
+        s.commit_edit("brand-id", "other");
+        assert_eq!(s.draft.scalar("authority-id"), Some("canonical"));
     }
 
     #[test]

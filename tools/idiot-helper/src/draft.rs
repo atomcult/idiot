@@ -1050,17 +1050,24 @@ pub fn check(o: &Map<String, Value>) -> Res<Vec<Problem>> {
     Ok(r.0)
 }
 
-fn check_model(o: &Map<String, Value>, r: &mut Report) {
-    need(o, "series", r);
-    let brand = need(o, "brand-id", r);
-    if let (Some(a), Some(b)) = (s(o, "authority-id"), brand.as_deref()) {
-        if a != b {
-            r.error(
+/// An authority-id that isn't the type's account (`what`: brand or
+/// account): a warning. snapd refuses to sign one today, which is its
+/// rule to keep or change; an empty one is an error already.
+fn other_authority(o: &Map<String, Value>, what: &str, acct: Option<&str>, r: &mut Report) {
+    if let (Some(a), Some(b)) = (s(o, "authority-id"), acct) {
+        if !a.is_empty() && a != b {
+            r.warning(
                 "authority-id",
-                format!("must equal brand-id ('{a}' isn't '{b}'): models are signed by the brand"),
+                format!("isn't the {what} ('{a}' isn't '{b}'): snapd refuses to sign one today"),
             );
         }
     }
+}
+
+fn check_model(o: &Map<String, Value>, r: &mut Report) {
+    need(o, "series", r);
+    let brand = need(o, "brand-id", r);
+    other_authority(o, "brand", brand.as_deref(), r);
     if let Some(m) = need(o, "model", r) {
         if m.bytes().any(|b| b.is_ascii_uppercase()) {
             r.error("model", "can't hold uppercase letters");
@@ -1361,7 +1368,8 @@ fn check_model_validation_sets(vs: &Value, r: &mut Report) {
 }
 
 fn check_system_user(o: &Map<String, Value>, r: &mut Report) {
-    need(o, "brand-id", r);
+    let brand = need(o, "brand-id", r);
+    other_authority(o, "brand", brand.as_deref(), r);
     if let Some(e) = need(o, "email", r) {
         if !valid_email(&e) {
             r.error("email", format!("'{e}' isn't an RFC 5322 email address"));
@@ -1442,14 +1450,7 @@ fn confdb_name(s: &str) -> bool {
 /// and paths are left to snap sign.
 fn check_confdb_schema(o: &Map<String, Value>, r: &mut Report) {
     let acct = need(o, "account-id", r);
-    if let (Some(a), Some(b)) = (s(o, "authority-id"), acct.as_deref()) {
-        if a != b {
-            r.error(
-                "authority-id",
-                format!("must equal account-id ('{a}' isn't '{b}'): confdb schemas are signed by their account"),
-            );
-        }
-    }
+    other_authority(o, "account", acct.as_deref(), r);
     if let Some(n) = need(o, "name", r) {
         if !confdb_name(&n) {
             r.error("name", format!("'{n}' isn't a confdb schema name: lowercase letters and digits, single '-' between them, starting with a letter"));
@@ -1645,14 +1646,7 @@ fn confdb_rules(rules: &[Value], at: &str, nested: bool, r: &mut Report) {
 fn check_validation_set(o: &Map<String, Value>, r: &mut Report) {
     need(o, "series", r);
     let acct = need(o, "account-id", r);
-    if let (Some(a), Some(b)) = (s(o, "authority-id"), acct.as_deref()) {
-        if a != b {
-            r.error(
-                "authority-id",
-                format!("must equal account-id ('{a}' isn't '{b}'): validation sets are signed by their account"),
-            );
-        }
-    }
+    other_authority(o, "account", acct.as_deref(), r);
     if let Some(n) = need(o, "name", r) {
         if !dashed_name(&n, false) {
             r.error("name", format!("'{n}' isn't a validation set name: lowercase letters and digits, single '-' between them"));
@@ -2125,7 +2119,7 @@ mod tests {
         let e = with(&["storage"], json!({"aliases": {}}));
         assert!(has(&e, "storage", "\"schema\""), "{e:?}");
         let e = with(&["authority-id"], json!("other"));
-        assert!(has(&e, "authority-id", "must equal account-id"), "{e:?}");
+        assert!(!has(&e, "authority-id", ""), "a warning: {e:?}");
         let e = with(&["name"], json!("2net"));
         assert!(has(&e, "name", "isn't a confdb schema name"), "{e:?}");
         let mut c = confdb();
@@ -2239,6 +2233,43 @@ mod tests {
         serde_json::from_str(UC24_AMD64).unwrap()
     }
 
+    #[test]
+    fn another_authority_is_a_warning() {
+        let su = json!({"type": "system-user", "authority-id": "abc", "brand-id": "abc"});
+        let schema = json!({"type": "confdb-schema", "authority-id": "abc", "account-id": "abc"});
+        for (mut d, what) in [
+            (model(), "brand"),
+            (su, "brand"),
+            (vset(), "account"),
+            (schema, "account"),
+        ] {
+            d["authority-id"] = json!("someone-else");
+            let all = check(&obj(d.clone())).unwrap();
+            let at: Vec<&Problem> = all.iter().filter(|p| p.at == "authority-id").collect();
+            assert_eq!(
+                at.len(),
+                1,
+                "{what}: {:?}",
+                at.iter().map(|p| &p.msg).collect::<Vec<_>>()
+            );
+            assert!(!at[0].error);
+            assert!(at[0]
+                .msg
+                .contains(&format!("isn't the {what} ('someone-else' isn't")));
+            assert!(at[0].msg.contains("snapd refuses to sign one today"));
+            d["authority-id"] = json!("");
+            let all = check(&obj(d)).unwrap();
+            let at: Vec<&Problem> = all.iter().filter(|p| p.at == "authority-id").collect();
+            assert_eq!(
+                at.len(),
+                1,
+                "empty: {:?}",
+                at.iter().map(|p| &p.msg).collect::<Vec<_>>()
+            );
+            assert!(at[0].error && at[0].msg.contains("is empty"));
+        }
+    }
+
     fn has(errs: &[(String, String)], at: &str, needle: &str) -> bool {
         errs.iter().any(|(a, m)| a == at && m.contains(needle))
     }
@@ -2265,7 +2296,7 @@ mod tests {
 
         let mut m = model();
         m["authority-id"] = json!("other");
-        assert!(has(&errors(m), "authority-id", "must equal brand-id"));
+        assert!(!has(&errors(m), "authority-id", ""));
 
         let mut m = model();
         m["model"] = json!("Kiosk");
@@ -2428,7 +2459,7 @@ mod tests {
         assert!(errors(vset()).is_empty());
         let mut v = vset();
         v["authority-id"] = json!("x");
-        assert!(has(&errors(v), "authority-id", "account-id"));
+        assert!(!has(&errors(v), "authority-id", ""), "a warning");
         let mut v = vset();
         v["name"] = json!("Base_Set");
         assert!(has(&errors(v), "name", "isn't a validation set name"));

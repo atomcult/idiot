@@ -1377,8 +1377,8 @@ as_switch_cred() {
 }
 
 # brand-id/account-id ($1, prompt $2), defaulting to the account behind
-# the credential, and authority-id: given (--set, or from the file being
-# edited), else the same account; never asked for.
+# the credential, and authority-id: given (--set), or another the file
+# being edited holds, else following that account; never asked for.
 as_account_headers() {
     _ah_acct=''
     # the file's account (edit): authority-id equal to it follows a change
@@ -1395,7 +1395,13 @@ as_account_headers() {
         [ "$(as_get authority-id)" = "${_ah_was}" ]; then
         as_unset authority-id
     fi
-    as_is_given authority-id || as_has authority-id || as_set authority-id "$(as_get "${1}")"
+    # follows the account header (the sheet keeps it so); with no account
+    # yet there is none: never an empty one
+    if ! as_is_given authority-id; then
+        _ah_now="$(as_get "${1}" || :)"
+        [ -n "$(as_get authority-id || :)" ] || as_unset authority-id
+        as_has authority-id || [ -z "${_ah_now}" ] || as_set authority-id "${_ah_now}"
+    fi
 }
 
 # A timestamp header $1: now, unless given (new: unless given; edit: moved

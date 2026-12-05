@@ -58,8 +58,9 @@ usage() {
 	say "With --no-edit, IDIOT_UI=plain, or a terminal too small for the sheet, it"
 	say "asks for each header line by line instead (--no-edit also skips the editor)."
 	say "Without a terminal it takes the options and defaults, asking nothing."
-	say "authority-id is never asked for: it is the brand (or account) unless given"
-	say "with --set authority-id=<id>; in the sheet, Enter on it picks another."
+	say "authority-id is never asked for: it follows the brand (or account) unless"
+	say "given with --set authority-id=<id> or set in the editor; in the sheet, d on"
+	say "it makes it follow again. Another authority is only warned about."
 	echo >&2
 	say "A model's base is core16 to core26 (core20 or later for a classic model)."
 	say "core16 and core18 models are written in the old format: gadget and kernel"

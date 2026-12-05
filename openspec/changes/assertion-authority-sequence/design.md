@@ -43,13 +43,15 @@ See proposal.md for why. What was found in the code (2026-12-05):
 
 ### 1. Following is a state, not "the values are equal"
 
-sh passes the sheet whether `authority-id` follows: it follows unless it
-was given, or the file being edited holds another value than its account
-header. The sheet no longer infers it from equality, which is what
-failed for the empty case. While it follows, the sheet writes
-`authority-id` from the account header on every change and leaves it out
-when the header is empty. sh does the same in plain mode and never
-writes an empty `authority-id`.
+The sheet settles whether `authority-id` follows once, when it opens
+and again after the editor: it follows unless it was given (`--given`),
+or the draft holds a non-empty value that isn't the account header's.
+An empty or absent one follows, which is the case that failed before.
+From then on following is a state, not a comparison: the sheet writes
+`authority-id` from the account header on every change and leaves it
+out when the header is empty (and doesn't mark it "required" then: the
+account header's own mark says it). sh does the same in plain mode and
+never writes an empty `authority-id`.
 
 After the editor (`e`): a draft whose `authority-id` equals its account
 header, or has none, follows; another value stops following.

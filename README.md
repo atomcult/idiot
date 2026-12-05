@@ -616,8 +616,12 @@ with a revision for the architecture; `d` removes it; `e` opens the
 draft in `$VISUAL`/`$EDITOR` and back; `w` writes, once there are no
 errors; Escape cancels. `p` on a snap changes its presence. Enter on `brand-id` (or a validation
 set's `account-id`) offers your saved logins' accounts: picking another
-login's uses that credential for the store lookups too, and `authority-id`
-follows unless you set it (plain mode offers the same, in fzf). The sheet
+login's uses that credential for the store lookups too (plain mode
+offers the same, in fzf). `authority-id` is never asked for: it follows
+the brand (or account), shown as `same as brand-id`. To give another,
+pass `--set authority-id=<id>` or set it in the editor (`e`); `d` on its
+row makes it follow again. `assertion check` only warns about one that
+isn't the brand: snapd refuses to sign one today. The sheet
 opens straight away, without waiting for the store: the snaps it
 proposes are looked up in the background, one after another on one
 connection, while you edit, and filled in when you write (the sheet opens
