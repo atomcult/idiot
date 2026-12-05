@@ -28,8 +28,11 @@ usage() {
 	help_option "--any" "For any store (default: the active store)"
 	echo >&2
 	help_heading "Permissions:"
-	printf '%s\n' "${STORE_PERMISSIONS}" | while IFS='	' read -r _p _d; do
-		help_option "${_p}" "${_d}"
+	store_permission_choices | while IFS='	' read -r _p _d; do
+		case "${_p}" in
+		-) say "  ${DIM}${_d}:${RESET}" ;;
+		*) help_option "${_p}" "${_d}" ;;
+		esac
 	done
 	say "${DIM}Default: the package_* permissions (as snapcraft export-login).${RESET}"
 	echo >&2
@@ -44,10 +47,11 @@ usage() {
 # Pick permissions in fzf, print them comma-separated (nothing if cancelled).
 pick_permissions() {
 	require fzf "or give the permissions: --permissions <list>"
-	printf '%s\n' "${STORE_PERMISSIONS}" |
+	# the separator line is not a permission: picked or not, it is dropped
+	store_permission_choices | sed "s/^-	\\(.*\\)/-	── \\1 ──/" |
 		pick permissions --multi --prompt='permissions> ' --delimiter='	' \
 			--header='TAB selects, ENTER accepts' |
-		cut -f1 | paste -sd, -
+		cut -f1 | grep -vx -e - | paste -sd, -
 }
 
 # Print the RFC 3339 time (UTC) for --expires $1: `<N>d` days from now or a
@@ -150,7 +154,7 @@ main() {
 	rm -f "${tmpfile}" "${result}"
 	trap 'rm -f "${tmpfile}" "${result}" "${choices}"' EXIT
 	trap 'exit 130' INT TERM
-	printf '%s\n' "${STORE_PERMISSIONS}" >"${choices}"
+	store_permission_choices >"${choices}"
 
 	if [ "${any}" -eq 1 ]; then
 		for_store='any store'

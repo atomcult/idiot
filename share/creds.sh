@@ -371,7 +371,9 @@ permission_alternatives() {
 
 # Store permissions idiot knows: name, then what it lets a credential do.
 # The first seven (package_*) are what `snapcraft export-login` grants by
-# default, and what `idiot auth add` grants unless told otherwise.
+# default, and what `idiot auth add` grants unless told otherwise. The
+# last three (STORE_STAFF_PERMISSIONS) are ones the store only grants to
+# its own administrators' accounts: offered last, apart from the rest.
 STORE_PERMISSIONS='package_access	Access packages
 package_manage	Manage collaborators
 package_metrics	View package metrics
@@ -380,11 +382,24 @@ package_register	Register snap names
 package_release	Publish releases
 package_update	Update package metadata
 store_admin	Administer store
-account_admin	Administer account
 modify_account_key	Register account keys
-openid	OpenID authentication
 edit_account	Edit account
-create_store	Create stores'
+account_admin	Administer account
+create_store	Create stores
+openid	OpenID authentication'
+STORE_STAFF_PERMISSIONS='account_admin create_store openid'
+STORE_STAFF_LABEL='Snap Store administrators only'
+
+# STORE_PERMISSIONS as `idiot auth add` offers them: a separator line
+# ("-<TAB>label", not a permission) before the first of
+# STORE_STAFF_PERMISSIONS.
+store_permission_choices() {
+    printf '%s\n' "${STORE_PERMISSIONS}" |
+        awk -F '\t' -v staff="${STORE_STAFF_PERMISSIONS}" -v label="${STORE_STAFF_LABEL}" '
+            BEGIN { n = split(staff, s, " "); for (i = 1; i <= n; i++) is[s[i]] = 1 }
+            ($1 in is) && !said { print "-\t" label; said = 1 }
+            { print }'
+}
 
 # shellcheck disable=SC2034 # used by cmd/auth/add
 DEFAULT_PERMISSIONS='package_access,package_manage,package_metrics,package_push,package_register,package_release,package_update'

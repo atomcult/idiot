@@ -543,6 +543,9 @@ impl<B: Backend> Card<B> {
             .skip(top)
             .take(height)
             .map(|(i, (p, what))| {
+                if p == "-" {
+                    return Line::styled(format!("  ── {what} ──"), t.dim());
+                }
                 let mark = if self.chosen.contains(p) {
                     "[x]"
                 } else {
@@ -696,12 +699,21 @@ impl<B: Backend> Screen for Card<B> {
             }
             Mode::Checklist(sel) => {
                 match k.code {
-                    KeyCode::Up | KeyCode::Char('k') => *sel = sel.saturating_sub(1),
+                    // a separator ("-") is passed over: never under the cursor
+                    KeyCode::Up | KeyCode::Char('k') => {
+                        if let Some(i) = (0..*sel).rev().find(|i| self.choices[*i].0 != "-") {
+                            *sel = i;
+                        }
+                    }
                     KeyCode::Down | KeyCode::Char('j') => {
-                        *sel = (*sel + 1).min(self.choices.len().saturating_sub(1))
+                        if let Some(i) =
+                            (*sel + 1..self.choices.len()).find(|i| self.choices[*i].0 != "-")
+                        {
+                            *sel = i;
+                        }
                     }
                     KeyCode::Char(' ') => {
-                        if let Some((p, _)) = self.choices.get(*sel) {
+                        if let Some((p, _)) = self.choices.get(*sel).filter(|(p, _)| p != "-") {
                             if !self.chosen.remove(p) {
                                 self.chosen.insert(p.clone());
                             }
@@ -961,6 +973,24 @@ mod tests {
         let seen = fake.seen.lock().unwrap();
         assert_eq!(seen[1].2.as_deref(), Some("123456"));
         assert!(!screen(&mut c).contains("123456"));
+    }
+
+    #[test]
+    fn a_separator_in_the_checklist() {
+        let (mut c, _) = card(vec![]);
+        c.choices
+            .insert(7, ("-".into(), "Snap Store administrators only".into()));
+        c.mode = Mode::Checklist(6);
+        let lines: Vec<String> = c.checklist(6, 20).iter().map(|l| l.to_string()).collect();
+        assert_eq!(lines[7], "  ── Snap Store administrators only ──");
+        // down passes over it, space ticks what is below, up goes back over
+        c.key(KeyEvent::from(KeyCode::Down));
+        assert!(matches!(c.mode, Mode::Checklist(8)));
+        c.key(KeyEvent::from(KeyCode::Char(' ')));
+        assert!(c.permissions().contains(&"store_admin".to_string()));
+        assert!(!c.permissions().contains(&"-".to_string()));
+        c.key(KeyEvent::from(KeyCode::Up));
+        assert!(matches!(c.mode, Mode::Checklist(6)));
     }
 
     #[test]
