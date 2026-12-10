@@ -5,6 +5,7 @@ generic        Standard kernel (x86-64, arm64)
 raspi          Raspberry Pi
 # ~canonical-kernel team:
 xilinx-zynqmp  Xilinx ZynqMP (AMD Kria)
+xilinx         Xilinx (AMD ZynqMP, Kria and Versal)
 nvidia-tegra   NVIDIA Tegra SoC (Jetson)
 nvidia         NVIDIA
 oem            OEM
@@ -15,3 +16,6 @@ oracle         Oracle Cloud
 ibm            IBM POWER
 gke            Google Kubernetes Engine
 riscv          RISC-V
+mtk            MediaTek
+qcom           Qualcomm
+renesas        Renesas
