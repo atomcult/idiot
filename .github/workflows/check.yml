@@ -1,5 +1,6 @@
 # make check (shfmt, shellcheck, cargo fmt, clippy, openspec validate) and
-# make test (cargo test on the workspace, tests/unit/) on every push and
+# make test (cargo test on the workspace, tests/unit/ with the helpers
+# built) on every push and
 # pull request to main. bare-host needs LXD and a built snap: it stays a
 # local check (tests/bare-host).
 name: check
@@ -44,6 +45,11 @@ jobs:
 
       - name: make check
         run: make check
+
+      # tests/unit/ runs idiot-helper from tools/target/release: without it
+      # the suites that need it skip, and so test nothing
+      - name: make helper
+        run: make helper
 
       - name: make test
         run: make test
