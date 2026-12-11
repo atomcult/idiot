@@ -17,8 +17,11 @@
 IDIOT_ROOT="${ROOT}"
 # shellcheck source=share/common.sh
 . "${ROOT}/share/common.sh"
-h="$(helper_path idiot-helper)" && "${h}" definition read /dev/null >/dev/null 2>&1
-[ $? -ne 2 ] || {
+# none, or one from before definition (its usage error: exit 2)
+h="$(helper_path idiot-helper)" && {
+    "${h}" definition read /dev/null >/dev/null 2>&1
+    [ $? -ne 2 ]
+} || {
     skip "image check: no idiot-helper with definition"
     exit 0
 }

@@ -40,16 +40,17 @@ imagedef_board raspi && [ "${imagedef_board_arches}" = 'arm64 armhf' ] &&
     [ "$(imagedef_base_series core26)" = resolute ] && ! imagedef_base_series core20 >/dev/null &&
     ok "image define: core24 gives noble, and an older base no series" ||
     fail "image define: base series: $(imagedef_base_series core24)"
-imagedef_is_scalar rootfs.pocket && imagedef_is_scalar customization.extra-snaps.0.channel &&
-    ! imagedef_is_scalar rootfs && ! imagedef_is_scalar artifacts.img && ! imagedef_is_scalar nosuch &&
-    ! imagedef_is_scalar rootfs.seed.pocket && [ "$(imagedef_key_type customization.fstab.0.dump)" = boolean ] &&
-    ok "image define: which paths are scalars" ||
-    fail "image define: scalar paths"
 
 h="$(helper_path idiot-helper)" && "${h}" definition write </dev/null >/dev/null 2>&1 || {
     skip "image define: no idiot-helper with definition write"
     exit 0
 }
+
+imagedef_is_scalar rootfs.pocket && imagedef_is_scalar customization.extra-snaps.0.channel &&
+    ! imagedef_is_scalar rootfs && ! imagedef_is_scalar artifacts.img && ! imagedef_is_scalar nosuch &&
+    ! imagedef_is_scalar rootfs.seed.pocket && [ "$(imagedef_key_type customization.fstab.0.dump)" = boolean ] &&
+    ok "image define: which paths are scalars" ||
+    fail "image define: scalar paths"
 
 w="${TMPDIR:?}/w"
 mkdir -p "${w}"

@@ -20,8 +20,11 @@ IDIOT_ROOT="${ROOT}"
 . "${ROOT}/share/common.sh"
 # shellcheck source=share/imagedef.sh
 . "${ROOT}/share/imagedef.sh"
-h="$(helper_path idiot-helper)" && "${h}" definition read /dev/null >/dev/null 2>&1
-[ $? -ne 2 ] || {
+# none, or one from before definition (its usage error: exit 2)
+h="$(helper_path idiot-helper)" && {
+    "${h}" definition read /dev/null >/dev/null 2>&1
+    [ $? -ne 2 ]
+} || {
     skip "image build (classic): no idiot-helper with definition"
     exit 0
 }
